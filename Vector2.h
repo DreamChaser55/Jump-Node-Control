@@ -339,14 +339,14 @@ T vector_cross_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
 	return (vector1.x * vector2.y) - (vector1.y * vector2.x);
 }
 
-// returns smallest angle between two 2d vectors in radians, it lies between 0 and pi radians (0-180°)
+// returns smallest angle between two 2d vectors in radians, it lies between 0 and pi radians (0-180Â°)
 template <typename T>
 T angle_between_vectors_rad(const Vector2<T>& vector1, const Vector2<T>& vector2)
 {
 	return std::atan2(vector_cross_product(vector1, vector2), vector_dot_product(vector1, vector2));
 }
 
-// returns smallest angle between two 2d vectors in degrees, it lies between 0 and 180° (0-pi rad)
+// returns smallest angle between two 2d vectors in degrees, it lies between 0 and 180Â° (0-pi rad)
 template <typename T>
 T angle_between_vectors_deg(const Vector2<T>& vector1, const Vector2<T>& vector2)
 {
@@ -403,7 +403,7 @@ bool line_intersects_circle(const Vector2<T>& line_point1, const Vector2<T>& lin
 
 	const T incidence = circle_radius * circle_radius * (dx * dx + dy * dy) - D * D;
 
-	return (incidence < 0);
+	return (incidence >= 0);
 }
 
 template <typename T>
@@ -744,4 +744,5 @@ T point_to_line_segment_distance(Vector2<T> segment_start, Vector2<T> segment_en
 
 	const Vector2<T> projected_point = segment_start + projection_factor * segment_position_vect;  // Projected point falls on the segment
 	return point_distance(point, projected_point);
+
 }
