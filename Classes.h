@@ -4,6 +4,9 @@
 
 class Entity;
 
+// Forward declaration to avoid circular include with ECS.h
+namespace Component { class Star_System; }
+
 class Entity_Ref
 {
 public:
@@ -488,6 +491,7 @@ public:
 	Vector2d velocity;
 	float lifetime;
 	Light light;
+	Component::Star_System* owning_system = nullptr;
 
 	Projectile()
 	{}
@@ -504,7 +508,8 @@ public:
 			   double rotation_arg,
 			   Vector2d scaling_arg,
 			   Color light_diffuse_arg,
-			   float light_intensity_arg) :
+			   float light_intensity_arg,
+			   Component::Star_System* owning_system_arg) :
 		sprite(Shader_Lighting_Mode::no_lighting, sprite_color_arg, Draw_Layer::Effects_Higher, texture_subrect_arg, blending_type_arg,
 			   position_arg, rotation_arg, scaling_arg),
 		origin_entity(origin_entity_arg),
@@ -512,11 +517,13 @@ public:
 		damage(damage_arg),
 		velocity(velocity_arg),
 		lifetime(lifetime_arg),
-		light(false, light_diffuse_arg, light_intensity_arg, 1.5, position_arg)
+		light(false, light_diffuse_arg, light_intensity_arg, 1.5, position_arg),
+		owning_system(owning_system_arg)
 	{}
 
 
 	bool Step(); // return true if projectile needs to be destroyed
+	void Enqueue() { sprite.Enqueue(); light.Enqueue(); }
 
 };
 
@@ -531,6 +538,7 @@ public:
 	double turn_rate;
 	float lifetime;
 	Light light;
+	Component::Star_System* owning_system = nullptr;
 
 	Missile()
 	{}
@@ -548,7 +556,8 @@ public:
 			   double rotation_arg,
 			   Vector2d scaling_arg,
 			   Color light_diffuse_arg,
-			   float light_intensity_arg) :
+			   float light_intensity_arg,
+			   Component::Star_System* owning_system_arg) :
 		sprite(Shader_Lighting_Mode::no_lighting, sprite_color_arg, Draw_Layer::Effects_Higher, texture_subrect_arg, blending_type_arg,
 			   position_arg, rotation_arg, scaling_arg),
 		origin_entity(origin_entity_arg),
@@ -557,10 +566,12 @@ public:
 		speed(speed_arg),
 		lifetime(lifetime_arg),
 		turn_rate(turn_rate_arg),
-		light(false, light_diffuse_arg, light_intensity_arg, 1.5, position_arg)
+		light(false, light_diffuse_arg, light_intensity_arg, 1.5, position_arg),
+		owning_system(owning_system_arg)
 	{}
 
 	bool Step(); // return true if missile needs to be destroyed
+	void Enqueue() { sprite.Enqueue(); light.Enqueue(); }
 };
 
 class Beam
@@ -578,6 +589,7 @@ public:
 	float remaining_lifetime;
 	Light light;
 	Sprite_Translatable_Only muzzle_glow;
+	Component::Star_System* owning_system = nullptr;
 
 	Beam(Entity_Ref origin_entity_arg,
 		 Turret* origin_turret_arg,
@@ -588,12 +600,14 @@ public:
 		 float lifetime_arg,
 		 Color light_diffuse_arg,
 		 float light_intensity_arg,
-		 Color color_arg);
+		 Color color_arg,
+		 Component::Star_System* owning_system_arg);
 
 	Beam()
 	{}
 
 	bool Step(); // return true if beam needs to be destroyed
+	void Enqueue() { muzzle_glow.Enqueue(); sprite.Enqueue(); light.Enqueue(); }
 };
 
 class Turret

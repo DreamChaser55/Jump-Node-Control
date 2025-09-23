@@ -514,7 +514,7 @@ bool Projectile::Step()
 
 		if (target_hit)
 		{
-			Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+			owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 			target_entity.ptr->c_spacecraft_ptr->hull_points -= damage;
@@ -523,8 +523,6 @@ bool Projectile::Step()
 		}
 	}
 
-	sprite.Enqueue();
-	light.Enqueue();
 
 	return false;
 }
@@ -533,7 +531,7 @@ bool Missile::Step()
 {
 	if (target_entity.is_valid() == false)
 	{
-		Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 												Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 		return true;
@@ -565,7 +563,7 @@ bool Missile::Step()
 	int modulus = int(lifetime) % 2;
 	if (modulus == 0)
 	{
-		Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map["missile_trail_1"],
+		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map["missile_trail_1"],
 														Blend_Mode::Alpha, Draw_Layer::Effects_Higher, velocity.get_negated() / 2.0, true, 0.0, Color{0.0f, 0.0f, 0.0f}, 0.0f});
 	}
 
@@ -581,7 +579,7 @@ bool Missile::Step()
 
 	if (target_hit)
 	{
-		Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 														Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 		target_entity.ptr->c_spacecraft_ptr->hull_points -= damage;
@@ -590,8 +588,6 @@ bool Missile::Step()
 	}
 	
 
-	sprite.Enqueue();
-	light.Enqueue();
 
 	return false;
 }
@@ -605,7 +601,8 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 		   float lifetime_arg,
 		   Color light_diffuse_arg,
 		   float light_intensity_arg,
-		   Color color_arg) :
+		   Color color_arg,
+		   Component::Star_System* owning_system_arg) :
 	origin_entity(origin_entity_arg),
 	origin_turret(origin_turret_arg),
 	target_entity(target_entity_arg),
@@ -630,6 +627,7 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 
 	muzzle_glow = Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Effects_Higher, *name_animation_map["redbeamglow"], Blend_Mode::Additive,
 	origin, 0.0, {100.0, 100.0}};
+	owning_system = owning_system_arg;
 }
 
 bool Beam::Step()
@@ -654,7 +652,6 @@ bool Beam::Step()
 		animation.advance();
 	}
 
-	muzzle_glow.Enqueue();
 
 	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target_entity.ptr->c_drawable_ptr->sprite);
 	const bool target_hit = target_entity.ptr->c_collidable_ptr->point_collides(endpoint);
@@ -671,7 +668,7 @@ bool Beam::Step()
 
 		if (get_random_int_in_range(0, 9) < 3)
 		{
-			Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 350.0f});
 		}
 
@@ -689,17 +686,14 @@ bool Beam::Step()
 	sprite.setPosition(position);
 	sprite.setRotation(rotation);
 	sprite.setScaling(scaling);
-	sprite.Enqueue();
 
 	Color outer_color = sprite.color;
 	sprite.setScaling(Vector2d(scaling.x, scaling.y/2.2));
 	sprite.color = Colors::White;
-	sprite.Enqueue();
 	sprite.color = outer_color;
 	
 	light.position1 = origin;
 	light.position2 = origin + long_dimension;
-	light.Enqueue();
 	
 	return false;
 }
@@ -1565,15 +1559,55 @@ void Process_Keyboard_Input()
 
 	if (keyboard.Key_E.key_event == Key_Event::Pressed)	// explosion
 	{
-		Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+		Entity* sys = nullptr;
+		for (Entity* s : Systems)
+		{
+			if (point_distance(s->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <= s->c_star_system_ptr->radius)
+			{
+				sys = s;
+				break;
+			}
+		}
+		if (sys == nullptr && Systems.empty() == false)
+		{
+			sys = *std::min_element(Systems.begin(), Systems.end(), [&](Entity* a, Entity* b)
+			{
+				return point_squared_distance(a->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <
+					   point_squared_distance(b->c_drawable_ptr->sprite.getPosition(), mouse.world_position);
+			});
+		}
+		if (sys)
+		{
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
-		get<Animation>(Systems[0]->c_star_system_ptr->Effects.back().sprite.graphics).looping = true;
+			get<Animation>(sys->c_star_system_ptr->Effects.back().sprite.graphics).looping = true;
+		}
 	}
 
 	if (keyboard.Key_R.key_event == Key_Event::Pressed)	// explosion nonlooping
 	{
-		Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+		Entity* sys = nullptr;
+		for (Entity* s : Systems)
+		{
+			if (point_distance(s->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <= s->c_star_system_ptr->radius)
+			{
+				sys = s;
+				break;
+			}
+		}
+		if (sys == nullptr && Systems.empty() == false)
+		{
+			sys = *std::min_element(Systems.begin(), Systems.end(), [&](Entity* a, Entity* b)
+			{
+				return point_squared_distance(a->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <
+					   point_squared_distance(b->c_drawable_ptr->sprite.getPosition(), mouse.world_position);
+			});
+		}
+		if (sys)
+		{
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
+		}
 	}
 
 	if (keyboard.Key_A.key_event == Key_Event::Pressed)	// attack

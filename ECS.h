@@ -167,13 +167,16 @@ namespace Component // add new component here
 		Star_System(Entity* parent_entity_ptr_arg,
 					double radius_arg);
 
-		void Draw();
+		void EnqueueVisible();
 
-		void Process_Particles();
+		void Step_Particles();
+		void Draw_Particles();
 
-		void Process_Effects();
+		void Step_Effects();
+		void Draw_Effects();
 
-		void Process_Ordnance();
+		void Step_Ordnance();
+		void Draw_Ordnance();
 
 		static colony<Star_System> Colony;
 	};
@@ -852,29 +855,85 @@ Component::Star_System::Star_System(Entity* parent_entity_ptr_arg,
 	Systems.emplace_back(parent_entity_ptr);
 }
 
-void Component::Star_System::Draw()
+// Star system step functions
+
+void Component::Star_System::Step_Particles()
 {
-	if (parent_entity_ptr->c_drawable_ptr->sprite.get_sprite_bounding_box(true).intersects_rect(camera.world_rectangle))
+	Particles.erase(remove_if(Particles.begin(), Particles.end(),
+							  [&](Particle& particle)
 	{
-		//draw starlight
-		for (Entity* star_ptr : star_entity_ptrs)
-		{
-			star_ptr->c_star_ptr->light.Enqueue();
-		}
+		particle.Step();
+		return particle.lifetime <= 0;
+	}),
+					Particles.end());
+}
 
-		//draw system drawables
-		for (Entity* entity_ptr : drawable_entity_ptrs)
-		{
-			switch (entity_ptr->c_drawable_ptr->active_sprite)
-			{
-				case Active_Sprite::Normal:
-					entity_ptr->c_drawable_ptr->sprite.Enqueue();
-					break;
+void Component::Star_System::Step_Effects()
+{
+	Effects.erase(remove_if(Effects.begin(), Effects.end(),
+							[&](Effect& effect)
+	{
+		effect.Step();
+		return get<Animation>(effect.sprite.graphics).to_be_deleted;
+	}),
+				  Effects.end());
+}
 
-				case Active_Sprite::Icon:
-					entity_ptr->c_drawable_ptr->icon->sprite.Enqueue();
-					break;
-			}
+void Component::Star_System::Step_Ordnance()
+{
+	// Projectiles
+	Projectiles.erase(remove_if(Projectiles.begin(), Projectiles.end(),
+								[&](Projectile& projectile)
+	{
+		return projectile.Step();
+	}),
+					  Projectiles.end());
+
+	// Missiles
+	Missiles.erase(remove_if(Missiles.begin(), Missiles.end(),
+							 [&](Missile& missile)
+	{
+		return missile.Step();
+	}),
+				   Missiles.end());
+
+	// Beams
+	Beams.erase(remove_if(Beams.begin(), Beams.end(),
+						  [&](Beam& beam)
+	{
+		return beam.Step();
+	}),
+				Beams.end());
+}
+
+// star system draw functions
+
+void Component::Star_System::EnqueueVisible()
+{
+	// cull star system if not in camera view
+	if (parent_entity_ptr->c_drawable_ptr->sprite.get_sprite_bounding_box(true).intersects_rect(camera.world_rectangle) == false)
+	{
+		return;
+	}
+
+	// draw starlight
+	for (Entity* star_ptr : star_entity_ptrs)
+	{
+		star_ptr->c_star_ptr->light.Enqueue();
+	}
+
+	// draw system's drawable entities
+	for (Entity* entity_ptr : drawable_entity_ptrs)
+	{
+		switch (entity_ptr->c_drawable_ptr->active_sprite)
+		{
+			case Active_Sprite::Normal:
+				entity_ptr->c_drawable_ptr->sprite.Enqueue();
+				break;
+
+			case Active_Sprite::Icon:
+				entity_ptr->c_drawable_ptr->icon->sprite.Enqueue();
+				break;
 		}
 	}
 
@@ -884,34 +943,23 @@ void Component::Star_System::Draw()
 	vector<Vector2d> radius_circle_vertices = GetCircleVertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius, circle_resolution_clamped);
 	Linelist radius_circle{Colors::AliceBlue, Draw_Layer::Background_and_Universe, Blend_Mode::Opaque, radius_circle_vertices};
 	radius_circle.Enqueue();
+
+	// draw minor system drawables
+	Draw_Particles();
+	Draw_Effects();
+	Draw_Ordnance();
 }
 
-void Component::Star_System::Process_Particles()
+void Component::Star_System::Draw_Particles()
 {
-	Particles.erase(remove_if(Particles.begin(), Particles.end(),
-	[&](Particle& particle)
-	{
-		particle.Step();
-		return particle.lifetime <= 0;
-	}),
-					Particles.end());
-
 	for (Particle& particle : Particles)
 	{
 		particle.sprite.Enqueue();
 	}
 }
 
-void Component::Star_System::Process_Effects()
+void Component::Star_System::Draw_Effects()
 {
-	Effects.erase(remove_if(Effects.begin(), Effects.end(),
-							  [&](Effect& effect)
-	{
-		effect.Step();
-		return get<Animation>(effect.sprite.graphics).to_be_deleted;
-	}),
-					Effects.end());
-
 	for (Effect& effect : Effects)
 	{
 		effect.sprite.Enqueue();
@@ -919,33 +967,12 @@ void Component::Star_System::Process_Effects()
 	}
 }
 
-void Component::Star_System::Process_Ordnance()
+void Component::Star_System::Draw_Ordnance()
 {
-	// Projectiles
-	Projectiles.erase(remove_if(Projectiles.begin(), Projectiles.end(),
-							[&](Projectile& projectile)
-	{
-		return projectile.Step();
-	}),
-					  Projectiles.end());
-
-	// Missiles
-	Missiles.erase(remove_if(Missiles.begin(), Missiles.end(),
-								[&](Missile& missile)
-	{
-		return missile.Step();
-	}),
-				   Missiles.end());
-
-	// Beams
-	Beams.erase(remove_if(Beams.begin(), Beams.end(),
-							 [&](Beam& beam)
-	{
-		return beam.Step();
-	}),
-				   Beams.end());
+	for (auto& pr : Projectiles) pr.Enqueue();
+	for (auto& ms : Missiles)   ms.Enqueue();
+	for (auto& bm : Beams)      bm.Enqueue();
 }
-
 
 Component::Spacecraft::Spacecraft(Entity* parent_entity_ptr_arg,
 												   int crew_arg) :
@@ -1031,7 +1058,8 @@ void Component::Weapons::Step()
 									double direction = vector_to_angle_rad(velocity);
 									projectiles_vect.emplace_back(
 										Projectile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map["mass_driver"],
-										Blend_Mode::Additive, turret_position, direction, Vector2d{50.0, 50.0}, Color{0.2f, 0.2f, 1.0f}, 1000.0f}
+										Blend_Mode::Additive, turret_position, direction, Vector2d{50.0, 50.0}, Color{0.2f, 0.2f, 1.0f}, 1000.0f,
+										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
 								}
 								break;
@@ -1057,7 +1085,8 @@ void Component::Weapons::Step()
 
 									missiles_vect.emplace_back(
 										Missile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, 8.0, deg_to_rad(2.0), 60.0f * 10, Colors::White, name_texture_atlas_subrect_map["missile"],
-										Blend_Mode::Alpha, turret_position, parent_entity_ptr->c_drawable_ptr->sprite.getRotation(), Vector2d{330, 63}/8.0, Color{1.0f, 1.0f, 0.8f}, 800.0f}
+										Blend_Mode::Alpha, turret_position, parent_entity_ptr->c_drawable_ptr->sprite.getRotation(), Vector2d{330, 63}/8.0, Color{1.0f, 1.0f, 0.8f}, 800.0f,
+										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
 								
 								}
@@ -1081,7 +1110,8 @@ void Component::Weapons::Step()
 
 									beams_vect.emplace_back(
 										Beam{parent_entity_ptr->get_reference(), &turret, turret.target_entity, endpoint1, endpoint2, 1.0f, 60.0f * 5,
-										Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red}
+										Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
+										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
 								}
 								break;
@@ -1330,7 +1360,7 @@ void Component::Spacecraft::Destroy()
 	double largest_dimension = std::max(parent_entity_ptr->c_drawable_ptr->sprite.getScaling().x,
 										parent_entity_ptr->c_drawable_ptr->sprite.getScaling().y);
 	double exp_size = largest_dimension * 4.0;
-	Systems[0]->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map["exp_1"],
+	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map["exp_1"],
 									Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 12000.0f});
 }
 
@@ -1555,10 +1585,11 @@ bool Entity::Step() // add new component here
 
 	if (c_star_system_ptr != nullptr)
 	{
-		c_star_system_ptr->Draw();
-		c_star_system_ptr->Process_Particles();
-		c_star_system_ptr->Process_Effects();
-		c_star_system_ptr->Process_Ordnance();
+		c_star_system_ptr->Step_Ordnance();
+		c_star_system_ptr->Step_Effects();
+		c_star_system_ptr->Step_Particles();
+
+		c_star_system_ptr->EnqueueVisible();
 	}
 
 	if (c_spacecraft_ptr != nullptr)
