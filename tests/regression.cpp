@@ -1465,6 +1465,16 @@ void vector_defaults()
 	CHECK(std::abs(Vector2d(1, 0).rotated_deg(90).y - 1) < 1e-12);
 }
 
+void vector_angles()
+{
+	const Vector2d right{1, 0}, up{0, -1};
+	CHECK(angle_between_vectors_deg(right, up) == 90);
+	CHECK(angle_between_vectors_signed_deg(right, up) == -90);
+	CHECK(angle_between_vectors_signed_deg(up, right) == 90);
+	CHECK(std::abs(angle_between_vectors_rad(right, -right) - PI) < 1e-12);
+	CHECK(angle_between_vectors_signed_rad(right, {}) == 0);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1521,6 +1531,7 @@ int main() try
 	debug_shortcuts();
 	unsupported_order();
 	vector_defaults();
+	vector_angles();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

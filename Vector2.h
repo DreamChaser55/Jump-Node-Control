@@ -216,30 +216,31 @@ T vector_cross_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
 	return (vector1.x * vector2.y) - (vector1.y * vector2.x);
 }
 
-// returns smallest angle between two 2d vectors in radians, it lies between 0 and pi radians (0-180°)
-template <typename T>
-T angle_between_vectors_rad(const Vector2<T>& vector1, const Vector2<T>& vector2)
+// Positive rotation turns +X toward +Y (clockwise on a Y-down screen).
+// Treat a missing direction as zero rotation.
+template <std::floating_point T>
+T angle_between_vectors_signed_rad(const Vector2<T>& from, const Vector2<T>& to)
 {
-	return std::atan2(vector_cross_product(vector1, vector2), vector_dot_product(vector1, vector2));
+	if (from == Vector2<T>{} || to == Vector2<T>{}) return T{};
+	return std::atan2(vector_cross_product(from, to), vector_dot_product(from, to));
 }
 
-// returns smallest angle between two 2d vectors in degrees, it lies between 0 and 180° (0-pi rad)
-template <typename T>
-T angle_between_vectors_deg(const Vector2<T>& vector1, const Vector2<T>& vector2)
+template <std::floating_point T>
+T angle_between_vectors_signed_deg(const Vector2<T>& from, const Vector2<T>& to)
 {
-	return rad_to_deg(std::atan2(vector_cross_product(vector1, vector2), vector_dot_product(vector1, vector2)));
+	return static_cast<T>(rad_to_deg(angle_between_vectors_signed_rad(from, to)));
 }
 
-template <typename T>
-T angle_between_vectors_signed_rad(const Vector2<T>& vector1, const Vector2<T>& vector2)
+template <std::floating_point T>
+T angle_between_vectors_rad(const Vector2<T>& from, const Vector2<T>& to)
 {
-	return std::atan2(vector1.x * vector2.y - vector1.y * vector2.x, vector1.x * vector2.x + vector1.y * vector2.y);
+	return std::abs(angle_between_vectors_signed_rad(from, to));
 }
 
-template <typename T>
-T angle_between_vectors_signed_deg(const Vector2<T>& vector1, const Vector2<T>& vector2)
+template <std::floating_point T>
+T angle_between_vectors_deg(const Vector2<T>& from, const Vector2<T>& to)
 {
-	return rad_to_deg(std::atan2(vector1.x * vector2.y - vector1.y * vector2.x, vector1.x * vector2.x + vector1.y * vector2.y));
+	return std::abs(angle_between_vectors_signed_deg(from, to));
 }
 
 // Calculate the distance between two points
