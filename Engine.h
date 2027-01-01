@@ -1,16 +1,23 @@
 #pragma once
 
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 
 #include <cstddef>
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
 #include "ShaderInterface.hlsli"
 
-constexpr int MAX_LIGHTS = JNC_MAX_LIGHTS;
-constexpr int TEXTURE_SLOTS = JNC_TEXTURE_SLOTS;
+inline constexpr int MAX_LIGHTS = JNC_MAX_LIGHTS;
+inline constexpr int TEXTURE_SLOTS = JNC_TEXTURE_SLOTS;
 // Larger queues are split at primitive boundaries by draw_vertex_batches.
-constexpr int max_quads_per_batch = 4096;
-constexpr double meters_per_au = 149'597'870'700.0;
-constexpr double nanoseconds_per_second = 1'000'000'000.0;
+inline constexpr int max_quads_per_batch = 4096;
+inline constexpr double meters_per_au = 149'597'870'700.0;
+inline constexpr double nanoseconds_per_second = 1'000'000'000.0;
 
 //std
 #include <iostream>
@@ -44,6 +51,8 @@ constexpr double nanoseconds_per_second = 1'000'000'000.0;
 #include "RuntimeFiles.h"
 
 // Rect
+#include "Utilities.h"
+#include "Vector2.h"
 #include "Matrix.h"
 #include "Rect.h"
 
@@ -73,52 +82,33 @@ using DirectX::XMFLOAT4;
 using DirectX::XMFLOAT3;
 using DirectX::XMFLOAT2;
 using DirectX::XMMATRIX;
-using DirectX::XMVectorGetByIndex;
 using DirectX::CreateWICTextureFromFile;
 
-extern "C" {
-	_declspec(dllexport) DWORD NvOptimusEnablement = 0x00000001;
-}
-
-int number_of_active_lights = 0;
-int dropped_lights = 0;
+extern int number_of_active_lights;
+extern int dropped_lights;
 
 using Microsoft::WRL::ComPtr;
 
-ComPtr<ID3D11Device> D3D11_Device;
-ComPtr<ID3D11DeviceContext> D3D11_Device_Context;
-ComPtr<IDXGISwapChain> SwapChain;
-ComPtr<ID3D11RenderTargetView> BackBuffer_RTV;
-ComPtr<ID3D11DepthStencilState> pDepthdisabledStencilState;
-ComPtr<ID3D11InputLayout> D3D11_Vertex_Layout;
-ComPtr<ID3D11VertexShader> D3D11_Vertex_Shader;
-ComPtr<ID3D11PixelShader> D3D11_Pixel_Shader;
-ComPtr<ID3D11Buffer> D3D11_PS_Constant_Buffer;
-ComPtr<ID3D11Buffer> D3D11_VS_Constant_Buffer;
-ComPtr<ID3D11BlendState> Blend_Add;
-ComPtr<ID3D11BlendState> Blend_Alpha;
-ComPtr<ID3D11RasterizerState> NonecullMode;
-ComPtr<ID3D11SamplerState> TextureSamplerState;
-ComPtr<ID3D11Buffer> VertexBuffer;
-ComPtr<ID3D11Buffer> IndexBuffer;
-ComPtr<IDirectInput8> DirectInput;
+extern ComPtr<ID3D11Device> D3D11_Device;
+extern ComPtr<ID3D11DeviceContext> D3D11_Device_Context;
+extern ComPtr<IDXGISwapChain> SwapChain;
+extern ComPtr<ID3D11RenderTargetView> BackBuffer_RTV;
+extern ComPtr<ID3D11DepthStencilState> pDepthdisabledStencilState;
+extern ComPtr<ID3D11InputLayout> D3D11_Vertex_Layout;
+extern ComPtr<ID3D11VertexShader> D3D11_Vertex_Shader;
+extern ComPtr<ID3D11PixelShader> D3D11_Pixel_Shader;
+extern ComPtr<ID3D11Buffer> D3D11_PS_Constant_Buffer;
+extern ComPtr<ID3D11Buffer> D3D11_VS_Constant_Buffer;
+extern ComPtr<ID3D11BlendState> Blend_Add;
+extern ComPtr<ID3D11BlendState> Blend_Alpha;
+extern ComPtr<ID3D11RasterizerState> NonecullMode;
+extern ComPtr<ID3D11SamplerState> TextureSamplerState;
+extern ComPtr<ID3D11Buffer> VertexBuffer;
+extern ComPtr<ID3D11Buffer> IndexBuffer;
+extern ComPtr<IDirectInput8> DirectInput;
 
-void check_hresult(HRESULT result, std::string_view operation)
-{
-	if (FAILED(result))
-		throw std::runtime_error(std::format("{} failed (HRESULT 0x{:08X})", operation, static_cast<unsigned>(result)));
-}
-
-void check_win32(BOOL success, const char* operation)
-{
-	if (!success)
-	{
-		const auto code = GetLastError();
-		throw std::runtime_error(std::format("{} failed (Win32 error {})", operation, code));
-	}
-}
-
-// *** Enums *** //
+void check_hresult(HRESULT result, std::string_view operation);
+void check_win32(BOOL success, const char* operation);
 
 enum class Blend_Mode
 {
@@ -176,10 +166,8 @@ class Texture_Animated;
 class Texture_Atlas_Subrect;
 class Animation;
 
-unordered_map<string, Texture_Atlas_Subrect*> name_texture_atlas_subrect_map;
-unordered_map<string, Animation*> name_animation_map;
-
-// *** Functions declarations *** //
+extern unordered_map<string, Texture_Atlas_Subrect*> name_texture_atlas_subrect_map;
+extern unordered_map<string, Animation*> name_animation_map;
 
 void InitializeWindow(HINSTANCE instance, int show);
 void InitDirectInput(HINSTANCE instance);
@@ -200,50 +188,48 @@ void spawn_systems();
 void spawn_celestial_bodies();
 void DrawGUI();
 
-// *** Variables declarations *** //
+extern Stopwatch Stopwatch_FPS_limit;
+extern Stopwatch Second;
 
-Stopwatch Stopwatch_FPS_limit;
-Stopwatch Second;
+inline constexpr LPCTSTR WndClassName = L"DirectX Game";
+extern HWND hwnd;
+extern HINSTANCE window_class_instance;
+extern bool imgui_win32_ready;
+extern bool imgui_dx11_ready;
+extern bool window_focused;
+extern bool clock_interrupted;
 
-const LPCTSTR WndClassName = L"DirectX Game";
-HWND hwnd = nullptr;
-HINSTANCE window_class_instance = nullptr;
-bool imgui_win32_ready = false;
-bool imgui_dx11_ready = false;
-bool window_focused = true;
-bool clock_interrupted = false;
+extern Vector2i screen_resolution;
+extern bool windowed;
+extern bool running;
+extern bool paused;
+extern bool debug;
+extern bool show_demo_window;
+extern double camera_scrolling_speed;
+extern double camera_smoothing_factor; //bigger = more camera inertia
+extern const vector<Vector2d> collision_square;
 
-Vector2i screen_resolution;
-bool windowed;
-bool running = true;
-bool paused = false;
-bool debug = true;
-bool show_demo_window = false;
-double camera_scrolling_speed;
-double camera_smoothing_factor; //bigger = more camera inertia
-const vector<Vector2d> collision_square{Vector2d(0.5, 0.5), Vector2d(0.5, -0.5), Vector2d(-0.5, -0.5), Vector2d(-0.5, 0.5)};
-
-float average_fps;
+extern float average_fps;
 enum class Frame_Mode { Uncapped, Limited, VSync };
 struct Frame_Pacing
 {
 	Frame_Mode mode = Frame_Mode::Uncapped;
 	nanoseconds interval{};
 };
-Frame_Pacing frame_pacing;
-nanoseconds average_frame_time;
-std::deque<nanoseconds> past_frametimes;
+extern Frame_Pacing frame_pacing;
+extern nanoseconds average_frame_time;
+extern std::deque<nanoseconds> past_frametimes;
 
-int num_of_systems;
-Vector2d galaxy_size; //determined dynamically based on num_of_systems
-const double system_radius{meters_per_au};
-const double jump_node_radius{1500.0};
-const double icon_culling_view_size{meters_per_au * 8};
+extern int num_of_systems;
+extern Vector2d galaxy_size; //determined dynamically based on num_of_systems
+inline constexpr double system_radius{meters_per_au};
+inline constexpr double jump_node_radius{1500.0};
+inline constexpr double icon_culling_view_size{meters_per_au * 8};
 
-const double minimum_light_intensity = 0.05; // lights weaker than this get culled if outside the camera rectangle
+inline constexpr double minimum_light_intensity = 0.05; // lights weaker than this get culled if outside the camera rectangle
 
-vector<string> greek_letter_names; // The public stars.json key remains "magnitudes".
-vector<string> constellations;
+extern vector<string> greek_letter_names; //The public stars.json key remains "magnitudes".
+extern vector<string> constellations;
 
 // Float channels must be in [0, 1]. Integer channels saturate at 255 before conversion.
 class Color
@@ -308,149 +294,149 @@ private:
 
 namespace Colors
 {
-	const Color AliceBlue = {0.941176534f, 0.972549081f, 1.000000000f};
-	const Color AntiqueWhite = {0.980392218f, 0.921568692f, 0.843137324f};
-	const Color Aqua = {0.000000000f, 1.000000000f, 1.000000000f};
-	const Color Aquamarine = {0.498039246f, 1.000000000f, 0.831372619f};
-	const Color Azure = {0.941176534f, 1.000000000f, 1.000000000f};
-	const Color Beige = {0.960784376f, 0.960784376f, 0.862745166f};
-	const Color Bisque = {1.000000000f, 0.894117713f, 0.768627524f};
-	const Color Black = {0.000000000f, 0.000000000f, 0.000000000f};
-	const Color BlanchedAlmond = {1.000000000f, 0.921568692f, 0.803921640f};
-	const Color Blue = {0.000000000f, 0.000000000f, 1.000000000f};
-	const Color BlueViolet = {0.541176498f, 0.168627456f, 0.886274576f};
-	const Color Brown = {0.647058845f, 0.164705887f, 0.164705887f};
-	const Color BurlyWood = {0.870588303f, 0.721568644f, 0.529411793f};
-	const Color CadetBlue = {0.372549027f, 0.619607866f, 0.627451003f};
-	const Color Chartreuse = {0.498039246f, 1.000000000f, 0.000000000f};
-	const Color Chocolate = {0.823529482f, 0.411764741f, 0.117647067f};
-	const Color Coral = {1.000000000f, 0.498039246f, 0.313725501f};
-	const Color CornflowerBlue = {0.392156899f, 0.584313750f, 0.929411829f};
-	const Color Cornsilk = {1.000000000f, 0.972549081f, 0.862745166f};
-	const Color Crimson = {0.862745166f, 0.078431375f, 0.235294133f};
-	const Color Cyan = {0.000000000f, 1.000000000f, 1.000000000f};
-	const Color DarkBlue = {0.000000000f, 0.000000000f, 0.545098066f};
-	const Color DarkCyan = {0.000000000f, 0.545098066f, 0.545098066f};
-	const Color DarkGoldenrod = {0.721568644f, 0.525490224f, 0.043137256f};
-	const Color DarkGray = {0.662745118f, 0.662745118f, 0.662745118f};
-	const Color DarkGreen = {0.000000000f, 0.392156899f, 0.000000000f};
-	const Color DarkKhaki = {0.741176486f, 0.717647076f, 0.419607878f};
-	const Color DarkMagenta = {0.545098066f, 0.000000000f, 0.545098066f};
-	const Color DarkOliveGreen = {0.333333343f, 0.419607878f, 0.184313729f};
-	const Color DarkOrange = {1.000000000f, 0.549019635f, 0.000000000f};
-	const Color DarkOrchid = {0.600000024f, 0.196078449f, 0.800000072f};
-	const Color DarkRed = {0.545098066f, 0.000000000f, 0.000000000f};
-	const Color DarkSalmon = {0.913725555f, 0.588235319f, 0.478431404f};
-	const Color DarkSeaGreen = {0.560784340f, 0.737254918f, 0.545098066f};
-	const Color DarkSlateBlue = {0.282352954f, 0.239215702f, 0.545098066f};
-	const Color DarkSlateGray = {0.184313729f, 0.309803933f, 0.309803933f};
-	const Color DarkTurquoise = {0.000000000f, 0.807843208f, 0.819607913f};
-	const Color DarkViolet = {0.580392182f, 0.000000000f, 0.827451050f};
-	const Color DeepPink = {1.000000000f, 0.078431375f, 0.576470613f};
-	const Color DeepSkyBlue = {0.000000000f, 0.749019623f, 1.000000000f};
-	const Color DimGray = {0.411764741f, 0.411764741f, 0.411764741f};
-	const Color DodgerBlue = {0.117647067f, 0.564705908f, 1.000000000f};
-	const Color Firebrick = {0.698039234f, 0.133333340f, 0.133333340f};
-	const Color FloralWhite = {1.000000000f, 0.980392218f, 0.941176534f};
-	const Color ForestGreen = {0.133333340f, 0.545098066f, 0.133333340f};
-	const Color Fuchsia = {1.000000000f, 0.000000000f, 1.000000000f};
-	const Color Gainsboro = {0.862745166f, 0.862745166f, 0.862745166f};
-	const Color GhostWhite = {0.972549081f, 0.972549081f, 1.000000000f};
-	const Color Gold = {1.000000000f, 0.843137324f, 0.000000000f};
-	const Color Goldenrod = {0.854902029f, 0.647058845f, 0.125490203f};
-	const Color Gray = {0.501960814f, 0.501960814f, 0.501960814f};
-	const Color Green = {0.000000000f, 0.501960814f, 0.000000000f};
-	const Color GreenYellow = {0.678431392f, 1.000000000f, 0.184313729f};
-	const Color Honeydew = {0.941176534f, 1.000000000f, 0.941176534f};
-	const Color HotPink = {1.000000000f, 0.411764741f, 0.705882370f};
-	const Color IndianRed = {0.803921640f, 0.360784322f, 0.360784322f};
-	const Color Indigo = {0.294117659f, 0.000000000f, 0.509803951f};
-	const Color Ivory = {1.000000000f, 1.000000000f, 0.941176534f};
-	const Color Khaki = {0.941176534f, 0.901960850f, 0.549019635f};
-	const Color Lavender = {0.901960850f, 0.901960850f, 0.980392218f};
-	const Color LavenderBlush = {1.000000000f, 0.941176534f, 0.960784376f};
-	const Color LawnGreen = {0.486274540f, 0.988235354f, 0.000000000f};
-	const Color LemonChiffon = {1.000000000f, 0.980392218f, 0.803921640f};
-	const Color LightBlue = {0.678431392f, 0.847058892f, 0.901960850f};
-	const Color LightCoral = {0.941176534f, 0.501960814f, 0.501960814f};
-	const Color LightCyan = {0.878431439f, 1.000000000f, 1.000000000f};
-	const Color LightGoldenrodYellow = {0.980392218f, 0.980392218f, 0.823529482f};
-	const Color LightGreen = {0.564705908f, 0.933333397f, 0.564705908f};
-	const Color LightGray = {0.827451050f, 0.827451050f, 0.827451050f};
-	const Color LightPink = {1.000000000f, 0.713725507f, 0.756862819f};
-	const Color LightSalmon = {1.000000000f, 0.627451003f, 0.478431404f};
-	const Color LightSeaGreen = {0.125490203f, 0.698039234f, 0.666666687f};
-	const Color LightSkyBlue = {0.529411793f, 0.807843208f, 0.980392218f};
-	const Color LightSlateGray = {0.466666698f, 0.533333361f, 0.600000024f};
-	const Color LightSteelBlue = {0.690196097f, 0.768627524f, 0.870588303f};
-	const Color LightYellow = {1.000000000f, 1.000000000f, 0.878431439f};
-	const Color Lime = {0.000000000f, 1.000000000f, 0.000000000f};
-	const Color LimeGreen = {0.196078449f, 0.803921640f, 0.196078449f};
-	const Color Linen = {0.980392218f, 0.941176534f, 0.901960850f};
-	const Color Magenta = {1.000000000f, 0.000000000f, 1.000000000f};
-	const Color Maroon = {0.501960814f, 0.000000000f, 0.000000000f};
-	const Color MediumAquamarine = {0.400000036f, 0.803921640f, 0.666666687f};
-	const Color MediumBlue = {0.000000000f, 0.000000000f, 0.803921640f};
-	const Color MediumOrchid = {0.729411781f, 0.333333343f, 0.827451050f};
-	const Color MediumPurple = {0.576470613f, 0.439215720f, 0.858823597f};
-	const Color MediumSeaGreen = {0.235294133f, 0.701960802f, 0.443137288f};
-	const Color MediumSlateBlue = {0.482352972f, 0.407843173f, 0.933333397f};
-	const Color MediumSpringGreen = {0.000000000f, 0.980392218f, 0.603921592f};
-	const Color MediumTurquoise = {0.282352954f, 0.819607913f, 0.800000072f};
-	const Color MediumVioletRed = {0.780392230f, 0.082352944f, 0.521568656f};
-	const Color MidnightBlue = {0.098039225f, 0.098039225f, 0.439215720f};
-	const Color MintCream = {0.960784376f, 1.000000000f, 0.980392218f};
-	const Color MistyRose = {1.000000000f, 0.894117713f, 0.882353008f};
-	const Color Moccasin = {1.000000000f, 0.894117713f, 0.709803939f};
-	const Color NavajoWhite = {1.000000000f, 0.870588303f, 0.678431392f};
-	const Color Navy = {0.000000000f, 0.000000000f, 0.501960814f};
-	const Color OldLace = {0.992156923f, 0.960784376f, 0.901960850f};
-	const Color Olive = {0.501960814f, 0.501960814f, 0.000000000f};
-	const Color OliveDrab = {0.419607878f, 0.556862772f, 0.137254909f};
-	const Color Orange = {1.000000000f, 0.647058845f, 0.000000000f};
-	const Color OrangeRed = {1.000000000f, 0.270588249f, 0.000000000f};
-	const Color Orchid = {0.854902029f, 0.439215720f, 0.839215755f};
-	const Color PaleGoldenrod = {0.933333397f, 0.909803987f, 0.666666687f};
-	const Color PaleGreen = {0.596078455f, 0.984313786f, 0.596078455f};
-	const Color PaleTurquoise = {0.686274529f, 0.933333397f, 0.933333397f};
-	const Color PaleVioletRed = {0.858823597f, 0.439215720f, 0.576470613f};
-	const Color PapayaWhip = {1.000000000f, 0.937254965f, 0.835294187f};
-	const Color PeachPuff = {1.000000000f, 0.854902029f, 0.725490212f};
-	const Color Peru = {0.803921640f, 0.521568656f, 0.247058839f};
-	const Color Pink = {1.000000000f, 0.752941251f, 0.796078503f};
-	const Color Plum = {0.866666734f, 0.627451003f, 0.866666734f};
-	const Color PowderBlue = {0.690196097f, 0.878431439f, 0.901960850f};
-	const Color Purple = {0.501960814f, 0.000000000f, 0.501960814f};
-	const Color Red = {1.000000000f, 0.000000000f, 0.000000000f};
-	const Color RosyBrown = {0.737254918f, 0.560784340f, 0.560784340f};
-	const Color RoyalBlue = {0.254901975f, 0.411764741f, 0.882353008f};
-	const Color SaddleBrown = {0.545098066f, 0.270588249f, 0.074509807f};
-	const Color Salmon = {0.980392218f, 0.501960814f, 0.447058856f};
-	const Color SandyBrown = {0.956862807f, 0.643137276f, 0.376470625f};
-	const Color SeaGreen = {0.180392161f, 0.545098066f, 0.341176480f};
-	const Color SeaShell = {1.000000000f, 0.960784376f, 0.933333397f};
-	const Color Sienna = {0.627451003f, 0.321568638f, 0.176470593f};
-	const Color Silver = {0.752941251f, 0.752941251f, 0.752941251f};
-	const Color SkyBlue = {0.529411793f, 0.807843208f, 0.921568692f};
-	const Color SlateBlue = {0.415686309f, 0.352941185f, 0.803921640f};
-	const Color SlateGray = {0.439215720f, 0.501960814f, 0.564705908f};
-	const Color Snow = {1.000000000f, 0.980392218f, 0.980392218f};
-	const Color SpringGreen = {0.000000000f, 1.000000000f, 0.498039246f};
-	const Color SteelBlue = {0.274509817f, 0.509803951f, 0.705882370f};
-	const Color Tan = {0.823529482f, 0.705882370f, 0.549019635f};
-	const Color Teal = {0.000000000f, 0.501960814f, 0.501960814f};
-	const Color Thistle = {0.847058892f, 0.749019623f, 0.847058892f};
-	const Color Tomato = {1.000000000f, 0.388235331f, 0.278431386f};
-	const Color Turquoise = {0.250980407f, 0.878431439f, 0.815686345f};
-	const Color Violet = {0.933333397f, 0.509803951f, 0.933333397f};
-	const Color Wheat = {0.960784376f, 0.870588303f, 0.701960802f};
-	const Color White = {1.000000000f, 1.000000000f, 1.000000000f};
-	const Color WhiteSmoke = {0.960784376f, 0.960784376f, 0.960784376f};
-	const Color Yellow = {1.000000000f, 1.000000000f, 0.000000000f};
-	const Color YellowGreen = {0.603921592f, 0.803921640f, 0.196078449f};
+	inline const Color AliceBlue = {0.941176534f, 0.972549081f, 1.000000000f};
+	inline const Color AntiqueWhite = {0.980392218f, 0.921568692f, 0.843137324f};
+	inline const Color Aqua = {0.000000000f, 1.000000000f, 1.000000000f};
+	inline const Color Aquamarine = {0.498039246f, 1.000000000f, 0.831372619f};
+	inline const Color Azure = {0.941176534f, 1.000000000f, 1.000000000f};
+	inline const Color Beige = {0.960784376f, 0.960784376f, 0.862745166f};
+	inline const Color Bisque = {1.000000000f, 0.894117713f, 0.768627524f};
+	inline const Color Black = {0.000000000f, 0.000000000f, 0.000000000f};
+	inline const Color BlanchedAlmond = {1.000000000f, 0.921568692f, 0.803921640f};
+	inline const Color Blue = {0.000000000f, 0.000000000f, 1.000000000f};
+	inline const Color BlueViolet = {0.541176498f, 0.168627456f, 0.886274576f};
+	inline const Color Brown = {0.647058845f, 0.164705887f, 0.164705887f};
+	inline const Color BurlyWood = {0.870588303f, 0.721568644f, 0.529411793f};
+	inline const Color CadetBlue = {0.372549027f, 0.619607866f, 0.627451003f};
+	inline const Color Chartreuse = {0.498039246f, 1.000000000f, 0.000000000f};
+	inline const Color Chocolate = {0.823529482f, 0.411764741f, 0.117647067f};
+	inline const Color Coral = {1.000000000f, 0.498039246f, 0.313725501f};
+	inline const Color CornflowerBlue = {0.392156899f, 0.584313750f, 0.929411829f};
+	inline const Color Cornsilk = {1.000000000f, 0.972549081f, 0.862745166f};
+	inline const Color Crimson = {0.862745166f, 0.078431375f, 0.235294133f};
+	inline const Color Cyan = {0.000000000f, 1.000000000f, 1.000000000f};
+	inline const Color DarkBlue = {0.000000000f, 0.000000000f, 0.545098066f};
+	inline const Color DarkCyan = {0.000000000f, 0.545098066f, 0.545098066f};
+	inline const Color DarkGoldenrod = {0.721568644f, 0.525490224f, 0.043137256f};
+	inline const Color DarkGray = {0.662745118f, 0.662745118f, 0.662745118f};
+	inline const Color DarkGreen = {0.000000000f, 0.392156899f, 0.000000000f};
+	inline const Color DarkKhaki = {0.741176486f, 0.717647076f, 0.419607878f};
+	inline const Color DarkMagenta = {0.545098066f, 0.000000000f, 0.545098066f};
+	inline const Color DarkOliveGreen = {0.333333343f, 0.419607878f, 0.184313729f};
+	inline const Color DarkOrange = {1.000000000f, 0.549019635f, 0.000000000f};
+	inline const Color DarkOrchid = {0.600000024f, 0.196078449f, 0.800000072f};
+	inline const Color DarkRed = {0.545098066f, 0.000000000f, 0.000000000f};
+	inline const Color DarkSalmon = {0.913725555f, 0.588235319f, 0.478431404f};
+	inline const Color DarkSeaGreen = {0.560784340f, 0.737254918f, 0.545098066f};
+	inline const Color DarkSlateBlue = {0.282352954f, 0.239215702f, 0.545098066f};
+	inline const Color DarkSlateGray = {0.184313729f, 0.309803933f, 0.309803933f};
+	inline const Color DarkTurquoise = {0.000000000f, 0.807843208f, 0.819607913f};
+	inline const Color DarkViolet = {0.580392182f, 0.000000000f, 0.827451050f};
+	inline const Color DeepPink = {1.000000000f, 0.078431375f, 0.576470613f};
+	inline const Color DeepSkyBlue = {0.000000000f, 0.749019623f, 1.000000000f};
+	inline const Color DimGray = {0.411764741f, 0.411764741f, 0.411764741f};
+	inline const Color DodgerBlue = {0.117647067f, 0.564705908f, 1.000000000f};
+	inline const Color Firebrick = {0.698039234f, 0.133333340f, 0.133333340f};
+	inline const Color FloralWhite = {1.000000000f, 0.980392218f, 0.941176534f};
+	inline const Color ForestGreen = {0.133333340f, 0.545098066f, 0.133333340f};
+	inline const Color Fuchsia = {1.000000000f, 0.000000000f, 1.000000000f};
+	inline const Color Gainsboro = {0.862745166f, 0.862745166f, 0.862745166f};
+	inline const Color GhostWhite = {0.972549081f, 0.972549081f, 1.000000000f};
+	inline const Color Gold = {1.000000000f, 0.843137324f, 0.000000000f};
+	inline const Color Goldenrod = {0.854902029f, 0.647058845f, 0.125490203f};
+	inline const Color Gray = {0.501960814f, 0.501960814f, 0.501960814f};
+	inline const Color Green = {0.000000000f, 0.501960814f, 0.000000000f};
+	inline const Color GreenYellow = {0.678431392f, 1.000000000f, 0.184313729f};
+	inline const Color Honeydew = {0.941176534f, 1.000000000f, 0.941176534f};
+	inline const Color HotPink = {1.000000000f, 0.411764741f, 0.705882370f};
+	inline const Color IndianRed = {0.803921640f, 0.360784322f, 0.360784322f};
+	inline const Color Indigo = {0.294117659f, 0.000000000f, 0.509803951f};
+	inline const Color Ivory = {1.000000000f, 1.000000000f, 0.941176534f};
+	inline const Color Khaki = {0.941176534f, 0.901960850f, 0.549019635f};
+	inline const Color Lavender = {0.901960850f, 0.901960850f, 0.980392218f};
+	inline const Color LavenderBlush = {1.000000000f, 0.941176534f, 0.960784376f};
+	inline const Color LawnGreen = {0.486274540f, 0.988235354f, 0.000000000f};
+	inline const Color LemonChiffon = {1.000000000f, 0.980392218f, 0.803921640f};
+	inline const Color LightBlue = {0.678431392f, 0.847058892f, 0.901960850f};
+	inline const Color LightCoral = {0.941176534f, 0.501960814f, 0.501960814f};
+	inline const Color LightCyan = {0.878431439f, 1.000000000f, 1.000000000f};
+	inline const Color LightGoldenrodYellow = {0.980392218f, 0.980392218f, 0.823529482f};
+	inline const Color LightGreen = {0.564705908f, 0.933333397f, 0.564705908f};
+	inline const Color LightGray = {0.827451050f, 0.827451050f, 0.827451050f};
+	inline const Color LightPink = {1.000000000f, 0.713725507f, 0.756862819f};
+	inline const Color LightSalmon = {1.000000000f, 0.627451003f, 0.478431404f};
+	inline const Color LightSeaGreen = {0.125490203f, 0.698039234f, 0.666666687f};
+	inline const Color LightSkyBlue = {0.529411793f, 0.807843208f, 0.980392218f};
+	inline const Color LightSlateGray = {0.466666698f, 0.533333361f, 0.600000024f};
+	inline const Color LightSteelBlue = {0.690196097f, 0.768627524f, 0.870588303f};
+	inline const Color LightYellow = {1.000000000f, 1.000000000f, 0.878431439f};
+	inline const Color Lime = {0.000000000f, 1.000000000f, 0.000000000f};
+	inline const Color LimeGreen = {0.196078449f, 0.803921640f, 0.196078449f};
+	inline const Color Linen = {0.980392218f, 0.941176534f, 0.901960850f};
+	inline const Color Magenta = {1.000000000f, 0.000000000f, 1.000000000f};
+	inline const Color Maroon = {0.501960814f, 0.000000000f, 0.000000000f};
+	inline const Color MediumAquamarine = {0.400000036f, 0.803921640f, 0.666666687f};
+	inline const Color MediumBlue = {0.000000000f, 0.000000000f, 0.803921640f};
+	inline const Color MediumOrchid = {0.729411781f, 0.333333343f, 0.827451050f};
+	inline const Color MediumPurple = {0.576470613f, 0.439215720f, 0.858823597f};
+	inline const Color MediumSeaGreen = {0.235294133f, 0.701960802f, 0.443137288f};
+	inline const Color MediumSlateBlue = {0.482352972f, 0.407843173f, 0.933333397f};
+	inline const Color MediumSpringGreen = {0.000000000f, 0.980392218f, 0.603921592f};
+	inline const Color MediumTurquoise = {0.282352954f, 0.819607913f, 0.800000072f};
+	inline const Color MediumVioletRed = {0.780392230f, 0.082352944f, 0.521568656f};
+	inline const Color MidnightBlue = {0.098039225f, 0.098039225f, 0.439215720f};
+	inline const Color MintCream = {0.960784376f, 1.000000000f, 0.980392218f};
+	inline const Color MistyRose = {1.000000000f, 0.894117713f, 0.882353008f};
+	inline const Color Moccasin = {1.000000000f, 0.894117713f, 0.709803939f};
+	inline const Color NavajoWhite = {1.000000000f, 0.870588303f, 0.678431392f};
+	inline const Color Navy = {0.000000000f, 0.000000000f, 0.501960814f};
+	inline const Color OldLace = {0.992156923f, 0.960784376f, 0.901960850f};
+	inline const Color Olive = {0.501960814f, 0.501960814f, 0.000000000f};
+	inline const Color OliveDrab = {0.419607878f, 0.556862772f, 0.137254909f};
+	inline const Color Orange = {1.000000000f, 0.647058845f, 0.000000000f};
+	inline const Color OrangeRed = {1.000000000f, 0.270588249f, 0.000000000f};
+	inline const Color Orchid = {0.854902029f, 0.439215720f, 0.839215755f};
+	inline const Color PaleGoldenrod = {0.933333397f, 0.909803987f, 0.666666687f};
+	inline const Color PaleGreen = {0.596078455f, 0.984313786f, 0.596078455f};
+	inline const Color PaleTurquoise = {0.686274529f, 0.933333397f, 0.933333397f};
+	inline const Color PaleVioletRed = {0.858823597f, 0.439215720f, 0.576470613f};
+	inline const Color PapayaWhip = {1.000000000f, 0.937254965f, 0.835294187f};
+	inline const Color PeachPuff = {1.000000000f, 0.854902029f, 0.725490212f};
+	inline const Color Peru = {0.803921640f, 0.521568656f, 0.247058839f};
+	inline const Color Pink = {1.000000000f, 0.752941251f, 0.796078503f};
+	inline const Color Plum = {0.866666734f, 0.627451003f, 0.866666734f};
+	inline const Color PowderBlue = {0.690196097f, 0.878431439f, 0.901960850f};
+	inline const Color Purple = {0.501960814f, 0.000000000f, 0.501960814f};
+	inline const Color Red = {1.000000000f, 0.000000000f, 0.000000000f};
+	inline const Color RosyBrown = {0.737254918f, 0.560784340f, 0.560784340f};
+	inline const Color RoyalBlue = {0.254901975f, 0.411764741f, 0.882353008f};
+	inline const Color SaddleBrown = {0.545098066f, 0.270588249f, 0.074509807f};
+	inline const Color Salmon = {0.980392218f, 0.501960814f, 0.447058856f};
+	inline const Color SandyBrown = {0.956862807f, 0.643137276f, 0.376470625f};
+	inline const Color SeaGreen = {0.180392161f, 0.545098066f, 0.341176480f};
+	inline const Color SeaShell = {1.000000000f, 0.960784376f, 0.933333397f};
+	inline const Color Sienna = {0.627451003f, 0.321568638f, 0.176470593f};
+	inline const Color Silver = {0.752941251f, 0.752941251f, 0.752941251f};
+	inline const Color SkyBlue = {0.529411793f, 0.807843208f, 0.921568692f};
+	inline const Color SlateBlue = {0.415686309f, 0.352941185f, 0.803921640f};
+	inline const Color SlateGray = {0.439215720f, 0.501960814f, 0.564705908f};
+	inline const Color Snow = {1.000000000f, 0.980392218f, 0.980392218f};
+	inline const Color SpringGreen = {0.000000000f, 1.000000000f, 0.498039246f};
+	inline const Color SteelBlue = {0.274509817f, 0.509803951f, 0.705882370f};
+	inline const Color Tan = {0.823529482f, 0.705882370f, 0.549019635f};
+	inline const Color Teal = {0.000000000f, 0.501960814f, 0.501960814f};
+	inline const Color Thistle = {0.847058892f, 0.749019623f, 0.847058892f};
+	inline const Color Tomato = {1.000000000f, 0.388235331f, 0.278431386f};
+	inline const Color Turquoise = {0.250980407f, 0.878431439f, 0.815686345f};
+	inline const Color Violet = {0.933333397f, 0.509803951f, 0.933333397f};
+	inline const Color Wheat = {0.960784376f, 0.870588303f, 0.701960802f};
+	inline const Color White = {1.000000000f, 1.000000000f, 1.000000000f};
+	inline const Color WhiteSmoke = {0.960784376f, 0.960784376f, 0.960784376f};
+	inline const Color Yellow = {1.000000000f, 1.000000000f, 0.000000000f};
+	inline const Color YellowGreen = {0.603921592f, 0.803921640f, 0.196078449f};
 };
 
-const Color system_circle_color{1.0f, 1.0f, 1.0f, 1.0f};
+inline const Color system_circle_color{1.0f, 1.0f, 1.0f, 1.0f};
 
 class Texture_Atlas_Subrect
 {
@@ -712,7 +698,7 @@ public:
 		projection_matrix = DirectX::XMMatrixOrthographicLH(float(screen_resolution.x) * float(zoom), float(screen_resolution.y) * float(zoom), 0.0f, 1.0f);
 	}
 };
-Camera camera;
+extern Camera camera;
 
 class Sprite : public Transformable
 {
@@ -743,7 +729,7 @@ public:
 	void Enqueue();
 };
 
-Sprite background_sprite;
+extern Sprite background_sprite;
 
 class Icon
 {
@@ -806,7 +792,7 @@ public:
 
 };
 
-Linelist jump_node_lines{Colors::Aquamarine, Draw_Layer::Background_and_Universe, Blend_Mode::Opaque};
+extern Linelist jump_node_lines;
 
 enum class Light_Type
 {
@@ -876,7 +862,7 @@ public:
 		set_culling_threshold_distance();
 	}
 
-	inline void set_culling_threshold_distance();
+	void set_culling_threshold_distance();
 
 	void Enqueue();
 };
@@ -1037,24 +1023,9 @@ private:
 	}
 };
 
-vector<Drawing_Layer> Drawing_Layers(6); //from back to front (Painter's algorithm)
+extern vector<Drawing_Layer> Drawing_Layers; //from back to front (Painter's algorithm)
 
-ComPtr<ID3D11ShaderResourceView> load_texture(const fs::path& path, Vector2i expected)
-{
-	ComPtr<ID3D11Resource> resource;
-	ComPtr<ID3D11ShaderResourceView> view;
-	check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
-		path.c_str(), resource.GetAddressOf(), view.GetAddressOf()), "Loading " + path_text(path));
-
-	ComPtr<ID3D11Texture2D> texture;
-	check_hresult(resource.As(&texture), "Reading texture size for " + path_text(path));
-	D3D11_TEXTURE2D_DESC desc{};
-	texture->GetDesc(&desc);
-	if (desc.Width != static_cast<UINT>(expected.x) || desc.Height != static_cast<UINT>(expected.y))
-		throw std::runtime_error(format("{} is {}x{}, expected {}x{}", path_text(path),
-			desc.Width, desc.Height, expected.x, expected.y));
-	return view;
-}
+ComPtr<ID3D11ShaderResourceView> load_texture(const fs::path& path, Vector2i expected);
 
 class Texture_Atlas final
 {
@@ -1135,30 +1106,13 @@ public:
 };
 
 // Maps and sprites retain addresses until shutdown. Appending to a deque preserves them.
-std::deque<Texture_Atlas> Texture_Atlases;
-std::deque<Texture_Animated> Animated_Textures;
-std::deque<Texture_Atlas_Subrect> Texture_Atlas_Subrects;
-std::deque<Animation> Animations;
+extern std::deque<Texture_Atlas> Texture_Atlases;
+extern std::deque<Texture_Animated> Animated_Textures;
+extern std::deque<Texture_Atlas_Subrect> Texture_Atlas_Subrects;
+extern std::deque<Animation> Animations;
 
-int next_texture_slot()
-{
-	const auto count = Texture_Atlases.size() + Animated_Textures.size();
-	if (count >= TEXTURE_SLOTS) throw std::runtime_error("Pixel shader texture slots exhausted");
-	return static_cast<int>(count);
-}
-
-void bind_textures()
-{
-	array<ID3D11ShaderResourceView*, TEXTURE_SLOTS> slots{};
-	auto bind = [&](const auto& texture) {
-		if (texture.id < 0 || texture.id >= TEXTURE_SLOTS || slots[texture.id] || !texture.resource_view)
-			throw std::runtime_error("Invalid texture binding for " + texture.name);
-		slots[texture.id] = texture.resource_view.Get();
-	};
-	for (const auto& texture : Texture_Atlases) bind(texture);
-	for (const auto& texture : Animated_Textures) bind(texture);
-	D3D11_Device_Context->PSSetShaderResources(0, TEXTURE_SLOTS, slots.data());
-}
+int next_texture_slot();
+void bind_textures();
 
 // Three 16-byte registers per light. The count occupies one more register for the entire buffer.
 class GpuLight final
@@ -1183,7 +1137,7 @@ public:
 	array<GpuLight, MAX_LIGHTS> Lights;
 	DirectX::XMINT4 number_of_active_lights; //only the first int is used, the rest is padding
 };
-PS_Constant_Buffer pixel_shader_constants{};
+extern PS_Constant_Buffer pixel_shader_constants;
 
 static_assert(sizeof(Vertex) == 48 && offsetof(Vertex, texture_ID) == 0 && offsetof(Vertex, lighting_mode) == 4);
 static_assert(offsetof(Vertex, position) == 8 && offsetof(Vertex, color) == 16);
@@ -1275,7 +1229,7 @@ public:
 	void update_world_position();
 };
 
-Mouse mouse;
+extern Mouse mouse;
 
 class Keyboard final
 {
@@ -1293,8 +1247,8 @@ public:
 	Key Key_SUBTRACT = Key(DIK_SUBTRACT, Key_ptrs);
 	Key Key_PGDN = Key(DIK_PGDN, Key_ptrs);
 	Key Key_RIGHT = Key(DIK_RIGHT, Key_ptrs);
-	Key Key_LEFT = Key(DIK_LEFT, Key_ptrs);	
-	Key Key_UP = Key(DIK_UP, Key_ptrs);	
+	Key Key_LEFT = Key(DIK_LEFT, Key_ptrs);
+	Key Key_UP = Key(DIK_UP, Key_ptrs);
 	Key Key_DOWN = Key(DIK_DOWN, Key_ptrs);
 	Key Key_RETURN = Key(DIK_RETURN, Key_ptrs);
 	Key Key_LALT = Key(DIK_LMENU, Key_ptrs);
@@ -1343,718 +1297,16 @@ public:
 	{}
 };
 
-Keyboard keyboard;
-
-// Functions and class method definitions //
-
-void Print_DX_Matrix(const XMMATRIX& m, const int decimals)
-{
-	for (int i = 0; i < 4; ++i)
-	{
-		for (int j = 0; j < 4; ++j)
-		{
-			std::cout << format("{:.{}}", XMVectorGetByIndex(m.r[i], j), decimals);
-			std::cout << "  ";
-		}
-		std::cout << NEWL;
-	}
-}
-
-// get the vertices of a linelist representing a circle
-vector<Vector2d> GetCircleVertices(Vector2d position_arg, double radius_arg, int resolution_arg)
-{
-	vector<Vector2d> verts;
-	verts.reserve(resolution_arg * 2);
-
-	for (int i = 0; i < resolution_arg; ++i)
-	{
-		double angle = (TAU / resolution_arg) * i;
-
-		verts.emplace_back((Vector2d(sin(angle), cos(angle)) * radius_arg) + position_arg);
-
-		if (i != 0)
-		{
-			verts.emplace_back((Vector2d(sin(angle), cos(angle)) * radius_arg) + position_arg);
-		}
-
-		if (i == resolution_arg - 1)
-		{
-			verts.emplace_back((Vector2d(sin(0.0), cos(0.0)) * radius_arg) + position_arg);
-		}
-	}
-
-	return verts;
-}
-
-// converts collision polygon from texture coordinates (positive integers, topleft corner is (0, 0) )
-// to sprite coordinates (signed doubles from -0.5 to 0.5, center of the sprite is (0.0, 0.0) )
-vector<Vector2d> CollisionPolygonToSpriteCoords(const vector<Vector2d>& polygon_arg, Vector2d texture_size_arg)
-{
-	vector<Vector2d> Result;
-
-	Result.reserve(polygon_arg.size());
-
-	for (const Vector2d& coord : polygon_arg)
-	{
-		Result.emplace_back((coord.x / texture_size_arg.x) - 0.5,
-							(coord.y / texture_size_arg.y) - 0.5);
-	}
-
-	return Result;
-}
-
-// sprite coords are from -0.5 to 0.5
-Vector2d WorldToSpriteCoords(const Vector2d& world_point, Sprite& sprite)
-{
-	return transform_point(world_point, sprite.getInverseTransformation());
-}
-
-// sprite coords are from -0.5 to 0.5
-Vector2d SpriteToWorldCoords(const Vector2d& sprite_point, Sprite& sprite)
-{
-	return transform_point(sprite_point, sprite.getTransformation());
-}
-
-// screen coords are from -1.0 to 1.0
-Vector2f WorldToScreenCoords(Vector2d world_point)
-{
-	world_point -= camera.position;
-	return Vector2f(world_point.x / (camera.get_zoom() * double(screen_resolution.x) * 0.5),
-					world_point.y / (camera.get_zoom() * double(screen_resolution.y) * 0.5));
-}
-
-// screen coords are from -1.0 to 1.0
-Vector2d ScreenToWorldCoords(Vector2f screen_point)
-{
-	return (Vector2d(screen_point.x * float(screen_resolution.x),
-					 screen_point.y * float(screen_resolution.y)) * camera.get_zoom() * 0.5) + camera.position;
-}
-
-// returns pixel coords, screen center at (0, 0)
-Vector2f WorldToScreenPixel(Vector2d world_point)
-{
-	return (world_point - camera.position) / camera.get_zoom();
-}
-
-//screen_px_point argument in pixels, screen center at (0, 0)
-Vector2d ScreenPixelToWorld(Vector2f screen_px_point)
-{
-	return (Vector2d{screen_px_point} *camera.get_zoom()) + camera.position;
-}
-
-// from pixel coords with origin at screen center to pixel coords with origin at screen topleft corner (as used in ImGui)
-Vector2f ScreenPixelToImguiCoords(Vector2f pixel)
-{
-	Vector2f screen_position_for_imgui;
-	screen_position_for_imgui.x = pixel.x + float(screen_resolution.x) / 2.0f;
-	screen_position_for_imgui.y = -pixel.y + float(screen_resolution.y) / 2.0f;
-	return screen_position_for_imgui;
-}
-
-void Animation::advance()
-{
-	// A frame can be submitted before the first tick. Frame zero is always a valid initial pose.
-	if (first_tick)
-	{
-		first_tick = false;
-		return;
-	}
-	if (to_be_deleted) return;
-	const auto count = static_cast<float>(texture_animated->frames.size());
-	current_frame += texture_animated->animation_speed;
-	if (current_frame >= count)
-	{
-		if (looping) current_frame = std::fmod(current_frame, count);
-		else
-		{
-			current_frame = count - 1;
-			to_be_deleted = true;
-		}
-	}
-}
-
-Animation::Animation(Texture_Animated* texture, bool looping_arg) :
-	texture_animated(texture), looping(looping_arg)
-{
-	if (!texture || texture->frames.empty() || !std::isfinite(texture->animation_speed) || texture->animation_speed < 0)
-		throw std::runtime_error("Invalid animation frames or speed");
-}
-
-// Subtract the origin in double precision before adding small rotated corner offsets.
-array<Vector2d, 4> sprite_corners(const Matrix3x3d& transform, Vector2d origin)
-{
-	const auto& m = transform.matrix;
-	const Vector2d center{m[0][2] - origin.x, m[1][2] - origin.y};
-	const Vector2d x{m[0][0] * 0.5, m[1][0] * 0.5};
-	const Vector2d y{m[0][1] * 0.5, m[1][1] * 0.5};
-	return {center - x - y, center + x - y, center - x + y, center + x + y};
-}
-
-vector<Vertex>& quad_batch(Drawing_Layer& layer, Blend_Mode blend)
-{
-	switch (blend)
-	{
-	case Blend_Mode::Opaque: return layer.trianglelist_opaque;
-	case Blend_Mode::Alpha: return layer.trianglelist_alpha;
-	case Blend_Mode::Additive: return layer.trianglelist_additive;
-	}
-	throw std::runtime_error("Invalid sprite blend mode");
-}
-
-template<class SpriteType>
-void enqueue_sprite(SpriteType& sprite, const Texture_Atlas_Subrect* glow)
-{
-	const auto corners = sprite_corners(sprite.getTransformation(), camera.position);
-	const auto bounds = get_bounding_box(corners);
-	if (bounds.size.x <= camera.get_zoom() || !camera.relative_rectangle.intersects_rect(bounds)) return;
-
-	int texture_id;
-	Vector2f uv, size;
-	if (const auto* animation = std::get_if<Animation>(&sprite.graphics))
-	{
-		auto texture = animation->texture_animated;
-		const auto& frame = texture->frames.at(static_cast<size_t>(animation->current_frame));
-		texture_id = texture->id;
-		uv = frame.topleft;
-		size = frame.size;
-	}
-	else
-	{
-		const auto* region = get<Texture_Atlas_Subrect*>(sprite.graphics);
-		texture_id = region->texture_atlas->id;
-		uv = region->topleft;
-		size = region->size;
-	}
-
-	auto& batch = quad_batch(Drawing_Layers[int(sprite.drawing_layer)], sprite.blending_mode);
-	for (size_t i = 0; i < corners.size(); ++i)
-	{
-		const float x = float(i % 2), y = float(i / 2);
-		XMFLOAT2 diffuse{uv.x + x * size.x, uv.y + y * size.y};
-		XMFLOAT2 glow_uv{-1.f, -1.f};
-		if (glow) glow_uv = {glow->topleft.x + x * glow->size.x, glow->topleft.y + y * glow->size.y};
-		batch.emplace_back(texture_id, int32_t(sprite.shader_lighting_mode),
-			XMFLOAT2(float(corners[i].x), float(corners[i].y)), sprite.color, diffuse, glow_uv);
-	}
-}
-
-void Sprite::Enqueue()
-{
-	enqueue_sprite(*this, glowmap_subrect);
-}
-
-void Sprite_Translatable_Only::Enqueue()
-{
-	enqueue_sprite(*this, nullptr);
-}
-
-void Linelist::Enqueue()
-{
-	if (vertices.empty()) return;
-	if (vertices.size() % 2 || (colors.size() != 1 && colors.size() != vertices.size()))
-		throw std::runtime_error("Lines require complete pairs and one color or a color per vertex");
-
-	if (blending_mode != Blend_Mode::Additive && blending_mode != Blend_Mode::Opaque)
-		throw std::runtime_error("Unsupported line blend mode");
-
-	auto& layer = Drawing_Layers[int(drawing_layer)];
-	auto& output = blending_mode == Blend_Mode::Additive ? layer.linelist_additive : layer.linelist_opaque;
-	for (size_t i = 0; i < vertices.size(); i += 2)
-	{
-		if (!camera.world_rectangle.intersects_line_segment(vertices[i], vertices[i + 1])) continue;
-		auto white = name_texture_atlas_subrect_map.at("white");
-		auto uv = white->topleft + white->size / 2.f;
-		for (size_t j : {i, i + 1})
-		{
-			auto position = vertices[j] - camera.position;
-			output.emplace_back(white->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting),
-				XMFLOAT2(position.x, position.y), colors.size() == 1 ? colors.front() : colors[j],
-				XMFLOAT2(uv.x, uv.y), XMFLOAT2(-1.f, -1.f));
-		}
-	}
-}
-
-inline void Light::set_culling_threshold_distance()
-{
-	if (disabled || !std::isfinite(falloff_exp) || falloff_exp <= 0)
-	{
-		culling_threshold_distance = 0;
-		disabled = true;
-		return;
-	}
-	float intensity_r = color.getR() * intensity;
-	float intensity_g = color.getG() * intensity;
-	float intensity_b = color.getB() * intensity;
-
-	float grayscale_intensity = (intensity_r + intensity_g + intensity_b) / 3.0f;
-	culling_threshold_distance = pow(grayscale_intensity / minimum_light_intensity, 1.0 / falloff_exp);
-}
-
-void Light::Enqueue()
-{
-	if (disabled) return;
-	const double camera_diagonal_half = Vector2d(camera.world_rectangle.size.x/2.0, camera.world_rectangle.size.y/2.0).get_length();
-
-	double distance;
-	if (type == Light_Type::tube)
-	{
-		distance = point_to_line_segment_distance(position1, position2, camera.position);
-	}
-	else // point, spotlight
-	{
-		distance = point_distance(position1, camera.position);
-	}
-
-	if (distance < (culling_threshold_distance + camera_diagonal_half) and
-		camera.get_zoom() < 100000000.0)
-	{
-		if (number_of_active_lights < MAX_LIGHTS)
-		{
-			pixel_shader_constants.Lights[number_of_active_lights].position1 = XMFLOAT2(position1.x - camera.position.x, position1.y - camera.position.y);
-			pixel_shader_constants.Lights[number_of_active_lights].position2 = XMFLOAT2(position2.x - camera.position.x, position2.y - camera.position.y);
-			pixel_shader_constants.Lights[number_of_active_lights].direction = direction;
-			pixel_shader_constants.Lights[number_of_active_lights].cone_exp = cone_exp;
-			pixel_shader_constants.Lights[number_of_active_lights].color = XMFLOAT3(color.getR() * intensity, color.getG() * intensity, color.getB() * intensity);
-			pixel_shader_constants.Lights[number_of_active_lights].falloff_exp = falloff_exp;
-			pixel_shader_constants.Lights[number_of_active_lights].type = float(type);
-
-			++number_of_active_lights;
-		}
-		else ++dropped_lights;
-	}
-}
-
-void Effect::Step()
-{
-	sprite.translate(velocity);
-	light.position1 = sprite.getPosition();
-
-	if (sprite.graphics.index() == 1) // graphics variant contains Animation
-	{
-		Animation& animation = get<Animation>(sprite.graphics);
-		animation.advance();
-	}
-}
+extern Keyboard keyboard;
 
 // Render targets and input use the configured client size throughout the session.
-constexpr DWORD game_window_style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+inline constexpr DWORD game_window_style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
 
-// Fit the outer frame, then use the resulting client dimensions for rendering and input.
-RECT fit_window(Vector2i& client, RECT work, RECT frame)
-{
-	const long border_x = frame.right - frame.left;
-	const long border_y = frame.bottom - frame.top;
-	const long available_x = work.right - work.left, available_y = work.bottom - work.top;
-	if (available_x <= border_x || available_y <= border_y)
-		throw std::runtime_error("Desktop work area is too small for a game window");
-	client.x = min(client.x, int(available_x - border_x));
-	client.y = min(client.y, int(available_y - border_y));
-	const long width = client.x + border_x, height = client.y + border_y;
-	const long left = work.left + (available_x - width) / 2;
-	const long top = work.top + (available_y - height) / 2;
-	return {left, top, left + width, top + height};
-}
-
-void InitializeWindow(HINSTANCE instance, int show)
-{
-	WNDCLASSEX wc{};
-	wc.cbSize = sizeof(wc);
-	wc.style = CS_HREDRAW | CS_VREDRAW;
-	wc.lpfnWndProc = WndProc;
-	wc.hInstance = instance;
-	wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
-	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-	wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-	wc.lpszClassName = WndClassName;
-	wc.hIconSm = wc.hIcon;
-	check_win32(RegisterClassEx(&wc) != 0, "RegisterClassEx");
-	window_class_instance = instance;
-
-	RECT bounds{0, 0, screen_resolution.x, screen_resolution.y};
-	if (windowed)
-	{
-		RECT work{}, frame{};
-		check_win32(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0), "Read desktop work area");
-		check_win32(AdjustWindowRectEx(&frame, game_window_style, FALSE, 0), "AdjustWindowRectEx");
-		bounds = fit_window(screen_resolution, work, frame);
-	}
-	hwnd = CreateWindowEx(0, WndClassName, L"Jump Node Control", game_window_style, bounds.left, bounds.top,
-		bounds.right - bounds.left, bounds.bottom - bounds.top, nullptr, nullptr, instance, nullptr);
-	check_win32(hwnd != nullptr, "CreateWindowEx");
-	ShowWindow(hwnd, show == SW_SHOWMAXIMIZED ? SW_SHOWNORMAL : show);
-	check_win32(UpdateWindow(hwnd), "UpdateWindow");
-}
-
-void InitDirectInput(HINSTANCE instance)
-{
-	check_hresult(DirectInput8Create(instance, DIRECTINPUT_VERSION, IID_IDirectInput8,
-		reinterpret_cast<void**>(DirectInput.GetAddressOf()), nullptr), "DirectInput8Create");
-
-	check_hresult(DirectInput->CreateDevice(GUID_SysKeyboard, keyboard.DIKeyboard.GetAddressOf(), nullptr), "Create keyboard");
-	check_hresult(keyboard.DIKeyboard->SetDataFormat(&c_dfDIKeyboard), "Keyboard SetDataFormat");
-	check_hresult(keyboard.DIKeyboard->SetCooperativeLevel(hwnd, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE),
-		"Keyboard SetCooperativeLevel");
-	check_hresult(DirectInput->CreateDevice(GUID_SysMouse, mouse.DIMouse.GetAddressOf(), nullptr), "Create mouse");
-	check_hresult(mouse.DIMouse->SetDataFormat(&c_dfDIMouse), "Mouse SetDataFormat");
-	check_hresult(mouse.DIMouse->SetCooperativeLevel(hwnd, DISCL_EXCLUSIVE | DISCL_FOREGROUND),
-		"Mouse SetCooperativeLevel");
-}
-
-ComPtr<ID3DBlob> load_shader(const fs::path& path)
-{
-	ComPtr<ID3DBlob> blob;
-	check_hresult(D3DReadFileToBlob(path.c_str(), blob.GetAddressOf()), "D3DReadFileToBlob " + path_text(path));
-	return blob;
-}
-
-void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDeviceAndSwapChain) create_device)
-{
-	DXGI_MODE_DESC display_mode_desc = {};
-	display_mode_desc.Width = screen_resolution.x;
-	display_mode_desc.Height = screen_resolution.y;
-	display_mode_desc.RefreshRate.Numerator = 60;
-	display_mode_desc.RefreshRate.Denominator = 1;
-
-	display_mode_desc.Format = DXGI_FORMAT_R10G10B10A2_UNORM;
-	display_mode_desc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
-	display_mode_desc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
-
-	DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
-	swapChainDesc.BufferDesc = display_mode_desc;
-	swapChainDesc.SampleDesc.Count = 1;
-	swapChainDesc.SampleDesc.Quality = 0;
-	swapChainDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-	swapChainDesc.BufferCount = 1;
-	swapChainDesc.OutputWindow = hwnd;
-	swapChainDesc.Windowed = windowed;
-	swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-	auto create = [&](UINT flags) {
-		return create_device(nullptr, driver, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION,
-			&swapChainDesc, SwapChain.GetAddressOf(), D3D11_Device.GetAddressOf(), nullptr,
-			D3D11_Device_Context.GetAddressOf());
-	};
-	constexpr UINT flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
-#ifdef BUILD_CONFIG_DEBUG
-	auto result = create(flags | D3D11_CREATE_DEVICE_DEBUG);
-	// Windows Graphics Tools is an optional component on development machines.
-	if (result == DXGI_ERROR_SDK_COMPONENT_MISSING) result = create(flags);
-#else
-	auto result = create(flags);
-#endif
-	check_hresult(result, "D3D11CreateDeviceAndSwapChain");
-
-	ComPtr<IDXGIFactory> dxgi_factory;
-	check_hresult(SwapChain->GetParent(IID_PPV_ARGS(dxgi_factory.GetAddressOf())), "Get swap chain factory");
-	check_hresult(dxgi_factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER), "Disable Alt+Enter");
-
-	ComPtr<ID3D11Texture2D> back_buffer;
-	check_hresult(SwapChain->GetBuffer(0, IID_PPV_ARGS(back_buffer.GetAddressOf())), "SwapChain GetBuffer");
-	check_hresult(D3D11_Device->CreateRenderTargetView(back_buffer.Get(), nullptr, BackBuffer_RTV.GetAddressOf()),
-		"CreateRenderTargetView");
-
-	initialize_render_pipeline();
-}
-
-void initialize_render_pipeline()
-{
-	D3D11_RENDER_TARGET_BLEND_DESC additive_render_target_desc = {};
-	additive_render_target_desc.BlendEnable = TRUE;
-	additive_render_target_desc.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	additive_render_target_desc.SrcBlend = D3D11_BLEND_ONE;
-	additive_render_target_desc.DestBlend = D3D11_BLEND_ONE;
-	additive_render_target_desc.BlendOp = D3D11_BLEND_OP_ADD;
-	additive_render_target_desc.SrcBlendAlpha = D3D11_BLEND_ONE;
-	additive_render_target_desc.DestBlendAlpha = D3D11_BLEND_ZERO;
-	additive_render_target_desc.BlendOpAlpha = D3D11_BLEND_OP_ADD;
-
-	D3D11_BLEND_DESC AdditiveBlendDesc = {};
-
-	AdditiveBlendDesc.RenderTarget[0] = additive_render_target_desc;
-	check_hresult(D3D11_Device->CreateBlendState(&AdditiveBlendDesc, Blend_Add.GetAddressOf()),
-		"CreateBlendState (Blend_Add)");
-
-	D3D11_RENDER_TARGET_BLEND_DESC alpha_render_target_desc = {};
-	alpha_render_target_desc.BlendEnable = TRUE;
-	alpha_render_target_desc.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-	alpha_render_target_desc.SrcBlend = D3D11_BLEND_SRC_ALPHA;
-	alpha_render_target_desc.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
-	alpha_render_target_desc.BlendOp = D3D11_BLEND_OP_ADD;
-	alpha_render_target_desc.SrcBlendAlpha = D3D11_BLEND_ONE;
-	alpha_render_target_desc.DestBlendAlpha = D3D11_BLEND_ZERO;
-	alpha_render_target_desc.BlendOpAlpha = D3D11_BLEND_OP_ADD;
-
-	D3D11_BLEND_DESC AlphaBlendDesc = {};
-
-	AlphaBlendDesc.RenderTarget[0] = alpha_render_target_desc;
-	check_hresult(D3D11_Device->CreateBlendState(&AlphaBlendDesc, Blend_Alpha.GetAddressOf()),
-		"CreateBlendState (Blend_Alpha)");
-
-	D3D11_VIEWPORT viewport = {};
-	viewport.TopLeftX = 0;
-	viewport.TopLeftY = 0;
-	viewport.Width = screen_resolution.x;
-	viewport.Height = screen_resolution.y;
-	viewport.MinDepth = 0.0;
-	viewport.MaxDepth = 1.0;
-	D3D11_Device_Context->RSSetViewports(1, &viewport);
-
-	D3D11_SAMPLER_DESC sampler_desc = {};
-	sampler_desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
-	sampler_desc.MaxAnisotropy = 1;
-	sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-	sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
-	sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
-	sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
-
-	check_hresult(D3D11_Device->CreateSamplerState(&sampler_desc, TextureSamplerState.GetAddressOf()),
-		"CreateSamplerState (TextureSamplerState)");
-	D3D11_Device_Context->PSSetSamplers(0, 1, TextureSamplerState.GetAddressOf());
-
-	D3D11_RASTERIZER_DESC rasterizer_desc = {};
-	rasterizer_desc.FillMode = D3D11_FILL_SOLID;
-	rasterizer_desc.CullMode = D3D11_CULL_NONE;
-	rasterizer_desc.FrontCounterClockwise = FALSE;
-	rasterizer_desc.AntialiasedLineEnable = TRUE;
-	rasterizer_desc.DepthClipEnable = FALSE;
-	check_hresult(D3D11_Device->CreateRasterizerState(&rasterizer_desc, NonecullMode.GetAddressOf()),
-		"CreateRasterizerState (NonecullMode)");
-
-	const auto vertex_path = runtime_root() / "Shaders" / "VertexShader.cso";
-	const auto pixel_path = runtime_root() / "Shaders" / "PixelShader.cso";
-	auto VS_Buffer = load_shader(vertex_path);
-	check_hresult(D3D11_Device->CreateVertexShader(VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(),
-		nullptr, D3D11_Vertex_Shader.GetAddressOf()), "CreateVertexShader " + path_text(vertex_path));
-	auto PS_Buffer = load_shader(pixel_path);
-	check_hresult(D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(),
-		nullptr, D3D11_Pixel_Shader.GetAddressOf()), "CreatePixelShader " + path_text(pixel_path));
-
-	D3D11_Device_Context->VSSetShader(D3D11_Vertex_Shader.Get(), 0, 0);
-	D3D11_Device_Context->PSSetShader(D3D11_Pixel_Shader.Get(), 0, 0);
-
-	D3D11_BUFFER_DESC vs_constant_buffer_desc = {};
-	vs_constant_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
-	vs_constant_buffer_desc.ByteWidth = sizeof(XMMATRIX); //we only pass XMMATRIX camera.projection_matrix to the VS Constant Buffer
-	vs_constant_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-	vs_constant_buffer_desc.CPUAccessFlags = 0;
-	vs_constant_buffer_desc.MiscFlags = 0;
-	check_hresult(D3D11_Device->CreateBuffer(&vs_constant_buffer_desc, nullptr, D3D11_VS_Constant_Buffer.GetAddressOf()),
-		"CreateBuffer (D3D11_VS_Constant_Buffer)");
-
-	D3D11_BUFFER_DESC ps_constant_buffer_desc = {};
-	ps_constant_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
-	ps_constant_buffer_desc.ByteWidth = sizeof(PS_Constant_Buffer);
-	ps_constant_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-	ps_constant_buffer_desc.CPUAccessFlags = 0;
-	ps_constant_buffer_desc.MiscFlags = 0;
-	check_hresult(D3D11_Device->CreateBuffer(&ps_constant_buffer_desc, nullptr, D3D11_PS_Constant_Buffer.GetAddressOf()),
-		"CreateBuffer (D3D11_PS_Constant_Buffer)");
-
-	const D3D11_INPUT_ELEMENT_DESC layout[] =
-	{
-		{"TEXID",		0, DXGI_FORMAT_R32_SINT,			0, 0,	D3D11_INPUT_PER_VERTEX_DATA, 0},
-		{"LIGHTING",	0, DXGI_FORMAT_R32_SINT,			0, 4,	D3D11_INPUT_PER_VERTEX_DATA, 0},
-		{"POSITION",	0, DXGI_FORMAT_R32G32_FLOAT,		0, 8,	D3D11_INPUT_PER_VERTEX_DATA, 0},
-
-		{"COLOR",		0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0, 16,	D3D11_INPUT_PER_VERTEX_DATA, 0},
-
-		{"UVDIFF",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 32,	D3D11_INPUT_PER_VERTEX_DATA, 0},
-		{"UVGLOW",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 40,	D3D11_INPUT_PER_VERTEX_DATA, 0}
-	};
-
-	check_hresult(D3D11_Device->CreateInputLayout(layout, ARRAYSIZE(layout), VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), D3D11_Vertex_Layout.GetAddressOf()),
-		"CreateInputLayout (D3D11_Vertex_Layout)");
-	D3D11_Device_Context->IASetInputLayout(D3D11_Vertex_Layout.Get());
-
-	D3D11_BUFFER_DESC vertexBufferDesc = {};
-	vertexBufferDesc.Usage = D3D11_USAGE_DYNAMIC;
-	vertexBufferDesc.ByteWidth = sizeof(Vertex) * max_quads_per_batch * 4;
-	vertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-	vertexBufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-	vertexBufferDesc.MiscFlags = 0;
-	check_hresult(D3D11_Device->CreateBuffer(&vertexBufferDesc, nullptr, VertexBuffer.GetAddressOf()),
-		"CreateBuffer (VertexBuffer)");
-
-	// Each group of six indices addresses a quad in the current discard upload.
-	vector<DWORD> temp_indices;
-	temp_indices.reserve(6 * max_quads_per_batch);
-
-	for (int i = 0; i < max_quads_per_batch; ++i)
-	{
-		temp_indices.emplace_back((i * 4));
-		temp_indices.emplace_back((i * 4) + 1);
-		temp_indices.emplace_back((i * 4) + 2);
-		temp_indices.emplace_back((i * 4) + 2);
-		temp_indices.emplace_back((i * 4) + 1);
-		temp_indices.emplace_back((i * 4) + 3);
-	}
-
-	D3D11_SUBRESOURCE_DATA Index_Data = {};
-	Index_Data.pSysMem = &temp_indices[0];
-
-	D3D11_BUFFER_DESC indexBufferDesc = {};
-	indexBufferDesc.Usage = D3D11_USAGE_IMMUTABLE;
-	indexBufferDesc.ByteWidth = sizeof(DWORD) * max_quads_per_batch * 6;
-	indexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
-	indexBufferDesc.CPUAccessFlags = 0;
-	indexBufferDesc.MiscFlags = 0;
-	check_hresult(D3D11_Device->CreateBuffer(&indexBufferDesc, &Index_Data, IndexBuffer.GetAddressOf()),
-		"CreateBuffer (IndexBuffer)");
-
-	// Painter order resolves visibility in this 2D pass. Depth and stencil stay disabled.
-	D3D11_DEPTH_STENCIL_DESC depth_stencil_desc = {};
-	depth_stencil_desc.DepthEnable = FALSE;
-	depth_stencil_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
-	depth_stencil_desc.DepthFunc = D3D11_COMPARISON_LESS;
-	depth_stencil_desc.StencilEnable = FALSE;
-	depth_stencil_desc.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
-	depth_stencil_desc.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
-	depth_stencil_desc.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
-	depth_stencil_desc.FrontFace.StencilFailOp = D3D11_STENCIL_OP_KEEP;
-	depth_stencil_desc.FrontFace.StencilPassOp = D3D11_STENCIL_OP_REPLACE;
-	depth_stencil_desc.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
-	depth_stencil_desc.BackFace = depth_stencil_desc.FrontFace;
-
-	check_hresult(D3D11_Device->CreateDepthStencilState(&depth_stencil_desc, pDepthdisabledStencilState.GetAddressOf()),
-		"CreateDepthStencilState (pDepthdisabledStencilState)");
-	D3D11_Device_Context->OMSetDepthStencilState(pDepthdisabledStencilState.Get(), NULL);
-
-	D3D11_Device_Context->OMSetRenderTargets(1, BackBuffer_RTV.GetAddressOf(), NULL);
-	D3D11_Device_Context->RSSetState(NonecullMode.Get());
-}
-
-constexpr const char* required_atlas_regions[] = {
+inline constexpr const char* required_atlas_regions[] = {
 	"background_milkyway_4K", "beam", "faustus", "faustus_glow", "hex", "icon_cruiser",
 	"icon_node", "icon_planet", "marker", "mass_driver", "missile", "particle",
 	"planet", "star_yellow", "white"
 };
-
-void Load_Texture_Atlas(const string& name, const fs::path& texture_path, const fs::path& json_path,
-						std::span<const char* const> required_regions = {})
-{
-	const auto document = read_json(json_path);
-	const string source = path_text(json_path);
-	auto member = [&](const rapidjson::Value& object, const char* key) -> const rapidjson::Value& {
-		if (!object.IsObject() || !object.HasMember(key))
-			throw std::runtime_error(source + ": missing atlas field " + key);
-		return object[key];
-	};
-	auto integer = [&](const rapidjson::Value& object, const char* key) {
-		const auto& value = member(object, key);
-		if (!value.IsInt()) throw std::runtime_error(source + ": expected an integer for " + key);
-		return value.GetInt();
-	};
-	const auto& size = member(member(document, "meta"), "size");
-	const int width = integer(size, "w");
-	const int height = integer(size, "h");
-	if (width <= 0 || height <= 0)
-		throw std::runtime_error(source + ": invalid atlas size");
-	const auto& frames = member(document, "frames");
-	if (!frames.IsArray() || frames.Empty())
-		throw std::runtime_error(source + ": expected a nonempty frames array");
-
-	// Validate the full atlas before publishing any pointers to sprites.
-	struct Region { string name; Vector2f origin, size; };
-	vector<Region> regions;
-	unordered_set<string> names;
-	for (const auto& entry : frames.GetArray())
-	{
-		const auto& filename = member(entry, "filename");
-		if (!filename.IsString() || !filename.GetStringLength())
-			throw std::runtime_error(source + ": invalid frame filename");
-		string key(filename.GetString(), filename.GetStringLength());
-		if (!names.insert(key).second || name_texture_atlas_subrect_map.contains(key))
-			throw std::runtime_error(source + ": duplicate atlas region " + key);
-		if (entry.HasMember("rotated") && (!entry["rotated"].IsBool() || entry["rotated"].GetBool()))
-			throw std::runtime_error(source + ": unsupported rotation for " + key);
-		const auto& frame = member(entry, "frame");
-		const int x = integer(frame, "x"), y = integer(frame, "y");
-		const int w = integer(frame, "w"), h = integer(frame, "h");
-		if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width - w || y > height - h)
-			throw std::runtime_error(source + ": frame outside atlas for " + key);
-		regions.push_back({key, {float(x) / width, float(y) / height}, {float(w) / width, float(h) / height}});
-	}
-	for (const char* key : required_regions)
-		if (!names.contains(key)) throw std::runtime_error(source + ": missing atlas region " + key);
-
-	auto& atlas = Texture_Atlases.emplace_back(next_texture_slot(), name, texture_path, Vector2i{width, height});
-	for (const auto& region : regions)
-	{
-		auto& subrect = Texture_Atlas_Subrects.emplace_back(&atlas, region.origin, region.size);
-		name_texture_atlas_subrect_map.emplace(region.name, &subrect);
-	}
-}
-
-void Load_Texture_Animated(const string& name, const fs::path& texture_path, Vector2i dimensions,
-						   int last_frame, float speed, Vector2i frame_size, bool animated)
-{
-	if (name_animation_map.contains(name))
-		throw std::runtime_error(path_text(texture_path) + ": duplicate animation " + name);
-	auto& texture = Animated_Textures.emplace_back(next_texture_slot(), name, texture_path,
-		dimensions, last_frame, speed, frame_size);
-	auto& animation = Animations.emplace_back(&texture, animated);
-	name_animation_map.emplace(name, &animation);
-}
-
-void LoadResources()
-{
-	const auto textures = runtime_root() / "Textures";
-	Load_Texture_Atlas("texture_atlas_1", textures / "texture_atlas_1.png",
-		textures / "texture_atlas_1.json", required_atlas_regions);
-	Load_Texture_Animated("exp_1", textures / "exp_1.png", {4096, 3072}, 47, 1.f, {512, 512}, false);
-	Load_Texture_Animated("missile_trail_1", textures / "missile_trail_1.png", {1792, 1792}, 48, 1.f, {256, 256}, false);
-	Load_Texture_Animated("warpmap", textures / "warpmap.png", {8192, 4096}, 29, 1.f, {1024, 1024}, true);
-	Load_Texture_Animated("muzzle_flash", textures / "muzzle_flash.png", {1280, 256}, 4, 1.f, {256, 256}, false);
-	Load_Texture_Animated("redbeamglow", textures / "redbeamglow.png", {4096, 1536}, 23, 1.f, {512, 512}, true);
-	bind_textures();
-}
-
-// Each stage can fail independently. Shut down only completed stages, in dependency order.
-void CleanUp()
-{
-	if (imgui_dx11_ready) ImGui_ImplDX11_Shutdown();
-	if (imgui_win32_ready) ImGui_ImplWin32_Shutdown();
-	imgui_dx11_ready = imgui_win32_ready = false;
-	if (ImGui::GetCurrentContext()) ImGui::DestroyContext();
-
-	if (mouse.DIMouse) mouse.DIMouse->Unacquire();
-	if (keyboard.DIKeyboard) keyboard.DIKeyboard->Unacquire();
-	mouse.DIMouse.Reset();
-	keyboard.DIKeyboard.Reset();
-	DirectInput.Reset();
-
-	if (SwapChain && !windowed) SwapChain->SetFullscreenState(FALSE, nullptr);
-	if (D3D11_Device_Context) D3D11_Device_Context->ClearState();
-	name_texture_atlas_subrect_map.clear();
-	name_animation_map.clear();
-	Texture_Atlas_Subrects.clear();
-	Animations.clear();
-	Texture_Atlases.clear();
-	Animated_Textures.clear();
-
-	BackBuffer_RTV.Reset();
-	VertexBuffer.Reset();
-	IndexBuffer.Reset();
-	D3D11_VS_Constant_Buffer.Reset();
-	D3D11_PS_Constant_Buffer.Reset();
-	D3D11_Vertex_Shader.Reset();
-	D3D11_Pixel_Shader.Reset();
-	D3D11_Vertex_Layout.Reset();
-	Blend_Add.Reset();
-	Blend_Alpha.Reset();
-	NonecullMode.Reset();
-	TextureSamplerState.Reset();
-	pDepthdisabledStencilState.Reset();
-	SwapChain.Reset();
-	if (D3D11_Device_Context) D3D11_Device_Context->Flush();
-	D3D11_Device_Context.Reset();
-	D3D11_Device.Reset();
-
-	if (hwnd) DestroyWindow(hwnd);
-	hwnd = nullptr;
-	if (window_class_instance) UnregisterClass(WndClassName, window_class_instance);
-	window_class_instance = nullptr;
-}
 
 struct Application_Lifetime
 {
@@ -2068,282 +1320,20 @@ struct Application_Lifetime
 	}
 };
 
-Frame_Pacing frame_pacing_for(double cap, const string& source = "settings.json")
-{
-	if (!std::isfinite(cap)) throw std::runtime_error(source + ": invalid fps_cap");
-	if (cap == 0) return {};
-	if (cap < 0) return {Frame_Mode::VSync};
-
-	// The interval must fit in signed nanoseconds. 2^63 is the first unrepresentable count.
-	if (cap <= nanoseconds_per_second / 0x1p63 || cap > nanoseconds_per_second)
-		throw std::runtime_error(source + ": fps_cap is outside the supported timer range");
-	return {Frame_Mode::Limited, nanoseconds{static_cast<int64_t>(nanoseconds_per_second / cap)}};
-}
-
+vector<Vector2d> CollisionPolygonToSpriteCoords(const vector<Vector2d>& polygon_arg, Vector2d texture_size_arg);
+Vector2f WorldToScreenPixel(Vector2d world_point);
+Vector2d ScreenPixelToWorld(Vector2f screen_px_point);
+Vector2f ScreenPixelToImguiCoords(Vector2f pixel);
+array<Vector2d, 4> sprite_corners(const Matrix3x3d& transform, Vector2d origin);
+RECT fit_window(Vector2i& client, RECT work, RECT frame);
+ComPtr<ID3DBlob> load_shader(const fs::path& path);
+void Load_Texture_Atlas(const string& name, const fs::path& texture_path, const fs::path& json_path,
+						std::span<const char* const> required_regions = {});
+void Load_Texture_Animated(const string& name, const fs::path& texture_path, Vector2i dimensions,
+						   int last_frame, float speed, Vector2i frame_size, bool looping);
+void LoadResources();
+Frame_Pacing frame_pacing_for(double cap, const string& source = "settings.json");
 void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json",
-				const fs::path& stars_path = runtime_root() / "stars.json")
-{
-	const auto settings = read_json(settings_path);
-	const auto source = path_text(settings_path);
-	auto positive_int = [&](const char* key) {
-		if (!settings.HasMember(key) || !settings[key].IsInt() || settings[key].GetInt() <= 0)
-			throw std::runtime_error(source + ": expected a positive integer for " + key);
-		return settings[key].GetInt();
-	};
-	auto number = [&](const char* key) {
-		if (!settings.HasMember(key) || !settings[key].IsNumber() || !std::isfinite(settings[key].GetDouble()))
-			throw std::runtime_error(source + ": expected a finite number for " + key);
-		return settings[key].GetDouble();
-	};
-
-	Vector2i resolution{positive_int("screen_resolution.x"), positive_int("screen_resolution.y")};
-	if (resolution.x > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || resolution.y > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
-		throw std::runtime_error(source + ": screen_resolution exceeds the Direct3D texture limit");
-	if (!settings.HasMember("windowed") || !settings["windowed"].IsBool())
-		throw std::runtime_error(source + ": expected a boolean for windowed");
-	const auto pacing = frame_pacing_for(number("fps_cap"), source);
-	const auto scroll_speed = number("camera_scrolling_speed");
-	const auto smoothing = number("camera_smoothing_factor");
-	if (smoothing < 1) throw std::runtime_error(source + ": camera_smoothing_factor must be at least one");
-	const auto system_count = positive_int("num_of_systems");
-
-	const auto stars = read_json(stars_path);
-	const auto star_source = path_text(stars_path);
-	auto names = [&](const char* key) {
-		if (!stars.HasMember(key) || !stars[key].IsArray() || stars[key].Empty())
-			throw std::runtime_error(star_source + ": expected a nonempty array for " + key);
-		vector<string> result;
-		for (const auto& name : stars[key].GetArray())
-		{
-			if (!name.IsString() || !name.GetStringLength())
-				throw std::runtime_error(star_source + ": invalid name in " + key);
-			result.emplace_back(name.GetString());
-		}
-		return result;
-	};
-	auto new_greek_letters = names("magnitudes");
-	auto new_constellations = names("constellations");
-
-	// Commit both files together so failed validation leaves the previous configuration intact.
-	screen_resolution = resolution;
-	windowed = settings["windowed"].GetBool();
-	frame_pacing = pacing;
-	camera_scrolling_speed = scroll_speed;
-	camera_smoothing_factor = smoothing;
-	num_of_systems = system_count;
-	greek_letter_names = std::move(new_greek_letters);
-	constellations = std::move(new_constellations);
-}
-
-void Render()
-{
-	// CPU vertices are already camera-relative. The shader needs only the projection.
-	D3D11_Device_Context->UpdateSubresource(D3D11_VS_Constant_Buffer.Get(), 0, nullptr, &camera.projection_matrix, 0, 0);
-	D3D11_Device_Context->VSSetConstantBuffers(0, 1, D3D11_VS_Constant_Buffer.GetAddressOf());
-
-	D3D11_Device_Context->UpdateSubresource(D3D11_PS_Constant_Buffer.Get(), 0, nullptr, &pixel_shader_constants, 0, 0);
-	D3D11_Device_Context->PSSetConstantBuffers(0, 1, D3D11_PS_Constant_Buffer.GetAddressOf());
-
-	number_of_active_lights = 0;
-	dropped_lights = 0;
-
-	for (Drawing_Layer& layer : Drawing_Layers)
-	{
-		layer.Draw();
-	}
-
-	ImGui::Render();
-	ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-
-	if (frame_pacing.mode == Frame_Mode::Limited)
-	{
-		nanoseconds frame_time = Stopwatch_FPS_limit.get_elapsed_time();
-		nanoseconds remaining_time = frame_pacing.interval - frame_time;
-
-		if (remaining_time > nanoseconds(1000000)) // 1 ms
-		{
-			std::this_thread::sleep_for(remaining_time*0.9);
-		}
-
-		do
-		{
-			frame_time = Stopwatch_FPS_limit.get_elapsed_time();
-		}
-		while
-			(frame_time < frame_pacing.interval);
-	}
-
-	if (past_frametimes.size() == 60) past_frametimes.pop_front();
-	past_frametimes.push_back(Stopwatch_FPS_limit.restart());
-
-	if (Second.get_elapsed_time().count() > nanoseconds_per_second / 2)
-	{
-		Second.restart();
-		nanoseconds total_frame_time = std::accumulate(past_frametimes.begin(), past_frametimes.end(), nanoseconds(0));
-		average_frame_time = total_frame_time / past_frametimes.size();
-		average_fps = nanoseconds_per_second / average_frame_time.count();
-	}
-
-	const UINT Sync_interval = frame_pacing.mode == Frame_Mode::VSync ? 1u : 0u;
-	const HRESULT presented = SwapChain->Present(Sync_interval, 0);
-	if (presented == DXGI_ERROR_DEVICE_REMOVED || presented == DXGI_ERROR_DEVICE_RESET)
-		check_hresult(D3D11_Device->GetDeviceRemovedReason(), "Present (device lost)");
-	check_hresult(presented, "Present");
-}
-
-// ImGui receives keyboard events from Win32. DirectInput supplies the relative mouse.
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
-
-void interrupt_frame_clock()
-{
-	clock_interrupted = true;
-	keyboard.invalidate();
-	mouse.invalidate();
-	if (keyboard.DIKeyboard) keyboard.DIKeyboard->Unacquire();
-	if (mouse.DIMouse) mouse.DIMouse->Unacquire();
-}
-
-bool drain_window_messages()
-{
-	MSG message{};
-	while (PeekMessage(&message, nullptr, 0, 0, PM_REMOVE))
-	{
-		if (message.message == WM_QUIT)
-		{
-			running = false;
-			break;
-		}
-		TranslateMessage(&message);
-		DispatchMessage(&message);
-	}
-	return running;
-}
-
-LRESULT CALLBACK WndProc(HWND window, UINT message, WPARAM key, LPARAM flags)
-{
-	if (imgui_win32_ready && ((message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
-		message == WM_KILLFOCUS || message == WM_SETFOCUS))
-		ImGui_ImplWin32_WndProcHandler(window, message, key, flags);
-
-	switch (message)
-	{
-	case WM_SYSCOMMAND:
-		if ((key & 0xFFF0) == SC_SIZE || (key & 0xFFF0) == SC_MAXIMIZE) return 0;
-		break;
-	case WM_CLOSE:
-		// The lifetime owner releases the swap chain before destroying its window.
-		running = false;
-		return 0;
-	case WM_DESTROY:
-		hwnd = nullptr;
-		running = false;
-		PostQuitMessage(0);
-		return 0;
-	case WM_KILLFOCUS:
-		window_focused = false;
-		interrupt_frame_clock();
-		return 0;
-	case WM_SETFOCUS:
-		window_focused = true;
-		clock_interrupted = true;
-		return 0;
-	case WM_SYSKEYDOWN:
-		if (key == VK_F4 && (flags & (1L << 29))) return SendMessage(window, WM_CLOSE, 0, 0);
-		break;
-	case WM_KEYDOWN:
-		if (flags & (1L << 30)) break; // Ignore auto-repeat for one-shot window commands.
-		if (key == VK_ESCAPE) return SendMessage(window, WM_CLOSE, 0, 0);
-		if (key == VK_SPACE && paused)
-		{
-			paused = false;
-			clock_interrupted = true;
-			return 0;
-		}
-		if (key == 'P' && window_focused && !paused && (!imgui_win32_ready || !ImGui::GetIO().WantCaptureKeyboard))
-		{
-			paused = true;
-			interrupt_frame_clock();
-			return 0;
-		}
-		break;
-	}
-	return DefWindowProc(window, message, key, flags);
-}
-
-void Camera::Step()
-{
-	target_world_units_per_pixel = bounded_zoom(target_world_units_per_pixel);
-	const double fraction = 1.0 / camera_smoothing_factor;
-	position += (target_position - position) * fraction;
-	const auto next = std::lerp(get_zoom(), target_world_units_per_pixel, fraction);
-	set_zoom(next == get_zoom() ? target_world_units_per_pixel : next);
-}
-
-void Mouse::invalidate()
-{
-	current_state = {};
-	wheel_turns = 0;
-	sample_valid = false;
-	drag_origin.reset();
-	for (Key* key : Key_ptrs) key->invalidate();
-	if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputMouse();
-}
-
-void Mouse::Refresh_Key_State(nanoseconds elapsed)
-{
-	if (!DIMouse || FAILED(DIMouse->Acquire()) || FAILED(DIMouse->GetDeviceState(sizeof(current_state), &current_state)))
-		return invalidate();
-
-	if (!sample_valid) current_state.lX = current_state.lY = current_state.lZ = 0;
-	sample_valid = true;
-	for (Key* key : Key_ptrs)
-		key->sample((current_state.rgbButtons[key->code] & 0x80) != 0, elapsed);
-	wheel_turns = -float(current_state.lZ) / WHEEL_DELTA;
-}
-
-void Mouse::Refresh_Movement()
-{
-	const Vector2f half{screen_resolution.x * 0.5f, screen_resolution.y * 0.5f};
-	screen_position_in_pixels.x = clamp(screen_position_in_pixels.x + current_state.lX * sensitivity, -half.x, half.x);
-	screen_position_in_pixels.y = clamp(screen_position_in_pixels.y - current_state.lY * sensitivity, -half.y, half.y);
-	screen_position_normalized = {screen_position_in_pixels.x / half.x, screen_position_in_pixels.y / half.y};
-	screen_position_for_imgui = ScreenPixelToImguiCoords(screen_position_in_pixels);
-
-	// Send the position before the buttons that use it, in the same ImGui frame.
-	auto& io = ImGui::GetIO();
-	io.AddMousePosEvent(screen_position_for_imgui.x, screen_position_for_imgui.y);
-	for (Key* key : Key_ptrs) io.AddMouseButtonEvent(key->code, key->pressed_down);
-	if (wheel_turns != 0) io.AddMouseWheelEvent(0, -wheel_turns);
-}
-
-void Mouse::update_world_position()
-{
-	world_position = ScreenPixelToWorld(screen_position_in_pixels);
-}
-
-void Keyboard::invalidate()
-{
-	std::fill(std::begin(current_state), std::end(current_state), BYTE{});
-	for (Key* key : Key_ptrs) key->invalidate();
-}
-
-void Keyboard::Refresh_Key_State(nanoseconds elapsed)
-{
-	if (!DIKeyboard || FAILED(DIKeyboard->Acquire()) || FAILED(DIKeyboard->GetDeviceState(sizeof(current_state), current_state)))
-		return invalidate();
-	for (Key* key : Key_ptrs) key->sample((current_state[key->code] & 0x80) != 0, elapsed);
-}
-
-DoubleRect Sprite::get_sprite_bounding_box(bool world_coords)
-{
-	const Matrix3x3d& matrix = getTransformation();
-
-	if (world_coords == false)
-	{
-		return get_bounding_box(sprite_corners(matrix, camera.position)); //camera-relative sprite bounding box
-	}
-	else
-	{
-		return get_bounding_box(sprite_corners(matrix, {0, 0})); //sprite bounding box in world coords
-	}
-}
+				const fs::path& stars_path = runtime_root() / "stars.json");
+void interrupt_frame_clock();
+bool drain_window_messages();

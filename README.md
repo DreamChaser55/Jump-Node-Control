@@ -87,7 +87,8 @@ For a standalone math and navigation check, run `cl /nologo /std:c++20 /EHsc /ut
 | File             | Description                                                      |
 |------------------|------------------------------------------------------------------|
 | `Main.cpp`       | Entry point, main loop, initialization.                          |
-| `Engine.h`       | Rendering, DirectX objects, global engine settings.              |
+| `Engine.h`, `Engine.cpp` | Engine types, shared state, window, input and frame timing. |
+| `Renderer.cpp` | Direct3D resources, texture loading, drawing and presentation. |
 | `RuntimeFiles.h` | Executable folder and JSON loading with path diagnostics.        |
 | `ECS.h`          | Entity-Component-System core and component definitions.          |
 | `Classes.h`      | Orders, templates, and supporting gameplay classes.              |
