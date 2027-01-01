@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <concepts>
 #include <string>
@@ -264,130 +265,47 @@ Vector2<T> vector_projected(const Vector2<T>& value, Vector2<T> axis)
 	return vector_dot_product(value, axis) * axis;
 }
 
-template <typename T>
-bool line_intersects_circle(const Vector2<T>& line_point1, const Vector2<T>& line_point2, const Vector2<T>& circle_center, const T circle_radius)
+// A line or segment with coincident endpoints represents a single point.
+template <std::floating_point T>
+T projection_parameter(Vector2<T> start, Vector2<T> end, Vector2<T> point)
 {
-	const Vector2<T> line_point1_norm = line_point1 - circle_center;
-	const Vector2<T> line_point2_norm = line_point2 - circle_center;
-
-	const T dx = line_point2_norm.x - line_point1_norm.x;
-	const T dy = line_point2_norm.y - line_point1_norm.y;
-	const T D = (line_point1_norm.x * line_point2_norm.y) - (line_point2_norm.x * line_point1_norm.y);
-
-	const T incidence = circle_radius * circle_radius * (dx * dx + dy * dy) - D * D;
-
-	return (incidence >= 0);
+	const auto direction = end - start;
+	const T squared = direction.get_squared_length();
+	return squared == 0 ? T{} : vector_dot_product(point - start, direction) / squared;
 }
 
-template <typename T>
-bool line_segment_intersects_circle(Vector2<T> line_point1, Vector2<T> line_point2, Vector2<T> circle_center, T circle_radius)
+template <std::floating_point T>
+Vector2<T> findClosestPointOnLineSegment(Vector2<T> start, Vector2<T> end, Vector2<T> point)
 {
-	Vector2<T> segment_vector = line_point2 - line_point1;
-	T segment_length = segment_vector.get_length();
-	Vector2<T> segment_normalized = segment_vector.get_normalized();
-	Vector2<T> segment_start_to_circle = circle_center - line_point1;
-	T closest_point_on_segment = vector_dot_product(segment_start_to_circle, segment_vector) / segment_length;
-
-	Vector2<T> closest;
-	if (closest_point_on_segment < 0)
-	{
-		closest = line_point1;
-	}
-	else if (closest_point_on_segment > segment_length)
-	{
-		closest = line_point2;
-	}
-	else
-	{
-		closest = line_point1 + (closest_point_on_segment * segment_normalized);
-	}
-
-	Vector2<T> circle_to_closest = circle_center - closest;
-	if (circle_to_closest.get_length() > circle_radius)
-	{
-		return false;
-	}
-	else
-	{
-		return true;
-	}
+	const T t = std::clamp(projection_parameter(start, end, point), T{}, T{1});
+	if (t == 1) return end;
+	return start + t * (end - start);
 }
 
-// Calculates the closest point on a line segment to a given point.
-template <typename T>
-Vector2<T> findClosestPointOnLineSegment(const Vector2<T>& segmentStart, const Vector2<T>& segmentEnd, const Vector2<T>& externalPoint)
+template <std::floating_point T>
+Vector2<T> findClosestPointOnLine(Vector2<T> start, Vector2<T> end, Vector2<T> point)
 {
-	// Vector representing the direction of the line segment
-	Vector2<T> segmentDirection;
-	segmentDirection.x = segmentEnd.x - segmentStart.x;
-	segmentDirection.y = segmentEnd.y - segmentStart.y;
-
-	// Vector from the segment start to the external point
-	Vector2<T> startToPoint;
-	startToPoint.x = externalPoint.x - segmentStart.x;
-	startToPoint.y = externalPoint.y - segmentStart.y;
-
-	// Dot product of the segment direction and the start-to-point vector
-	T dotProduct = segmentDirection.x * startToPoint.x + segmentDirection.y * startToPoint.y;
-
-	// If the dot product is negative, the closest point is the segment start
-	if (dotProduct <= 0.0)
-	{
-		return segmentStart;
-	}
-
-	// Squared magnitude of the segment direction vector
-	T segmentMagnitudeSquared = segmentDirection.x * segmentDirection.x + segmentDirection.y * segmentDirection.y;
-
-	// If the dot product is greater than the squared magnitude, the closest point is the segment end
-	if (segmentMagnitudeSquared <= dotProduct)
-	{
-		return segmentEnd;
-	}
-
-	// Calculate the interpolation ratio for the closest point
-	T interpolationRatio = dotProduct / segmentMagnitudeSquared;
-
-	// Calculate the coordinates of the closest point
-	Vector2<T> closestPoint;
-	closestPoint.x = segmentStart.x + interpolationRatio * segmentDirection.x;
-	closestPoint.y = segmentStart.y + interpolationRatio * segmentDirection.y;
-
-	return closestPoint;
+	return start + projection_parameter(start, end, point) * (end - start);
 }
 
-// Calculates the closest point on an infinite line to a given point.
-template <typename T>
-Vector2<T> findClosestPointOnLine(const Vector2<T>& linePoint1, const Vector2<T>& linePoint2, const Vector2<T>& externalPoint)
+template <std::floating_point T>
+T point_to_line_segment_distance(Vector2<T> start, Vector2<T> end, Vector2<T> point)
 {
-	// Vector representing the direction of the line
-	Vector2<T> lineDirection;
-	lineDirection.x = linePoint2.x - linePoint1.x;
-	lineDirection.y = linePoint2.y - linePoint1.y;
-
-	// Vector from the first line point to the external point
-	Vector2<T> point1ToExternal;
-	point1ToExternal.x = externalPoint.x - linePoint1.x;
-	point1ToExternal.y = externalPoint.y - linePoint1.y;
-
-	// Dot product of the line direction and the point-to-external vector
-	T dotProduct = lineDirection.x * point1ToExternal.x + lineDirection.y * point1ToExternal.y;
-
-	// Squared magnitude of the line direction vector
-	T lineMagnitudeSquared = lineDirection.x * lineDirection.x + lineDirection.y * lineDirection.y;
-
-	// Calculate the projection ratio along the line
-	T projectionRatio = dotProduct / lineMagnitudeSquared;
-
-	// Calculate the coordinates of the closest point
-	Vector2<T> closestPoint;
-	closestPoint.x = linePoint1.x + projectionRatio * lineDirection.x;
-	closestPoint.y = linePoint1.y + projectionRatio * lineDirection.y;
-
-	return closestPoint;
+	return point_distance(point, findClosestPointOnLineSegment(start, end, point));
 }
 
-// Interpolates a point along a line segment based on a given ratio
+template <std::floating_point T>
+bool line_intersects_circle(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
+{
+	return radius >= 0 && point_squared_distance(findClosestPointOnLine(a, b, center), center) <= radius * radius;
+}
+
+template <std::floating_point T>
+bool line_segment_intersects_circle(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
+{
+	return radius >= 0 && point_squared_distance(findClosestPointOnLineSegment(a, b, center), center) <= radius * radius;
+}
+
 template <typename T>
 Vector2<T> interpolatePointOnLineSegment(const Vector2<T>& segmentStart, const Vector2<T>& segmentEnd, const T interpolationRatio)
 {
@@ -419,116 +337,21 @@ inline bool point_in_circle(Vector2<T> point, Vector2<T> circle_center, T circle
 	return point_distance(point, circle_center) <= circle_radius;
 }
 
-// Helper function for line_segment_circle_overlap_points.
-// Calculates overlap points when one endpoint is inside the circle.
-vector<Vector2d> calculate_overlap_points_one_endpoint_inside(const Vector2d& segment_inside_point,
-															  const Vector2d& segment_outside_point,
-															  const Vector2d& closest_point_on_infinite_line,
-															  const Vector2d& circle_center,
-															  double radius)
+// Return the clipped segment in travel order. Tangency or a contained point yields one endpoint.
+inline vector<Vector2d> line_segment_circle_overlap_points(Vector2d a, Vector2d b, Vector2d center, double radius)
 {
-	vector<Vector2d> overlap_points;
-	overlap_points.push_back(segment_inside_point); // we include the segment endpoint that is inside the circle in the return value
-
-	double center_to_line_dist = point_distance(closest_point_on_infinite_line, circle_center);
-	double half_chord_length = sqrt((radius * radius) - (center_to_line_dist * center_to_line_dist));
-
-	Vector2d intersection_point = projectPointAlongLineSegment(closest_point_on_infinite_line,
-															   segment_outside_point,
-															   half_chord_length);
-
-	// Check to ensure that the calculated intersection point lies on the line segment
-	if (point_distance(segment_inside_point, segment_outside_point) >= point_distance(segment_inside_point, intersection_point))
-		overlap_points.push_back(intersection_point); // we also return the intersection point
-
-	return overlap_points;
-}
-
-// Helper function for line_segment_circle_overlap_points.
-// Calculates overlap points when no endpoints are inside the circle.
-vector<Vector2d> calculate_overlap_points_no_endpoints_inside(const Vector2d& line_segment_point_1,
-															  const Vector2d& line_segment_point_2,
-															  const Vector2d& closest_point_on_segment,
-															  const Vector2d& circle_center,
-															  double radius)
-{
-	vector<Vector2d> overlap_points;
-
-	if ((line_segment_point_1.x == closest_point_on_segment.x and line_segment_point_1.y == closest_point_on_segment.y) or
-		(line_segment_point_2.x == closest_point_on_segment.x and line_segment_point_2.y == closest_point_on_segment.y))
-	{
-		return overlap_points; // No intersections if the closest point is an endpoint of the segment
-	}
-
-	double center_to_segment_dist = point_distance(closest_point_on_segment, circle_center);
-
-	if (center_to_segment_dist > radius)
-	{
-		return overlap_points; // No overlap
-	}
-	else if (center_to_segment_dist == radius)
-	{
-		overlap_points.push_back(closest_point_on_segment); // One intersection (tangent) - point overlap
-		return overlap_points;
-	}
-	else
-	{
-		double half_chord_length = sqrt((radius * radius) - (center_to_segment_dist * center_to_segment_dist));
-
-		Vector2d intersection1 = projectPointAlongLineSegment(closest_point_on_segment,
-															  line_segment_point_1,
-															  half_chord_length);
-		Vector2d intersection2 = projectPointAlongLineSegment(closest_point_on_segment,
-															  line_segment_point_2,
-															  half_chord_length);
-
-		overlap_points.push_back(intersection1); // Two intersections - line segment overlap
-		overlap_points.push_back(intersection2);
-	}
-
-	return overlap_points;
-}
-
-// Returns the endpoints of the portion of a line segment that overlaps a circle.
-// This includes:
-//   - Intersection points between the segment and the circle's circumference.
-//   - Endpoints of the segment that lie within the circle.
-// Returns:
-//   A vector containing the points defining the segment's overlap with the circle.
-//   These can be either intersection points or endpoints of the segment that lie
-//   within the circle.
-vector<Vector2d> line_segment_circle_overlap_points(const Vector2d& line_segment_point_1,
-													const Vector2d& line_segment_point_2,
-													const Vector2d& circle_center,
-													double circle_radius)
-{
-	vector<Vector2d> overlap_points;
-
-	bool p1_inside = point_in_circle(line_segment_point_1, circle_center, circle_radius);
-	bool p2_inside = point_in_circle(line_segment_point_2, circle_center, circle_radius);
-
-	if (p1_inside and p2_inside)
-	{
-		overlap_points.push_back(line_segment_point_1);
-		overlap_points.push_back(line_segment_point_2);
-	}
-	else if (p1_inside)
-	{
-		Vector2d closest_point_on_infinite_line = findClosestPointOnLine(line_segment_point_1, line_segment_point_2, circle_center);
-		overlap_points = calculate_overlap_points_one_endpoint_inside(line_segment_point_1, line_segment_point_2, closest_point_on_infinite_line, circle_center, circle_radius);
-	}
-	else if (p2_inside)
-	{
-		Vector2d closest_point_on_infinite_line = findClosestPointOnLine(line_segment_point_1, line_segment_point_2, circle_center);
-		overlap_points = calculate_overlap_points_one_endpoint_inside(line_segment_point_2, line_segment_point_1, closest_point_on_infinite_line, circle_center, circle_radius);
-	}
-	else
-	{
-		Vector2d closest_point_on_segment = findClosestPointOnLineSegment(line_segment_point_1, line_segment_point_2, circle_center);
-		overlap_points = calculate_overlap_points_no_endpoints_inside(line_segment_point_1, line_segment_point_2, closest_point_on_segment, circle_center, circle_radius);
-	}
-
-	return overlap_points;
+	if (!line_segment_intersects_circle(a, b, center, radius)) return {};
+	const auto direction = b - a;
+	const double squared = direction.get_squared_length();
+	if (squared == 0) return {a};
+	const double t = projection_parameter(a, b, center);
+	const double perpendicular_sq = point_squared_distance(a + t * direction, center);
+	const double half = std::sqrt(std::max(0., radius * radius - perpendicular_sq) / squared);
+	const double enter = std::clamp(t - half, 0., 1.);
+	const double exit = std::clamp(t + half, 0., 1.);
+	const auto first = enter == 0 ? a : a + enter * direction;
+	if (enter == exit) return {first};
+	return {first, exit == 1 ? b : a + exit * direction};
 }
 
 template <typename T>
@@ -598,24 +421,4 @@ void rotate_point_around_pivot(Vector2d& point, Vector2d pivot, double angle_rad
 	// translate point back:
 	point.x = rotated_x + pivot.x;
 	point.y = rotated_y + pivot.y;
-}
-
-template<typename T>
-T point_to_line_segment_distance(Vector2<T> segment_start, Vector2<T> segment_end, Vector2<T> point)
-{
-	// Return minimum distance between the given line segment and point
-
-	Vector2<T> segment_position_vect = segment_end - segment_start;
-	const T segment_length_squared = segment_position_vect.get_squared_length();  // avoid a sqrt
-
-	// Consider the line extending the segment, parameterized as segment_start + projection_factor (segment_end - segment_start).
-	// We find projection of the point onto the line. 
-	// It falls where projection_factor = [(point - segment_start) . (segment_end - segment_start)] / |segment_end - segment_start|^2
-	// We clamp projection_factor from [0,1] to handle points outside the segment.
-
-	const T projection_factor = clamp<T>(vector_dot_product(point - segment_start, segment_position_vect) / segment_length_squared, T(0), T(1));
-
-	const Vector2<T> projected_point = segment_start + projection_factor * segment_position_vect;  // Projected point falls on the segment
-	return point_distance(point, projected_point);
-
 }

@@ -1475,6 +1475,22 @@ void vector_angles()
 	CHECK(angle_between_vectors_signed_rad(right, {}) == 0);
 }
 
+void segment_geometry()
+{
+	const Vector2d origin{}, center{3, 4};
+	CHECK(!line_segment_intersects_circle(origin, origin, center, 1.));
+	CHECK(!line_intersects_circle(origin, origin, center, 1.));
+	CHECK(line_intersects_circle(origin, origin, center, 5.));
+	CHECK(point_to_line_segment_distance(origin, origin, center) == 5);
+	CHECK(findClosestPointOnLine(origin, origin, center) == origin);
+	CHECK(line_segment_circle_overlap_points(origin, origin, origin, 1.).size() == 1);
+	CHECK(line_segment_circle_overlap_points({-1, 1}, {1, 1}, origin, 1.).size() == 1);
+	auto overlap = line_segment_circle_overlap_points({4, 0}, origin, origin, 2.);
+	CHECK(overlap.size() == 2 && overlap.front() == Vector2d(2, 0) && overlap.back() == origin);
+	CHECK(!line_segment_intersects_circle(origin, {1, 0}, {2, 0}, .5));
+	CHECK(line_intersects_circle(origin, {1, 0}, {2, 0}, .5));
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1532,6 +1548,7 @@ int main() try
 	unsupported_order();
 	vector_defaults();
 	vector_angles();
+	segment_geometry();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
