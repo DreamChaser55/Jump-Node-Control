@@ -1312,6 +1312,49 @@ void window_and_input()
 	paused = clock_interrupted = false;
 }
 
+void icon_picking()
+{
+	reset_test_world();
+	ImGui::CreateContext();
+	const auto& design = entityTemplateMap.at("GTSC Faustus");
+	auto system = Systems.front();
+	system->c_drawable_ptr->sprite.setScaling({2 * meters_per_au, 2 * meters_per_au});
+	system->c_collidable_ptr = &*Collidable::Colony.emplace(system, collision_square);
+	system->c_selectable_ptr = &*Selectable::Colony.emplace(system, "System");
+	auto ship = create_spacecraft(design, {-10000, 0}, ShipStart::ReadyWithoutInhibitor);
+	auto target = create_spacecraft(design, {}, ShipStart::ReadyWithoutInhibitor);
+	auto other = create_spacecraft(design, {1600, 0}, ShipStart::ReadyWithoutInhibitor);
+	camera.position = {};
+	camera.set_zoom(100.);
+	auto click = [](Key& button, float x) {
+		mouse.world_position = ScreenPixelToWorld({x, 0});
+		button.key_event = Key_Event::Pressed;
+		Process_Mouse_Buttons();
+		button.key_event = Key_Event::Released;
+		Process_Mouse_Buttons();
+		button.key_event = Key_Event::None;
+	};
+	click(mouse.Left_Button, 5);
+	CHECK(selection.is_selected(target) && !target->c_collidable_ptr->point_collides(mouse.world_position));
+	keyboard.Key_LSHIFT.pressed_down = true;
+	click(mouse.Left_Button, 5);
+	CHECK(selection.selected_entities_ptrs.empty());
+	keyboard.Key_LSHIFT.pressed_down = false;
+	selection.select(ship);
+	click(mouse.Right_Button, 5);
+	const auto& order = ship->c_spacecraft_ptr->orders().front();
+	CHECK(get<order_data::attack>(order.data).target.resolve() == target);
+	click(mouse.Wheel, 12);
+	CHECK(resolve_menu_target() == other);
+	camera.set_zoom(1.);
+	click(mouse.Left_Button, 500);
+	CHECK(selection.is_selected(system));
+	camera.set_zoom(Camera::maximum_zoom);
+	click(mouse.Wheel, 0);
+	CHECK(!Context_Menu::entity_clicked_on);
+	ImGui::DestroyContext();
+}
+
 void camera_picking()
 {
 	CHECK(!(game_window_style & (WS_THICKFRAME | WS_MAXIMIZEBOX)));
@@ -2008,6 +2051,8 @@ int main() try
 	construction_lifecycle();
 	reset_test_world();
 	window_and_input();
+	reset_test_world();
+	icon_picking();
 	reset_test_world();
 	camera_picking();
 	effect_lighting();

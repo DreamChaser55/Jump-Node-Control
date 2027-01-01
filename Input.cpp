@@ -3,6 +3,42 @@
 #include <algorithm>
 #include <cmath>
 
+static Entity* pick_entity(Vector2d point, Mouse_Button button)
+{
+	Entity* best = nullptr;
+	int best_priority = -1;
+	double nearest = 0;
+	for (Entity& entity : Entity::Colony)
+	{
+		auto drawable = entity.c_drawable_ptr;
+		if (!drawable || !entity.c_collidable_ptr) continue;
+		if (button == Mouse_Button::Right ? !entity.c_spacecraft_ptr : !entity.c_selectable_ptr) continue;
+		if (button == Mouse_Button::Wheel && entity.c_star_system_ptr) continue;
+
+		// Picking precedes draw submission. Refresh the icon for this frame's zoom.
+		drawable->update_visual_state();
+		if (drawable->active_sprite == Active_Sprite::None) continue;
+		const auto offset = point - drawable->sprite.getPosition();
+		if (drawable->active_sprite == Active_Sprite::Icon && drawable->icon)
+		{
+			const auto size = drawable->icon->sprite.getScaling();
+			if (!DoubleRect{-size / 2., size}.contains_point(offset)) continue;
+		}
+		else if (!entity.c_collidable_ptr->point_collides(point)) continue;
+
+		// Prefer a ship to its background system, then the nearest overlapping icon.
+		const int priority = entity.c_spacecraft_ptr ? 2 : entity.c_star_system_ptr ? 0 : 1;
+		const auto distance = offset.get_squared_length();
+		if (priority > best_priority || (priority == best_priority && distance < nearest))
+		{
+			best = &entity;
+			best_priority = priority;
+			nearest = distance;
+		}
+	}
+	return best;
+}
+
 void Process_Mouse_Buttons()
 {
 	auto& imgui_io = ImGui::GetIO();
@@ -38,31 +74,18 @@ void Process_Mouse_Buttons()
 			else
 				selection.select(in_rect);
 		}
-		else
+		else if (auto hit = pick_entity(mouse.world_position, Mouse_Button::Left))
 		{
-			for (Entity& entity : Entity::Colony)
-			{
-				if (!entity.c_collidable_ptr || !entity.c_selectable_ptr ||
-					!entity.c_collidable_ptr->point_collides(mouse.world_position)) continue;
-				if (!keyboard.Key_LSHIFT.pressed_down) selection.clear();
-				if (selection.is_selected(&entity)) selection.deselect(&entity);
-				else selection.select(&entity);
-			}
+			if (!keyboard.Key_LSHIFT.pressed_down) selection.clear();
+			if (selection.is_selected(hit)) selection.deselect(hit);
+			else selection.select(hit);
 		}
 	}
 
 	if (mouse.Right_Button.key_event == Key_Event::Pressed) Context_Menu::open = false;
 	if (mouse.Right_Button.key_event == Key_Event::Released)
 	{
-		Entity* target = nullptr;
-		for (Entity& entity : Entity::Colony)
-		{
-			if (entity.c_collidable_ptr && entity.c_spacecraft_ptr && entity.c_collidable_ptr->point_collides(mouse.world_position))
-			{
-				target = &entity;
-				break;
-			}
-		}
+		auto target = pick_entity(mouse.world_position, Mouse_Button::Right);
 		for (Entity* ship : selection.selected_entities_ptrs)
 		{
 			if (target) issue_attack(*ship, *target, keyboard.Key_LSHIFT.pressed_down);
@@ -76,12 +99,8 @@ void Process_Mouse_Buttons()
 		Context_Menu::entity_clicked_on.reset();
 		Context_Menu::screen_px_position = mouse.screen_position_in_pixels;
 		Context_Menu::world_position = mouse.world_position;
-		for (Entity& entity : Entity::Colony)
-		{
-			if (entity.c_collidable_ptr && entity.c_selectable_ptr && !entity.c_star_system_ptr &&
-				entity.c_collidable_ptr->point_collides(mouse.world_position))
-				Context_Menu::entity_clicked_on = entity.get_reference();
-		}
+		if (auto hit = pick_entity(mouse.world_position, Mouse_Button::Wheel))
+			Context_Menu::entity_clicked_on = hit->get_reference();
 	}
 
 	if (mouse.Left_Button.pressed_down && mouse.drag_origin && *mouse.drag_origin != mouse.world_position)
