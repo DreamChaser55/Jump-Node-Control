@@ -765,37 +765,19 @@ public:
 	{}
 };
 
-// A function to convert a line defined by vertices with a linestrip topology (a continuous line connecting all the points)
-// to a line defined by vertices with a linelist topology (composed of line segments, two vertices for each line segment).
-// Use to render a linestrip using the Linelist class.
-vector<Vector2d> linestrip_to_linelist(vector<Vector2d>& linestrip_verts)
+// Adjacent segments share an endpoint in a strip, but need separate vertices in a line list.
+template<class T>
+vector<T> linestrip_to_linelist(const vector<T>& strip)
 {
-	vector<Vector2d> linelist_verts;
-	if (linestrip_verts.size() < 2) return {};
-	linelist_verts.reserve((linestrip_verts.size() - 1) * 2);
-
-	for (size_t i = 0; i < linestrip_verts.size() - 1; ++i)
+	if (strip.size() < 2) return {};
+	vector<T> pairs;
+	pairs.reserve((strip.size() - 1) * 2);
+	for (size_t i = 1; i < strip.size(); ++i)
 	{
-		linelist_verts.emplace_back(linestrip_verts[i]);
-		linelist_verts.emplace_back(linestrip_verts[i + 1]);
+		pairs.push_back(strip[i - 1]);
+		pairs.push_back(strip[i]);
 	}
-
-	return linelist_verts;
-}
-
-vector<Color> linestrip_colors_to_linelist(vector<Color>& linestrip_colors)
-{
-	vector<Color> linelist_colors;
-	if (linestrip_colors.size() < 2) return {};
-	linelist_colors.reserve((linestrip_colors.size() - 1) * 2);
-
-	for (size_t i = 0; i < linestrip_colors.size() - 1; ++i)
-	{
-		linelist_colors.emplace_back(linestrip_colors[i]);
-		linelist_colors.emplace_back(linestrip_colors[i + 1]);
-	}
-
-	return linelist_colors;
+	return pairs;
 }
 
 class Linelist final
@@ -1740,56 +1722,22 @@ void Linelist::Enqueue()
 	if (vertices.size() % 2 || (colors.size() != 1 && colors.size() != vertices.size()))
 		throw std::runtime_error("Lines require complete pairs and one color or a color per vertex");
 
-	bool draw = false;
+	if (blending_mode != Blend_Mode::Additive && blending_mode != Blend_Mode::Opaque)
+		throw std::runtime_error("Unsupported line blend mode");
+
+	auto& layer = Drawing_Layers[int(drawing_layer)];
+	auto& output = blending_mode == Blend_Mode::Additive ? layer.linelist_additive : layer.linelist_opaque;
 	for (size_t i = 0; i < vertices.size(); i += 2)
 	{
-		if (camera.world_rectangle.intersects_line_segment(vertices[i], vertices[i + 1]))
+		if (!camera.world_rectangle.intersects_line_segment(vertices[i], vertices[i + 1])) continue;
+		auto white = name_texture_atlas_subrect_map.at("white");
+		auto uv = white->topleft + white->size / 2.f;
+		for (size_t j : {i, i + 1})
 		{
-			draw = true;
-			break;
-		}
-	}
-
-	if (draw)
-	{
-		vector<Vertex>* vertex_vect = nullptr;
-		switch (blending_mode)
-		{
-			case Blend_Mode::Additive:
-			{
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].linelist_additive;
-			}
-			break;
-
-			case Blend_Mode::Opaque:
-			{
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].linelist_opaque;
-			}
-			break;
-		}
-
-		if (!vertex_vect) throw std::runtime_error("Unsupported line blend mode");
-		auto white_texel = name_texture_atlas_subrect_map.at("white");
-		float white_texel_x = white_texel->topleft.x + white_texel->size.x / 2;
-		float white_texel_y = white_texel->topleft.y + white_texel->size.y / 2;
-
-		if (colors.size() > 1) // multiple colors, one for each vertex
-		{
-			// compute camera relative positions and emplace vertices to draw
-			for (size_t i = 0; i < vertices.size(); ++i)
-			{
-				vertex_vect->emplace_back(white_texel->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertices[i].x - camera.position.x, vertices[i].y - camera.position.y),
-										  colors[i], XMFLOAT2(white_texel_x, white_texel_y), XMFLOAT2(-1.0f, -1.0f));
-			}
-		}
-		else // colors.size() == 1, all vertices should have the same single color
-		{
-			// compute camera relative positions and emplace vertices to draw
-			for (Vector2d vertex : vertices)
-			{	
-				vertex_vect->emplace_back(white_texel->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertex.x - camera.position.x, vertex.y - camera.position.y),
-										  colors[0], XMFLOAT2(white_texel_x, white_texel_y), XMFLOAT2(-1.0f, -1.0f));
-			}
+			auto position = vertices[j] - camera.position;
+			output.emplace_back(white->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting),
+				XMFLOAT2(position.x, position.y), colors.size() == 1 ? colors.front() : colors[j],
+				XMFLOAT2(uv.x, uv.y), XMFLOAT2(-1.f, -1.f));
 		}
 	}
 }

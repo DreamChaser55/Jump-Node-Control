@@ -670,6 +670,14 @@ void draw_batch_limits()
 	CHECK(throws_runtime_error([&] { odd.Enqueue(); }));
 	vector<Vector2d> empty;
 	CHECK(linestrip_to_linelist(empty).empty());
+	CHECK(linestrip_to_linelist(vector<Color>{Colors::White}).empty());
+	CHECK(linestrip_to_linelist(vector<int>{1, 2, 3}) == vector<int>({1, 2, 2, 3}));
+	odd.vertices.emplace_back(1, 0);
+	odd.colors.clear();
+	CHECK(throws_runtime_error([&] { odd.Enqueue(); }));
+	odd.colors = {Colors::White};
+	odd.blending_mode = Blend_Mode::Alpha;
+	CHECK(throws_runtime_error([&] { odd.Enqueue(); }));
 }
 
 // Each gameplay scenario owns a fresh system. No device or window is needed for simulation.

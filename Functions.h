@@ -1144,7 +1144,7 @@ void DrawGUI()
 					apply_function_to_suborders_and_order(Destination_marker_drawer{&linestrip_vertices, &linestrip_vertices_colors}, order);
 				}
 
-				Linelist{Draw_Layer::GUI_Lower, Blend_Mode::Additive, linestrip_to_linelist(linestrip_vertices), linestrip_colors_to_linelist(linestrip_vertices_colors)}.Enqueue();
+				Linelist{Draw_Layer::GUI_Lower, Blend_Mode::Additive, linestrip_to_linelist(linestrip_vertices), linestrip_to_linelist(linestrip_vertices_colors)}.Enqueue();
 
 				if (entity_ptr->c_jump_drive_ptr != nullptr)
 				{
