@@ -1457,13 +1457,14 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 
 	auto entity_it = Entity::Colony.emplace();
 	build_target = entity_it->get_reference();
-	entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
-																		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
-																		Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr},
-																		Icon{Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_cruiser"),
-																		Vector2d(screen_resolution.x * 0.036, screen_resolution.y * 0.032)});
-	entity_it->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*entity_it,
-																			CollisionPolygonToSpriteCoords(entity_template.collision_polygon_texture_coords, {556, 442}));
+	optional<Icon> icon;
+	if (entity_template.icon)
+		icon.emplace(Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, entity_template.icon,
+			Vector2d{screen_resolution.x * 0.036, screen_resolution.y * 0.032});
+	entity_it->c_drawable_ptr = &*Drawable::Colony.emplace(&*entity_it,
+		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
+			Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr}, icon);
+	entity_it->c_collidable_ptr = &*Collidable::Colony.emplace(&*entity_it, entity_template.collision_polygon_local);
 	entity_it->c_dynamic_ptr = &*Component::Dynamic::Colony.emplace(&*entity_it,
 																	Vector2d{0.0, 0.0}, 0);
 	if (entity_template.engines)
@@ -1486,7 +1487,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	{
 		entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
 
-		for (TurretTemplate turret : entity_template.Turrets)
+		for (const auto& turret : entity_template.Turrets)
 		{
 			float damage = 10.0f;
 			switch (turret.weapon_name_arg)

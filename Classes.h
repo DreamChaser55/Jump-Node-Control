@@ -115,7 +115,16 @@ struct EntityTemplate
 {
 	string name;
 
-	vector<Vector2d> collision_polygon_texture_coords;
+	vector<Vector2d> collision_polygon_local;
+	Texture_Atlas_Subrect* icon = nullptr;
+
+	void set_collision_polygon(const vector<Vector2d>& points, Vector2d source_size)
+	{
+		if (!(source_size.x > 0 && source_size.y > 0) || !std::isfinite(source_size.x) || !std::isfinite(source_size.y))
+			throw std::invalid_argument("Collision coordinates need a positive, finite source size");
+		collision_polygon_local = CollisionPolygonToSpriteCoords(points, source_size);
+	}
+
 	Vector2d scaling;
 	variant<Texture_Atlas_Subrect*, Animation> graphics;
 	Texture_Atlas_Subrect* glowmap_subrect_ptr = nullptr;

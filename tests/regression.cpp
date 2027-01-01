@@ -1258,6 +1258,28 @@ void cancel_active_leaf()
 	CHECK(craft.orders().empty() && has_arrived(*ship, {50, 0}));
 }
 
+void construction_template()
+{
+	reset_test_world();
+	auto builder = make_builder()->c_constructor_ptr;
+	auto& design = entityTemplateMap["heavy"];
+	design.scaling = {300, 200};
+	design.crew = 80;
+	design.max_hull_points = 2500.f;
+	design.jump_drive = Spacecraft_Component_Definition::Jump_Drive{20.f, 1.f, 1000., 5000., true};
+	Texture_Atlas_Subrect icon{nullptr, {0, 0}, {1, 1}};
+	design.icon = &icon;
+	design.set_collision_polygon({{0, 0}, {60, 0}, {30, 40}}, {60, 40});
+	CHECK(builder->Build("heavy", {0, 0}));
+	auto hull = builder->build_target.resolve();
+	CHECK(hull->c_spacecraft_ptr->max_hull_points == 2500 && hull->c_spacecraft_ptr->crew == 80);
+	CHECK(hull->c_jump_drive_ptr->charge == 20);
+	CHECK(get<Texture_Atlas_Subrect*>(hull->c_drawable_ptr->icon->sprite.graphics) == &icon);
+	CHECK(get<vector<Vector2d>>(hull->c_collidable_ptr->radius_or_polygon).back() == Vector2d(0, .5));
+	entityTemplateMap.erase("heavy");
+	reset_test_world();
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1305,6 +1327,7 @@ int main() try
 	system_membership();
 	order_kinds();
 	cancel_active_leaf();
+	construction_template();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
