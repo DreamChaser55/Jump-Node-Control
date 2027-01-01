@@ -41,11 +41,26 @@ The build places `settings.json`, `stars.json`, `arial.ttf`, `Shaders\` and `Tex
 
 For persistent settings changes, edit the repository's `settings.json` and rebuild. For a standalone copy, edit `settings.json` beside its executable. Startup errors identify the affected file and, for invalid JSON, the byte offset or required field.
 
+### Settings
+
+`settings.json` accepts the following keys. Windowed mode centers the game and reduces the requested client size if necessary to fit the primary desktop work area. Fullscreen uses the configured resolution.
+
+| Key | Units and allowed values |
+| --- | --- |
+| `screen_resolution.x`, `screen_resolution.y` | Requested client width and height in pixels, integers from 1 to 16,384. The display and GPU must support the requested mode. |
+| `windowed` | `true` for a fixed-size window or `false` for fullscreen. |
+| `fps_cap` | Zero for uncapped rendering, any negative number for VSync, or a positive frame rate that fits a 1 to 2⁶³−1 nanosecond interval. Simulation runs at 60 ticks per second. |
+| `camera_scrolling_speed` | Finite screen pixels per rendered frame of edge scrolling. Zero disables it. Negative values reverse it. |
+| `camera_smoothing_factor` | Finite divisor of at least 1. A value of 1 moves immediately. Larger values smooth more. |
+| `num_of_systems` | Positive 32-bit integer. Larger galaxies take more time and memory to generate. |
+
+`stars.json` supplies two nonempty arrays of nonempty UTF-8 strings. The historical key `magnitudes` holds Greek letter names. `constellations` holds constellation names such as Boötis.
+
 ### Regression tests
 
 From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild` for all configurations. The script finds MSBuild, builds the game and shaders, then builds and runs the test program in `Bin\Tests\<Configuration>`.
 
-The script also launches the game with `--smoke-test` from an unrelated directory. This mode uses a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
+The script also launches the game with `--smoke-test` from an unrelated directory. This mode requests a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
 
 For a standalone math check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-tests.exe tests\math\*.cpp` from an x64 Developer PowerShell in the repository root, then run `.\math-tests.exe`. These tests use only the standard library.
 

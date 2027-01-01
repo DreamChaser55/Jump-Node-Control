@@ -182,7 +182,7 @@ unordered_map<string, Animation*> name_animation_map;
 
 // *** Functions declarations *** //
 
-void InitializeWindow(HINSTANCE instance, int show, int width, int height);
+void InitializeWindow(HINSTANCE instance, int show);
 void InitDirectInput(HINSTANCE instance);
 void InitializeDirect3d11App(D3D_DRIVER_TYPE driver,
 							decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
@@ -1651,7 +1651,23 @@ void Effect::Step()
 // Render targets and input use the configured client size throughout the session.
 constexpr DWORD game_window_style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
 
-void InitializeWindow(HINSTANCE instance, int show, int width, int height)
+// Fit the outer frame, then use the resulting client dimensions for rendering and input.
+RECT fit_window(Vector2i& client, RECT work, RECT frame)
+{
+	const long border_x = frame.right - frame.left;
+	const long border_y = frame.bottom - frame.top;
+	const long available_x = work.right - work.left, available_y = work.bottom - work.top;
+	if (available_x <= border_x || available_y <= border_y)
+		throw std::runtime_error("Desktop work area is too small for a game window");
+	client.x = min(client.x, int(available_x - border_x));
+	client.y = min(client.y, int(available_y - border_y));
+	const long width = client.x + border_x, height = client.y + border_y;
+	const long left = work.left + (available_x - width) / 2;
+	const long top = work.top + (available_y - height) / 2;
+	return {left, top, left + width, top + height};
+}
+
+void InitializeWindow(HINSTANCE instance, int show)
 {
 	WNDCLASSEX wc{};
 	wc.cbSize = sizeof(wc);
@@ -1666,9 +1682,15 @@ void InitializeWindow(HINSTANCE instance, int show, int width, int height)
 	check_win32(RegisterClassEx(&wc) != 0, "RegisterClassEx");
 	window_class_instance = instance;
 
-	RECT bounds{50, 50, width + 50, height + 50};
-	check_win32(AdjustWindowRectEx(&bounds, game_window_style, FALSE, 0), "AdjustWindowRectEx");
-	hwnd = CreateWindowEx(0, WndClassName, L"Engine", game_window_style, bounds.left, bounds.top,
+	RECT bounds{0, 0, screen_resolution.x, screen_resolution.y};
+	if (windowed)
+	{
+		RECT work{}, frame{};
+		check_win32(SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0), "Read desktop work area");
+		check_win32(AdjustWindowRectEx(&frame, game_window_style, FALSE, 0), "AdjustWindowRectEx");
+		bounds = fit_window(screen_resolution, work, frame);
+	}
+	hwnd = CreateWindowEx(0, WndClassName, L"Jump Node Control", game_window_style, bounds.left, bounds.top,
 		bounds.right - bounds.left, bounds.bottom - bounds.top, nullptr, nullptr, instance, nullptr);
 	check_win32(hwnd != nullptr, "CreateWindowEx");
 	ShowWindow(hwnd, show == SW_SHOWMAXIMIZED ? SW_SHOWNORMAL : show);

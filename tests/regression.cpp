@@ -1565,6 +1565,20 @@ void light_budget()
 	number_of_active_lights = dropped_lights = 0;
 }
 
+void desktop_bounds()
+{
+	Vector2i requested{3540, 1860};
+	const RECT work{30, 20, 1396, 748}, frame{-8, -31, 8, 8};
+	auto bounds = fit_window(requested, work, frame);
+	CHECK(requested == Vector2i(1350, 689));
+	CHECK(bounds.left == work.left && bounds.right == work.right && bounds.bottom == work.bottom);
+	requested = {800, 600};
+	bounds = fit_window(requested, work, frame);
+	CHECK(requested == Vector2i(800, 600) && bounds.top > work.top && bounds.left > work.left);
+	Parse_data();
+	CHECK(std::find(constellations.begin(), constellations.end(), "Boötis") != constellations.end());
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1624,6 +1638,7 @@ int main() try
 	shader_layout();
 	pixel_lighting();
 	light_budget();
+	desktop_bounds();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

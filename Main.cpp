@@ -28,7 +28,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 			screen_resolution = {1280, 720};
 			frame_pacing = {};
 		}
-		InitializeWindow(hInstance, smoke_test ? SW_HIDE : nShowCmd, screen_resolution.x, screen_resolution.y);
+		InitializeWindow(hInstance, smoke_test ? SW_HIDE : nShowCmd);
 		if (!smoke_test) InitDirectInput(hInstance);
 		InitializeDirect3d11App(smoke_test ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE);
 		Initialize_game();
