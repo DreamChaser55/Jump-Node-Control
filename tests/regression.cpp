@@ -867,7 +867,32 @@ void clear_scene_queues()
 	number_of_active_lights = 0;
 }
 
-void line_precision()
+void sprite_culling(Texture_Atlas_Subrect* region)
+{
+	const auto layer = Draw_Layer::Effects_Higher;
+	auto& vertices = Drawing_Layers[int(layer)].trianglelist_additive;
+	camera.set_zoom(8.);
+	Sprite beam{Shader_Lighting_Mode::no_lighting, Colors::Red, layer, region, Blend_Mode::Additive,
+		camera.position, 0., {1000., 12. / 2.2}};
+	for (double angle : {0., PI / 4, PI / 2})
+	{
+		beam.setRotation(angle);
+		beam.Enqueue();
+		CHECK(vertices.size() == 4);
+		vertices.clear();
+	}
+	beam.setScaling({2, 2});
+	beam.Enqueue();
+	beam.setScaling({0, 1000});
+	beam.Enqueue();
+	beam.setScaling({1000, 5});
+	beam.setPosition(camera.position + Vector2d{10000, 0});
+	beam.Enqueue();
+	CHECK(vertices.empty());
+	camera.set_zoom(1.);
+}
+
+void rendering_geometry()
 {
 	reset_test_world();
 	Application_Lifetime app;
@@ -876,6 +901,7 @@ void line_precision()
 	Load_Texture_Atlas("atlas", L"jnc-test-atlas.bmp", "jnc-test-atlas.json");
 	name_texture_atlas_subrect_map["white"] = name_texture_atlas_subrect_map.at("region0");
 	clear_scene_queues();
+	sprite_culling(name_texture_atlas_subrect_map.at("region0"));
 	const auto layer = Draw_Layer::GUI_Lower;
 	const auto center = camera.position;
 	Linelist{Colors::White, layer, Blend_Mode::Opaque,
@@ -1971,7 +1997,7 @@ int main() try
 	reset_test_world();
 	zoom_independent_combat();
 	reset_test_world();
-	line_precision();
+	rendering_geometry();
 	scene_snapshot();
 	reset_test_world();
 	beam_surface_contact();

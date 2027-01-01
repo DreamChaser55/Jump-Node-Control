@@ -183,9 +183,14 @@ vector<Vertex>& quad_batch(Drawing_Layer& layer, Blend_Mode blend)
 template<class SpriteType>
 void enqueue_sprite(SpriteType& sprite, const Texture_Atlas_Subrect* glow)
 {
+	// Use the original dimensions for the pixel threshold. A long, thin beam
+	// should survive the same zoom level at every orientation.
+	const auto size_world = sprite.getScaling();
+	if (size_world.x == 0 || size_world.y == 0 ||
+		std::max(std::abs(size_world.x), std::abs(size_world.y)) < camera.get_zoom()) return;
 	const auto corners = sprite_corners(sprite.getTransformation(), camera.position);
 	const auto bounds = get_bounding_box(corners);
-	if (bounds.size.x <= camera.get_zoom() || !camera.relative_rectangle.intersects_rect(bounds)) return;
+	if (!camera.relative_rectangle.intersects_rect(bounds)) return;
 
 	int texture_id;
 	Vector2f uv, size;
