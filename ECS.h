@@ -20,7 +20,7 @@ public:
 	{}
 };
 
-namespace Component // add new component here
+namespace Component
 {
 	class Drawable : public Component_Base
 	{
@@ -38,11 +38,9 @@ namespace Component // add new component here
 		void prepare_sprite();
 		void Enqueue();
 
-
 		static colony<Drawable> Colony;
 	};
 	colony<Drawable> Drawable::Colony;
-
 
 	class Collidable : public Component_Base
 	{
@@ -264,7 +262,6 @@ namespace Component // add new component here
 	};
 	colony<Spacecraft> Spacecraft::Colony;
 
-
 	class Jump_Drive : public Component_Base
 	{
 	public:
@@ -299,7 +296,6 @@ namespace Component // add new component here
 		static colony<Jump_Drive> Colony;
 	};
 	colony<Jump_Drive> Jump_Drive::Colony;
-
 
 	class Jump_Inhibition_Field : public Component_Base
 	{
@@ -345,7 +341,7 @@ public:
 	static int64_t id_counter;
 	int64_t id;
 
-	Component::Drawable*				c_drawable_ptr				= nullptr; // add new component here
+	Component::Drawable*				c_drawable_ptr				= nullptr;
 	Component::Collidable*				c_collidable_ptr			= nullptr;
 	Component::Dynamic*					c_dynamic_ptr				= nullptr;
 	Component::Engines*					c_engines_ptr				= nullptr;
@@ -384,9 +380,6 @@ public:
 int64_t Entity::id_counter = 0;
 colony<Entity> Entity::Colony;
 unordered_map<int64_t, Entity*> Entity::live_entities;
-
-
-//Definitions
 
 void Component::Drawable::advance_animation()
 {
@@ -447,13 +440,13 @@ bool Component::Collidable::point_collides(Vector2d point)
 {
 	Sprite& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
 
-	if (holds_alternative<vector<Vector2d>>(radius_or_polygon)) //polygon
+	if (holds_alternative<vector<Vector2d>>(radius_or_polygon))
 	{
 		bool is_collision_valid = point_in_polygon(get<vector<Vector2d>>(radius_or_polygon),
 												   WorldToSpriteCoords(point, sprite));
 		return is_collision_valid;
 	}
-	else //radius
+	else
 	{
 		bool is_collision_valid = point_distance(sprite.getPosition(), point) < get<double>(radius_or_polygon);
 		return is_collision_valid;
@@ -511,7 +504,6 @@ optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end
 
 void Component::Dynamic::Step()
 {
-	//if we are moving or rotating, change position of drawable sprite (and icon, if there is one)
 
 	Sprite& drawable_sprite = parent_entity_ptr->c_drawable_ptr->sprite;
 
@@ -544,7 +536,7 @@ void Component::Engines::Stop()
 
 void Component::Engines::Step()
 {
-	if (destination) //destination is set
+	if (destination)
 	{
 		Vector2d current_position = parent_entity_ptr->c_drawable_ptr->sprite.getPosition();
 
@@ -552,7 +544,7 @@ void Component::Engines::Step()
 		{
 			Stop();
 		}
-		else //movement not finished
+		else
 		{
 			Vector2d accel_vector = (destination.value() - current_position).get_resized(acceleration);
 			parent_entity_ptr->c_dynamic_ptr->velocity += accel_vector;
@@ -565,11 +557,11 @@ void Component::Engines::Step()
 			double accel_angle = vector_to_angle_rad(accel_vector);
 			double angle_difference_signed = angle_difference_rad(accel_angle, parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
 
-			if (abs(angle_difference_signed) <= max_angular_velocity / 2) //rotation finished
+			if (abs(angle_difference_signed) <= max_angular_velocity / 2)
 			{
 				parent_entity_ptr->c_dynamic_ptr->angular_velocity = 0;
 			}
-			else //rotation not finished
+			else
 			{
 				parent_entity_ptr->c_dynamic_ptr->angular_velocity += angle_difference_signed;
 
@@ -860,7 +852,6 @@ void Component::Selectable::Draw_Selection_Brackets()
 			scale_factor = parent_entity_ptr->c_drawable_ptr->sprite.getScaling().get_length() / 4;
 		}
 
-
 		Linelist line(Colors::Green, Draw_Layer::GUI_Lower, Blend_Mode::Opaque);
 		vector<Vector2d>& vertices = line.vertices;
 
@@ -892,7 +883,7 @@ void Component::Selectable::Draw_Selection_Brackets()
 
 void Component::Selectable::Destroy()
 {
-	selection.deselect(parent_entity_ptr); // deselect
+	selection.deselect(parent_entity_ptr);
 }
 
 Entity* Entity_Ref::resolve() const
@@ -914,8 +905,6 @@ Component::Star_System::Star_System(Entity* parent_entity_ptr_arg,
 {
 	Systems.emplace_back(parent_entity_ptr);
 }
-
-// Star system step functions
 
 void Component::Star_System::Step_Particles()
 {
@@ -940,23 +929,19 @@ void Component::Star_System::Step_Ordnance()
 	advance(Beams);
 }
 
-// star system draw functions
-
 void Component::Star_System::EnqueueVisible()
 {
-	// cull star system if not in camera view
+
 	if (parent_entity_ptr->c_drawable_ptr->sprite.get_sprite_bounding_box(true).intersects_rect(camera.world_rectangle) == false)
 	{
 		return;
 	}
 
-	// draw starlight
 	for (Entity* star_ptr : star_entity_ptrs)
 	{
 		star_ptr->c_star_ptr->light.Enqueue();
 	}
 
-	// draw system's drawable entities
 	for (Entity* entity_ptr : drawable_entity_ptrs)
 	{
 		entity_ptr->c_drawable_ptr->Enqueue();
@@ -969,7 +954,6 @@ void Component::Star_System::EnqueueVisible()
 	Linelist radius_circle{Colors::AliceBlue, Draw_Layer::Background_and_Universe, Blend_Mode::Opaque, radius_circle_vertices};
 	radius_circle.Enqueue();
 
-	// draw minor system drawables
 	Draw_Particles();
 	Draw_Effects();
 	Draw_Ordnance();
@@ -1226,25 +1210,25 @@ void Component::Jump_Drive::Step()
 		destination = nullptr;
 		return;
 	}
-	if (charge < 100.0f) // recharging
+	if (charge < 100.0f)
 	{
 		charge += charge_rate;
 	}
 	
 	charge = clamp(charge, 0.0f, 100.0f);
 
-	if (holds_alternative<Vector2d>(destination)) // intrasystem jump destination is set
+	if (holds_alternative<Vector2d>(destination))
 	{
 		Vector2d current_position = parent_entity_ptr->c_drawable_ptr->sprite.getPosition();
 		Vector2d destination_position = get<Vector2d>(destination);
 
 		double destination_distance_from_system_center = point_distance(parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_drawable_ptr->sprite.getPosition(), destination_position);
 
-		if (destination_distance_from_system_center > parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->radius) // destination outside current system
+		if (destination_distance_from_system_center > parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->radius)
 		{
 			destination = std::nullptr_t();
 		}
-		else // not outside current system
+		else
 		{
 			auto distance = point_distance(current_position, destination_position);
 
@@ -1252,11 +1236,11 @@ void Component::Jump_Drive::Step()
 			if (inhibiting_field_at(*parent_entity_ptr, current_position) ||
 				inhibiting_field_at(*parent_entity_ptr, destination_position) ||
 				distance < min_range or
-				distance > max_range) // destination NOT valid
+				distance > max_range)
 			{
 				destination = std::nullptr_t();
 			}
-			else if (charge == 100.0f) // destination is valid and drive charged
+			else if (charge == 100.0f)
 			{
 				parent_entity_ptr->c_drawable_ptr->sprite.setPosition(destination_position);
 
@@ -1316,7 +1300,6 @@ void Component::Spacecraft::Destroy()
 {
 	if (!parent_entity_ptr->c_drawable_ptr->in_system_ptr) return;
 
-	// spawn explosion effect
 	double largest_dimension = std::max(parent_entity_ptr->c_drawable_ptr->sprite.getScaling().x,
 										parent_entity_ptr->c_drawable_ptr->sprite.getScaling().y);
 	double exp_size = largest_dimension * 4.0;
@@ -1347,7 +1330,8 @@ void Component::Spacecraft::Process_orders()
 
 void Component::Spacecraft::Clear_Orders()
 {
-	// Cancel component requests before destroying the leaf that owns them.
+	// Cancel the active engine destination, jump, build or weapon target before
+	// discarding its owner. Pending siblings have no component state to undo.
 	if (!queue.empty()) queue.front().active_leaf().Clear(parent_entity_ptr);
 	if (parent_entity_ptr->c_constructor_ptr) parent_entity_ptr->c_constructor_ptr->cancel();
 	queue.clear();
@@ -1546,7 +1530,7 @@ void Entity::Draw()
 
 	if (debug and c_collidable_ptr != nullptr)
 	{
-		if (holds_alternative<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon)) //polygon
+		if (holds_alternative<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon))
 		{
 			const auto& polygon = get<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon);
 
@@ -1560,7 +1544,7 @@ void Entity::Draw()
 
 			Linelist{Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Opaque, linestrip_to_linelist(worldspace_polygon)}.Enqueue();
 		}
-		else //radius
+		else
 		{
 			double radius = get<double>(c_collidable_ptr->radius_or_polygon);
 			vector<Vector2d> vertices = GetCircleVertices(c_drawable_ptr->sprite.getPosition(), radius, 32);
@@ -1578,7 +1562,7 @@ void Entity::Destroy_Components()
 	set_system(nullptr);
 }
 
-void Entity::Erase_Components() // add new component here
+void Entity::Erase_Components()
 {
 	if (c_drawable_ptr != nullptr)
 	{
@@ -1650,9 +1634,11 @@ void Entity::Erase_Components() // add new component here
 		Component::Constructor::Colony.erase(Component::Constructor::Colony.get_iterator(c_constructor_ptr));
 	}
 
-	// WARNING: this function leaves dangling pointers to erased components in this entity. The entity MUST be erased now.
+	// Component pointers now dangle. Remove this entity from the live index and colony immediately.
 }
 
+// Run one simulation tick through destruction. Draw submission reads the surviving
+// state only after the last tick of a frame, including frames that needed no tick.
 void Process_ECS()
 {
 	// Move every entity before resolving impacts and mounts. Camera visibility only affects submission.

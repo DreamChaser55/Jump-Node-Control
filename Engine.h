@@ -155,7 +155,6 @@ enum class Draw_Layer
 	GUI_Higher = 5
 };
 
-
 // *** Classes declarations *** //
 
 class Vertex;
@@ -246,31 +245,28 @@ const double minimum_light_intensity = 0.05; // lights weaker than this get cull
 vector<string> greek_letter_names; // The public stars.json key remains "magnitudes".
 vector<string> constellations;
 
-// Class representing a color. Channels: Red/Green/Blue/Alpha, represented as floats from 0.0f to 1.0f
+// Float channels must be in [0, 1]. Integer channels saturate at 255 before conversion.
 class Color
 {
 public:
 	Color() : r(1.0f), g(0.0f), b(0.0f), a(1.0f)
 	{}
 
-	// Constructor from individual r, g, b, a values (float values 0.0f - 1.0f)
 	Color(float red, float green, float blue, float alpha = 1.0f)
 		: r(red), g(green), b(blue), a(alpha)
 	{
 		validate();
 	}
 
-	// Constructor from 0-255 integer values (converts to 0.0f - 1.0f)
 	Color(unsigned int red, unsigned int green, unsigned int blue, unsigned int alpha = 255)
 	{
-		// Clamp integers to 0-255 and convert to 0.0f-1.0f floats
+
 		r = clamp(red, 0u, 255u) / 255.0f;
 		g = clamp(green, 0u, 255u) / 255.0f;
 		b = clamp(blue, 0u, 255u) / 255.0f;
 		a = clamp(alpha, 0u, 255u) / 255.0f;
 	}
 
-	// Getters
 	inline float getR() const { return r; }
 	inline float getG() const { return g; }
 	inline float getB() const { return b; }
@@ -286,8 +282,6 @@ public:
 		return XMFLOAT3(r, g, b);
 	}
 
-	// Setters (with validation)
-	// Clamp float values to the range [0.0f, 1.0f]
 	inline void setR(float red) { r = clamp(red, 0.0f, 1.0f); }
 	inline void setG(float green) { g = clamp(green, 0.0f, 1.0f); }
 	inline void setB(float blue) { b = clamp(blue, 0.0f, 1.0f); }
@@ -689,7 +683,6 @@ public:
 	Camera()
 	{}
 
-	//refresh scaling and relative bounding box
 	void refresh()
 	{
 		scaling = Vector2d(screen_resolution.x * zoom, screen_resolution.y * zoom);
@@ -717,7 +710,7 @@ public:
 
 	void update_projection_matrix()
 	{
-		// Update projection matrix - uses DirectX function to build an orthogonal projection matrix for a left-handed coordinate system.
+
 		projection_matrix = DirectX::XMMatrixOrthographicLH(float(screen_resolution.x) * float(zoom), float(screen_resolution.y) * float(zoom), 0.0f, 1.0f);
 	}
 };
@@ -1112,7 +1105,7 @@ public:
 		animation_speed(animation_speed_arg),
 		frame_dimensions(frame_dimensions_arg)
 	{
-		// compute animation frames
+
 		const int number_of_frames = last_frame_index_arg + 1;
 		frames.reserve(number_of_frames);
 
@@ -1170,7 +1163,8 @@ void bind_textures()
 	D3D11_Device_Context->PSSetShaderResources(0, TEXTURE_SLOTS, slots.data());
 }
 
-class GpuLight final //members must be aligned to float4, otherwise padded
+// Three 16-byte registers per light. The count occupies one more register for the entire buffer.
+class GpuLight final
 {
 public:
 	XMFLOAT3 color;
@@ -1255,15 +1249,12 @@ public:
 class Mouse final
 {
 public:
-	Sprite sprite;
-
 	Vector2f screen_position_in_pixels; //screen center at (0, 0)
 	Vector2f screen_position_for_imgui; //topleft screen corner at (0, 0)
 	Vector2f screen_position_normalized{0, 0};
 	optional<Vector2d> drag_origin;
 	Vector2f drag_start_normalized{0, 0};
 	Vector2d world_position;
-	Vector2d scaling;
 	const float sensitivity = 1.0f;
 
 	ComPtr<IDirectInputDevice8> DIMouse;
@@ -1721,18 +1712,17 @@ ComPtr<ID3DBlob> load_shader(const fs::path& path)
 
 void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDeviceAndSwapChain) create_device)
 {
-	// Describe our Display Mode
+
 	DXGI_MODE_DESC display_mode_desc = {};
 	display_mode_desc.Width = screen_resolution.x;
 	display_mode_desc.Height = screen_resolution.y;
 	display_mode_desc.RefreshRate.Numerator = 60;
 	display_mode_desc.RefreshRate.Denominator = 1;
-	//display_mode_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-	display_mode_desc.Format = DXGI_FORMAT_R10G10B10A2_UNORM; // HDR
+
+	display_mode_desc.Format = DXGI_FORMAT_R10G10B10A2_UNORM;
 	display_mode_desc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
 	display_mode_desc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
 
-	// Describe our Swap Chain
 	DXGI_SWAP_CHAIN_DESC swapChainDesc = {};
 	swapChainDesc.BufferDesc = display_mode_desc;
 	swapChainDesc.SampleDesc.Count = 1;
@@ -1773,7 +1763,6 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 void initialize_render_pipeline()
 {
 
-	// blend add
 	D3D11_RENDER_TARGET_BLEND_DESC additive_render_target_desc = {};
 	additive_render_target_desc.BlendEnable = TRUE;
 	additive_render_target_desc.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -1785,12 +1774,11 @@ void initialize_render_pipeline()
 	additive_render_target_desc.BlendOpAlpha = D3D11_BLEND_OP_ADD;
 
 	D3D11_BLEND_DESC AdditiveBlendDesc = {};
-	//AdditiveblendDesc.AlphaToCoverageEnable = false;	// transparency artifacts if true
+
 	AdditiveBlendDesc.RenderTarget[0] = additive_render_target_desc;
 	check_hresult(D3D11_Device->CreateBlendState(&AdditiveBlendDesc, Blend_Add.GetAddressOf()),
 		"CreateBlendState (Blend_Add)");
 
-	// blend alpha
 	D3D11_RENDER_TARGET_BLEND_DESC alpha_render_target_desc = {};
 	alpha_render_target_desc.BlendEnable = TRUE;
 	alpha_render_target_desc.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -1802,12 +1790,11 @@ void initialize_render_pipeline()
 	alpha_render_target_desc.BlendOpAlpha = D3D11_BLEND_OP_ADD;
 
 	D3D11_BLEND_DESC AlphaBlendDesc = {};
-	//blendDesc.AlphaToCoverageEnable = false;	// transparency artifacts if true
+
 	AlphaBlendDesc.RenderTarget[0] = alpha_render_target_desc;
 	check_hresult(D3D11_Device->CreateBlendState(&AlphaBlendDesc, Blend_Alpha.GetAddressOf()),
 		"CreateBlendState (Blend_Alpha)");
 
-	// Create and set the Viewport (subrectangle of the back buffer, we use full back buffer)
 	D3D11_VIEWPORT viewport = {};
 	viewport.TopLeftX = 0;
 	viewport.TopLeftY = 0;
@@ -1817,7 +1804,6 @@ void initialize_render_pipeline()
 	viewport.MaxDepth = 1.0;
 	D3D11_Device_Context->RSSetViewports(1, &viewport);
 
-	// Describe and create the texture sampler state
 	D3D11_SAMPLER_DESC sampler_desc = {};
 	sampler_desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
 	sampler_desc.MaxAnisotropy = 1;
@@ -1830,7 +1816,6 @@ void initialize_render_pipeline()
 		"CreateSamplerState (TextureSamplerState)");
 	D3D11_Device_Context->PSSetSamplers(0, 1, TextureSamplerState.GetAddressOf());
 
-	// describe and create our rasterizer states (counterclocwise culling, clockwise culling, no culling, wireframe)
 	D3D11_RASTERIZER_DESC rasterizer_desc = {};
 	rasterizer_desc.FillMode = D3D11_FILL_SOLID;
 	rasterizer_desc.CullMode = D3D11_CULL_NONE;
@@ -1849,11 +1834,9 @@ void initialize_render_pipeline()
 	check_hresult(D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(),
 		nullptr, D3D11_Pixel_Shader.GetAddressOf()), "CreatePixelShader " + path_text(pixel_path));
 
-	// Set Vertex and Pixel Shaders
 	D3D11_Device_Context->VSSetShader(D3D11_Vertex_Shader.Get(), 0, 0);
 	D3D11_Device_Context->PSSetShader(D3D11_Pixel_Shader.Get(), 0, 0);
 
-	// describe and create vertex shader constant buffer
 	D3D11_BUFFER_DESC vs_constant_buffer_desc = {};
 	vs_constant_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
 	vs_constant_buffer_desc.ByteWidth = sizeof(XMMATRIX); //we only pass XMMATRIX camera.projection_matrix to the VS Constant Buffer
@@ -1863,7 +1846,6 @@ void initialize_render_pipeline()
 	check_hresult(D3D11_Device->CreateBuffer(&vs_constant_buffer_desc, nullptr, D3D11_VS_Constant_Buffer.GetAddressOf()),
 		"CreateBuffer (D3D11_VS_Constant_Buffer)");
 
-	// describe and create pixel shader constant buffer
 	D3D11_BUFFER_DESC ps_constant_buffer_desc = {};
 	ps_constant_buffer_desc.Usage = D3D11_USAGE_DEFAULT;
 	ps_constant_buffer_desc.ByteWidth = sizeof(PS_Constant_Buffer);
@@ -1873,24 +1855,22 @@ void initialize_render_pipeline()
 	check_hresult(D3D11_Device->CreateBuffer(&ps_constant_buffer_desc, nullptr, D3D11_PS_Constant_Buffer.GetAddressOf()),
 		"CreateBuffer (D3D11_PS_Constant_Buffer)");
 
-	// Describe, create and set the Input Layout (vertex format)
 	const D3D11_INPUT_ELEMENT_DESC layout[] =
 	{
-		{"TEXID",		0, DXGI_FORMAT_R32_SINT,			0, 0,	D3D11_INPUT_PER_VERTEX_DATA, 0}, // 4 B
-		{"LIGHTING",	0, DXGI_FORMAT_R32_SINT,			0, 4,	D3D11_INPUT_PER_VERTEX_DATA, 0}, // 4 B
-		{"POSITION",	0, DXGI_FORMAT_R32G32_FLOAT,		0, 8,	D3D11_INPUT_PER_VERTEX_DATA, 0}, // 8 B
+		{"TEXID",		0, DXGI_FORMAT_R32_SINT,			0, 0,	D3D11_INPUT_PER_VERTEX_DATA, 0},
+		{"LIGHTING",	0, DXGI_FORMAT_R32_SINT,			0, 4,	D3D11_INPUT_PER_VERTEX_DATA, 0},
+		{"POSITION",	0, DXGI_FORMAT_R32G32_FLOAT,		0, 8,	D3D11_INPUT_PER_VERTEX_DATA, 0},
 
-		{"COLOR",		0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0, 16,	D3D11_INPUT_PER_VERTEX_DATA, 0}, // 16 B
+		{"COLOR",		0, DXGI_FORMAT_R32G32B32A32_FLOAT,	0, 16,	D3D11_INPUT_PER_VERTEX_DATA, 0},
 
-		{"UVDIFF",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 32,	D3D11_INPUT_PER_VERTEX_DATA, 0}, // 8 B
-		{"UVGLOW",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 40,	D3D11_INPUT_PER_VERTEX_DATA, 0}  // 8 B
-	};																								 // = 48 B		
+		{"UVDIFF",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 32,	D3D11_INPUT_PER_VERTEX_DATA, 0},
+		{"UVGLOW",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 40,	D3D11_INPUT_PER_VERTEX_DATA, 0}
+	};
 
 	check_hresult(D3D11_Device->CreateInputLayout(layout, ARRAYSIZE(layout), VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), D3D11_Vertex_Layout.GetAddressOf()),
 		"CreateInputLayout (D3D11_Vertex_Layout)");
 	D3D11_Device_Context->IASetInputLayout(D3D11_Vertex_Layout.Get());
 
-	// describe and create vertex buffer
 	D3D11_BUFFER_DESC vertexBufferDesc = {};
 	vertexBufferDesc.Usage = D3D11_USAGE_DYNAMIC;
 	vertexBufferDesc.ByteWidth = sizeof(Vertex) * max_quads_per_batch * 4;
@@ -1926,12 +1906,12 @@ void initialize_render_pipeline()
 	check_hresult(D3D11_Device->CreateBuffer(&indexBufferDesc, &Index_Data, IndexBuffer.GetAddressOf()),
 		"CreateBuffer (IndexBuffer)");
 
-	// create our depth stencil state (disabled)
+	// Painter order resolves visibility in this 2D pass. Depth and stencil stay disabled.
 	D3D11_DEPTH_STENCIL_DESC depth_stencil_desc = {};
-	depth_stencil_desc.DepthEnable = FALSE;		//depth testing disabled
-	depth_stencil_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;	// depth write disabled
+	depth_stencil_desc.DepthEnable = FALSE;
+	depth_stencil_desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
 	depth_stencil_desc.DepthFunc = D3D11_COMPARISON_LESS;
-	depth_stencil_desc.StencilEnable = FALSE;	//stencil disabled
+	depth_stencil_desc.StencilEnable = FALSE;
 	depth_stencil_desc.StencilReadMask = D3D11_DEFAULT_STENCIL_READ_MASK;
 	depth_stencil_desc.StencilWriteMask = D3D11_DEFAULT_STENCIL_WRITE_MASK;
 	depth_stencil_desc.FrontFace.StencilDepthFailOp = D3D11_STENCIL_OP_KEEP;
@@ -1942,16 +1922,15 @@ void initialize_render_pipeline()
 
 	check_hresult(D3D11_Device->CreateDepthStencilState(&depth_stencil_desc, pDepthdisabledStencilState.GetAddressOf()),
 		"CreateDepthStencilState (pDepthdisabledStencilState)");
-	D3D11_Device_Context->OMSetDepthStencilState(pDepthdisabledStencilState.Get(), NULL);	// disable depth draw (dont need depth culling for 2D)
+	D3D11_Device_Context->OMSetDepthStencilState(pDepthdisabledStencilState.Get(), NULL);
 
-	// Set our Render Target
-	D3D11_Device_Context->OMSetRenderTargets(1, BackBuffer_RTV.GetAddressOf(), NULL); //depth-stencil view is NULL
-	D3D11_Device_Context->RSSetState(NonecullMode.Get()); //No Culling
+	D3D11_Device_Context->OMSetRenderTargets(1, BackBuffer_RTV.GetAddressOf(), NULL);
+	D3D11_Device_Context->RSSetState(NonecullMode.Get());
 }
 
 constexpr const char* required_atlas_regions[] = {
 	"background_milkyway_4K", "beam", "faustus", "faustus_glow", "hex", "icon_cruiser",
-	"icon_node", "icon_planet", "marker", "marker2", "mass_driver", "missile", "particle",
+	"icon_node", "icon_planet", "marker", "mass_driver", "missile", "particle",
 	"planet", "star_yellow", "white"
 };
 
@@ -2163,12 +2142,6 @@ void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json"
 
 void Render()
 {
-	// Clearing the render target is commented out because it is unnecessary, since we overwrite it entirely during rendering
-	//const array<float, 4> background_color = {0.0, 1.0, 0.0, 1.0};
-	//D3D11_Device_Context->ClearRenderTargetView(BackBuffer_RTV, &background_color[0]);
-
-	// Update and Set VS and PS Constant Buffers
-
 	// CPU vertices are already camera-relative. The shader needs only the projection.
 	D3D11_Device_Context->UpdateSubresource(D3D11_VS_Constant_Buffer.Get(), 0, nullptr, &camera.projection_matrix, 0, 0);
 	D3D11_Device_Context->VSSetConstantBuffers(0, 1, D3D11_VS_Constant_Buffer.GetAddressOf());
@@ -2351,7 +2324,6 @@ void Mouse::Refresh_Movement()
 void Mouse::update_world_position()
 {
 	world_position = ScreenPixelToWorld(screen_position_in_pixels);
-	scaling = Vector2d{30.0, 30.0} * camera.get_zoom();
 }
 
 void Keyboard::invalidate()

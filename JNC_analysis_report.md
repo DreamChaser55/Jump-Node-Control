@@ -63,7 +63,7 @@ I read the README first and traced startup, input, order execution, collision, c
 
 ### B2 · Linking still leaves launch-time files missing
 
-**Fixed in B2.** MSBuild stages the supplied texture pack and both JSON files (R33 removed the separate font) under `Bin\<Configuration>` and compiles the shaders into its `Shaders` directory. `RuntimeFiles.h` resolves paths from the executable and reports JSON errors with the file and byte offset. Atlas loading checks the frame fields, bounds, unique names and 16 required regions before publishing sprite pointers. Texture loading compares the decoded image size with the declared dimensions. Game code uses checked lookups. Debug startup retries without the optional graphics debug layer if Windows reports it missing.
+**Fixed in B2.** MSBuild stages the supplied texture pack and both JSON files (R33 removed the separate font) under `Bin\<Configuration>` and compiles the shaders into its `Shaders` directory. `RuntimeFiles.h` resolves paths from the executable and reports JSON errors with the file and byte offset. Atlas loading checks the frame fields, bounds, unique names and the required regions before publishing sprite pointers. Texture loading compares the decoded image size with the declared dimensions. Game code uses checked lookups. Debug startup retries without the optional graphics debug layer if Windows reports it missing.
 
 **Regression coverage.** `invalid_assets` in `tests/regression.cpp` rejects malformed JSON, missing fields, out-of-bounds frames, duplicates, absent regions and a metadata/image size mismatch. It checks that failed loads leave the atlas empty. `tests/run.ps1` launches the game with `--smoke-test` from an unrelated directory. It then uses a private copy without `Textures\warpmap.png`, with the intact build as the working directory. Corrupting that copy's settings verifies that the earlier error is reported first. The original build stays intact.
 
@@ -323,7 +323,9 @@ The following probes distinguish dormant API problems from failures in the curre
 
 ## Comments
 
-The main gap is at the boundaries between systems. A reader can see individual assignments, but must trace several headers to learn when an entity is safe to use, which order owns a component, and whether a position is local, world or camera-relative.
+**R34 fixed.** Comments now describe lifetime, cancellation, tick order, jump progress, collision coordinates, construction completion and the opaque background. Removed the obsolete cursor sprite and its mandatory `marker2` atlas entry. ImGui already draws the cursor. The hidden launch, picking, lifetime and shader layout checks cover the affected paths.
+
+Original recommendations follow.
 
 | Action | Where | Recommended edit |
 | --- | --- | --- |
@@ -335,10 +337,6 @@ The main gap is at the boundaries between systems. A reader can see individual a
 | Condense | `Functions.h:27–97,421–432`, `Classes.h:32–58`, `Main.cpp:5–10,47–52` | Drop comments that echo initialization, simple selection methods, return values and redundant headings. Explain the routing cost model and construction completion signal once. |
 | Correct | `Engine.h:2104,2335`, `ECS.h:306,1489`, `PixelShader.hlsl:249–258` | The pixel buffer is 49,168 bytes, settings come from JSON, the build target drives progress, crew comes from the template, and the current shader uses `length`. Remove obsolete claims. |
 | Remove | `ECS.h:379,1387–1391`, `Engine.h:1845–1848,2313`, `Functions.h:1038,1838`, `PixelShader.hlsl:264–268` | Delete commented-out code once the behavior is settled. Retain the reason for skipping a render-target clear at `Engine.h:2393` if full coverage is guaranteed. |
-
-For example, the warning above `Clear_Orders` could become a short explanation of the invariant.
-
-> Cancel the active leaf before discarding the queue. It may still own an engine destination, a jump request, a construction job or a weapon target.
 
 ## Naming
 

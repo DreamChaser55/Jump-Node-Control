@@ -52,18 +52,18 @@ float attenuation(float distance_to_light, float exponent)
 float4 main(VS_OUTPUT input) : SV_TARGET
 {
 	if (input.texture_ID < 0 || input.texture_ID >= JNC_TEXTURE_SLOTS) return float4(1, 0, 1, 1);
-	float4 texture_diffuse = texture_sample(input.texture_ID, input.uv_diffuse); // sample texture
-	texture_diffuse *= input.color;	// diffuse vertex colors
+	float4 texture_diffuse = texture_sample(input.texture_ID, input.uv_diffuse);
+	texture_diffuse *= input.color;
 
 	if (input.lighting_mode == 1)	// NO lighting (Background, HUD)
 	{
 		return texture_diffuse;
 	}
-	else //lighting
+	else
 	{
 		float4 final_pixel_color = {0.0, 0.0, 0.0, texture_diffuse.w};
 
-		for (int i = 0; i < number_of_active_lights.x; ++i)		// go over Lights
+		for (int i = 0; i < number_of_active_lights.x; ++i)
 		{
 			switch (int(Lights[i].type))
 			{
@@ -74,7 +74,6 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 					float2 LightToPixelVector = Lights[i].position1 - input.position;
 					float intensity_factor = attenuation(length(LightToPixelVector), Lights[i].falloff_exp);
 
-					// diffuse light contribution
 					float4 light_diffuse_to_pixel = min(light_diffuse * intensity_factor, 16.0);
 
 					final_pixel_color += max(texture_diffuse * light_diffuse_to_pixel, 0.0);
@@ -88,7 +87,6 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 					float distance_to_tube = dist_to_segment(Lights[i].position1, Lights[i].position2, input.position);
 					float intensity_factor = attenuation(distance_to_tube, Lights[i].falloff_exp);
 
-					// diffuse light contribution
 					float4 light_diffuse_to_pixel = min(light_diffuse * intensity_factor, 16.0);
 
 					final_pixel_color += max(texture_diffuse * light_diffuse_to_pixel, 0.0);
@@ -124,7 +122,7 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 			float4 glow = texture_sample(input.texture_ID, input.uv_glow);
 			return final_pixel_color + float4(glow.x, glow.y, glow.z, 0.0f);
 		}
-		else // no glowmap
+		else
 		{
 			return final_pixel_color;
 		}

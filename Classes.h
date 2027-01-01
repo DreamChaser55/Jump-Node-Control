@@ -7,6 +7,8 @@ class Entity;
 // Forward declaration to avoid circular include with ECS.h
 namespace Component { class Star_System; }
 
+// Only the ID survives a tick. A resolved pointer expires when the entity is erased,
+// even if a later allocation reuses the same colony slot.
 class Entity_Ref
 {
 public:
@@ -29,17 +31,17 @@ class Selection final
 public:
 	unordered_set<Entity*> selected_entities_ptrs;
 
-	inline void clear() //deselect all entities
+	inline void clear()
 	{
 		selected_entities_ptrs.clear();
 	}
 
-	inline void deselect(Entity* entity_ptr) //deselect specific entity
+	inline void deselect(Entity* entity_ptr)
 	{
 		selected_entities_ptrs.erase(entity_ptr);
 	}
 
-	inline void deselect(vector<Entity*> entity_ptrs) //deselect multiple entities
+	inline void deselect(vector<Entity*> entity_ptrs)
 	{
 		for (Entity* entity_ptr : entity_ptrs)
 		{
@@ -47,12 +49,12 @@ public:
 		}
 	}
 
-	inline void select(Entity* entity_ptr) //select specific entity
+	inline void select(Entity* entity_ptr)
 	{
 		selected_entities_ptrs.emplace(entity_ptr);
 	}
 
-	inline void select(vector<Entity*> entity_ptrs) //select multiple entities
+	inline void select(vector<Entity*> entity_ptrs)
 	{
 		selected_entities_ptrs.insert(entity_ptrs.begin(), entity_ptrs.end());
 	}
@@ -243,9 +245,9 @@ namespace order_data
 	{
 	public:
 		static constexpr Order_Type kind = Order_Type::construct;
-		string entity_template; // The template of the entity to build.
+		string entity_template;
 		Vector2d location;
-		bool construction_started = false; // Flag to avoid starting construction multiple times
+		bool construction_started = false;
 
 		construct(string template_arg, Vector2d location_arg) :
 			entity_template(template_arg),
@@ -316,6 +318,7 @@ string get_order_state_string(const Order_Status state)
 	return "Unknown";
 }
 
+// Children run in sequence. Only the active leaf owns a live component request.
 class Order final
 {
 	inline static uint64_t next_id = 0;
@@ -435,7 +438,6 @@ public:
 		light(false, light_diffuse_arg, light_intensity_arg, 1.5, position_arg),
 		owning_system(owning_system_arg)
 	{}
-
 
 	bool expired = false;
 	bool Step(); // return true if projectile needs to be destroyed

@@ -4,8 +4,6 @@
 
 #include "ECS.h"
 
-	//move order
-
 string order_data::move::get_string() const
 {
 	return "Destination: " + format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y);
@@ -97,6 +95,8 @@ void fail_move(Order& order)
 	order.state = Order_Status::Failed;
 }
 
+// Ranges are in meters. Aim beyond the inclusive field boundary so rounding at
+// astronomical coordinates cannot place the ship back inside the same field.
 constexpr double jump_clearance = 100.0;
 
 optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d center, double radius)
@@ -147,7 +147,8 @@ void order_data::move::execute(Entity* ship, Order& order)
 	}
 	else if (distance > drive->max_range)
 	{
-		// Keep only the next leg. The parent plans again from the actual arrival point.
+		// Leave 2% range for rounding. Replan only after this leg actually reduces the
+		// remaining distance, so a rounded or blocked waypoint cannot loop forever.
 		const auto waypoint = start + (destination - start) * (drive->max_range * 0.98 / distance);
 		if (point_distance(waypoint, destination) >= distance || point_distance(start, waypoint) > drive->max_range)
 			return fail_move(order);
@@ -184,8 +185,6 @@ bool order_data::move::poll(Entity* ship, Order& order)
 	execute(ship, order);
 	return false;
 }
-
-	// jump_intrasystem order
 
 string order_data::jump_intrasystem::get_string() const
 {
@@ -237,8 +236,6 @@ bool order_data::jump_intrasystem::poll(Entity* ship, Order& order) const
 	children.emplace_back(order_data::move_sublight{destination});
 	return false;
 }
-
-	// jump_intersystem order
 
 string order_data::jump_intersystem::get_string() const
 {
@@ -293,6 +290,7 @@ bool order_data::construct::poll(Entity* parent_entity_arg, Order& order) const
 {
 	auto builder = parent_entity_arg->c_constructor_ptr;
 	if (!construction_started || !builder) return true;
+	// The hull owns the completion flag. Losing the hull also ends this command.
 	Entity* target = builder->build_target.resolve();
 	return !target || !target->c_spacecraft_ptr->under_construction;
 }
@@ -304,8 +302,6 @@ void order_data::construct::clear(Entity* parent_entity_arg)
 		builder->cancel();
 	}
 }
-
-	// move_sublight order
 
 string order_data::move_sublight::get_string() const
 {
@@ -512,7 +508,6 @@ bool Beam::Step()
 		animation.advance();
 	}
 
-
 	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target->c_drawable_ptr->sprite);
 	const bool target_hit = target->c_collidable_ptr->point_collides(endpoint);
 
@@ -605,7 +600,6 @@ void spawn_spacecraft()
 
 void SpawnEntities()
 {
-	// *** Spawn Entities *** //
 	std::cout << NEWL + "Spawning entities: " + NEWL;
 
 	double gal_size = system_radius * 4.5 * sqrt(max(num_of_systems, 5));
@@ -659,14 +653,10 @@ void Initialize_game()
 
 	LoadResources();
 
-	//Restart timers
 	Stopwatch_FPS_limit.restart();
 	Second.restart();
 
 	camera.refresh();
-
-	mouse.sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::GUI_Higher, name_texture_atlas_subrect_map.at("marker2"), Blend_Mode::Additive,
-		mouse.world_position, 0, mouse.scaling};
 
 	background_sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe, name_texture_atlas_subrect_map.at("background_milkyway_4K"), Blend_Mode::Opaque,
 		camera.position, 0.0, camera.scaling};
@@ -714,20 +704,14 @@ bool issue_menu_move(Entity& ship, bool append)
 void DrawGUI()
 {
 	Entity* menu_target = resolve_menu_target();
-	jump_node_lines.Enqueue(); //jump node lines
+	jump_node_lines.Enqueue();
 
-	//Mouse
-	mouse.sprite.setPosition(mouse.world_position);
-	mouse.sprite.setScaling(mouse.scaling);
-	//mouse.sprite.Enqueue(); // imgui takes care of mouse drawing now
-
-	//Background
+	// The opaque background fills the viewport, so Render can skip clearing the back buffer.
 	background_sprite.setPosition(camera.position);
 	background_sprite.setScaling(camera.scaling);
 	background_sprite.Enqueue();
 
-
-	if (debug)	// debug draw
+	if (debug)
 	{
 		ImGui::SetNextWindowPos({0.0f, 0.0f});
 
@@ -766,7 +750,7 @@ void DrawGUI()
 		ImGui::End();
 	}
 
-	if (selection.selected_entities_ptrs.empty() == false) //something is selected
+	if (selection.selected_entities_ptrs.empty() == false)
 	{
 		float sidebar_size_x = float(screen_resolution.x) * 0.2f;
 		ImGui::SetNextWindowPos({float(screen_resolution.x) - sidebar_size_x, 0.0f});
@@ -774,7 +758,7 @@ void DrawGUI()
 		ImGui::Begin("Sidebar", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
 		ImGui::End();
 
-		if (selection.selected_entities_ptrs.size() == 1) //one entity is selected
+		if (selection.selected_entities_ptrs.size() == 1)
 		{
 			Entity* selected_entity_ptr = *selection.selected_entities_ptrs.begin();
 			selected_entity_ptr->c_selectable_ptr->Draw_Sidebar_Info();
@@ -797,7 +781,7 @@ void DrawGUI()
 							ImGui::End();
 						}
 					}
-					else // context menu on empty space
+					else
 					{
 						const auto context_world_position = Context_Menu::world_position;
 						string context_menu_string = format("Empty space:\n{:.1f}\n{:.1f}",
@@ -822,7 +806,7 @@ void DrawGUI()
 				}
 			}
 		}
-		else //multiple entities selected
+		else
 		{
 			ImGui::Begin("Sidebar");
 			ImGui::TextUnformatted((to_string(selection.selected_entities_ptrs.size()) + " SELECTED").c_str());
@@ -835,7 +819,6 @@ void DrawGUI()
 
 			if (entity_ptr->c_spacecraft_ptr != nullptr)
 			{
-				// draw destination markers
 
 				vector<Vector2d> linestrip_vertices;
 				linestrip_vertices.emplace_back(entity_ptr->c_drawable_ptr->sprite.getPosition());
@@ -912,7 +895,6 @@ void DrawGUI()
 						}
 					}
 				};
-
 
 				for (const Order& order : entity_ptr->c_spacecraft_ptr->orders())
 				{
@@ -1088,7 +1070,7 @@ void spawn_debug_explosion(Vector2d position, bool looping)
 void Process_Keyboard_Input()
 {
 	if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard) return;
-	if (keyboard.Key_D.key_event == Key_Event::Pressed)	// debug
+	if (keyboard.Key_D.key_event == Key_Event::Pressed)
 	{
 		debug = not debug;
 	}
@@ -1105,7 +1087,7 @@ void Process_Keyboard_Input()
 			issue_attack(*spacecraft_entities[i - 1], *spacecraft_entities[i], true);
 	}
 
-	if (keyboard.Key_S.key_event == Key_Event::Pressed)	// stop
+	if (keyboard.Key_S.key_event == Key_Event::Pressed)
 	{
 		for (Entity* entity : selection.selected_entities_ptrs)
 		{
@@ -1146,7 +1128,6 @@ void Process_Keyboard_Input()
 
 void Process_Mouse_Movement()
 {
-	// Camera movement if mouse at border
 
 	const double mouse_pos_relative_x = mouse.screen_position_in_pixels.x / (double(screen_resolution.x) * 0.5);
 
@@ -1228,7 +1209,6 @@ string name_system(bool unique)
 
 void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_system_entity_ptr)
 {
-	//check if connection to the target system already exists..
 
 	auto is_leading_to_dest_system = [=](Entity* jump_node_entity)
 	{
@@ -1239,9 +1219,9 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 								 origin_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.end(),
 								 is_leading_to_dest_system);
 
-	if (already_exists == false) //if not, proceed to create connection..
+	if (already_exists == false)
 	{
-		//find random positions in origin and destination systems
+
 		auto position_origin_node = random_point_inside_circle(origin_system_entity_ptr->c_drawable_ptr->sprite.getPosition(),
 													origin_system_entity_ptr->c_star_system_ptr->radius,
 													origin_system_entity_ptr->c_star_system_ptr->radius / 20);
@@ -1250,9 +1230,6 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 													destination_system_entity_ptr->c_star_system_ptr->radius,
 													destination_system_entity_ptr->c_star_system_ptr->radius / 20);
 
-			//spawn jump nodes
-
-		//origin node
 		auto origin_jump_node_entity_it = Entity::Colony.emplace();
 		origin_jump_node_entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*origin_jump_node_entity_it,
@@ -1276,7 +1253,7 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 		origin_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.emplace_back(&*origin_jump_node_entity_it);
 
 		
-		//destination node
+
 		auto destination_jump_node_entity_it = Entity::Colony.emplace();
 		destination_jump_node_entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*destination_jump_node_entity_it,
@@ -1300,11 +1277,9 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 		destination_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.emplace_back(&*destination_jump_node_entity_it);
 		
 
-		//connect the jump nodes
 		origin_jump_node_entity_it->c_jump_node_ptr->destination_node_ptr = &*destination_jump_node_entity_it;
 		destination_jump_node_entity_it->c_jump_node_ptr->destination_node_ptr = &*origin_jump_node_entity_it;
 
-		//emplace jump node lines vertices
 		jump_node_lines.vertices.emplace_back(origin_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
 		jump_node_lines.vertices.emplace_back(destination_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
 	}
@@ -1413,7 +1388,6 @@ void spawn_celestial_bodies()
 			planet_entity->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*planet_entity,
 																					"Planet");
 			planet_entity->c_planet_ptr = &*Component::Planet::Colony.emplace(&*planet_entity, 0);
-
 
 			system_entity_ptr->c_star_system_ptr->planet_entity_ptrs.emplace_back(&*planet_entity);
 		}
