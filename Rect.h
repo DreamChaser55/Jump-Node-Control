@@ -51,7 +51,7 @@ public:
 	}
 
 	// For rendering, keep segments that touch a corner or lie on the viewport boundary.
-	bool intersects_line_segment(Vector2<T> a, Vector2<T> b) const
+	std::optional<std::pair<double, double>> clip_line_segment(Vector2<T> a, Vector2<T> b) const
 	{
 		const auto box = bounds();
 		double enter = 0, exit = 1;
@@ -64,7 +64,14 @@ public:
 			exit = std::min(exit, last);
 			return enter <= exit;
 		};
-		return clip(a.x, b.x, box.left, box.right) && clip(a.y, b.y, box.top, box.bottom);
+		if (!clip(a.x, b.x, box.left, box.right) || !clip(a.y, b.y, box.top, box.bottom))
+			return std::nullopt;
+		return std::pair{enter, exit};
+	}
+
+	bool intersects_line_segment(Vector2<T> a, Vector2<T> b) const
+	{
+		return clip_line_segment(a, b).has_value();
 	}
 };
 

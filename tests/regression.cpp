@@ -867,6 +867,31 @@ void clear_scene_queues()
 	number_of_active_lights = 0;
 }
 
+void line_precision()
+{
+	reset_test_world();
+	Application_Lifetime app;
+	create_software_device();
+	write_test_atlas();
+	Load_Texture_Atlas("atlas", L"jnc-test-atlas.bmp", "jnc-test-atlas.json");
+	name_texture_atlas_subrect_map["white"] = name_texture_atlas_subrect_map.at("region0");
+	clear_scene_queues();
+	const auto layer = Draw_Layer::GUI_Lower;
+	const auto center = camera.position;
+	Linelist{Colors::White, layer, Blend_Mode::Opaque,
+		{center + Vector2d{-1e11, -7e10}, center + Vector2d{8.5e10, 5.95e10}}}.Enqueue();
+	auto& vertices = Drawing_Layers[int(layer)].linelist_opaque;
+	CHECK(vertices.size() == 2);
+	auto a = vertices[0].position, b = vertices[1].position;
+	CHECK(std::abs(a.y + 360) < .001 && std::abs(b.y - 360) < .001);
+	CHECK(point_to_line_segment_distance(Vector2d{a.x, a.y}, Vector2d{b.x, b.y}, {}) < .001);
+	vertices.clear();
+	Linelist{layer, Blend_Mode::Opaque, {center - Vector2d{1280, 0}, center + Vector2d{1280, 0}},
+		{Colors::Red, Colors::White}}.Enqueue();
+	CHECK(vertices.size() == 2 && vertices[0].color.y == .25f && vertices[1].color.y == .75f);
+	clear_scene_queues();
+}
+
 void scene_snapshot()
 {
 	auto trial = [](bool visible) {
@@ -1946,6 +1971,7 @@ int main() try
 	reset_test_world();
 	zoom_independent_combat();
 	reset_test_world();
+	line_precision();
 	scene_snapshot();
 	reset_test_world();
 	beam_surface_contact();

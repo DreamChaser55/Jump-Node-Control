@@ -18,6 +18,10 @@ void rectangle_bounds()
 	CHECK(reversed.intersects_line_segment({-2, 4}, {12, 4}));
 	CHECK(reversed.intersects_line_segment({10, 12}, {10, 5}));
 	CHECK(reversed.intersects_line_segment({10, 10}, {10, 10}));
+	auto interval = reversed.clip_line_segment({15, 5}, {-5, 5});
+	CHECK(interval && interval->first == .25 && interval->second == .75);
+	auto corner = reversed.clip_line_segment({-1, 1}, {1, -1});
+	CHECK(corner && corner->first == .5 && corner->second == .5);
 	CHECK(!reversed.intersects_line_segment({-1, 0}, {-1, 12}));
 	CHECK(!reversed.intersects_line_segment({4, -10}, {20, 1}));
 	CHECK(!reversed.intersects_rect({{12, 2}, {-2, 3}}));

@@ -240,14 +240,28 @@ void Linelist::Enqueue()
 	auto& output = blending_mode == Blend_Mode::Additive ? layer.linelist_additive : layer.linelist_opaque;
 	for (size_t i = 0; i < vertices.size(); i += 2)
 	{
-		if (!camera.world_rectangle.intersects_line_segment(vertices[i], vertices[i + 1])) continue;
+		// Clip in camera-relative doubles before narrowing to the GPU vertex format.
+		const auto a = vertices[i] - camera.position;
+		const auto b = vertices[i + 1] - camera.position;
+		const auto visible = camera.relative_rectangle.clip_line_segment(a, b);
+		if (!visible) continue;
 		auto white = name_texture_atlas_subrect_map.at("white");
 		auto uv = white->topleft + white->size / 2.f;
-		for (size_t j : {i, i + 1})
+		for (double t : {visible->first, visible->second})
 		{
-			auto position = vertices[j] - camera.position;
+			const Vector2d position = t == 1 ? b : Vector2d{
+				std::fma(t, b.x - a.x, a.x), std::fma(t, b.y - a.y, a.y)};
+			Color color = colors.front();
+			if (colors.size() != 1)
+			{
+				const auto& from = colors[i];
+				const auto& to = colors[i + 1];
+				const float f = static_cast<float>(t);
+				color = Color{std::lerp(from.getR(), to.getR(), f), std::lerp(from.getG(), to.getG(), f),
+					std::lerp(from.getB(), to.getB(), f), std::lerp(from.getA(), to.getA(), f)};
+			}
 			output.emplace_back(white->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting),
-				XMFLOAT2(position.x, position.y), colors.size() == 1 ? colors.front() : colors[j],
+				XMFLOAT2(position.x, position.y), color,
 				XMFLOAT2(uv.x, uv.y), XMFLOAT2(-1.f, -1.f));
 		}
 	}
