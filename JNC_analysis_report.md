@@ -2,11 +2,13 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — All 12 high-priority defects, 7 gameplay and rendering issues and 2 build and launch issues have been fixed in separate commits on `fix/high-priority-defects`.
+**Progress** — The 12 high-priority defects, 7 gameplay and rendering issues and 2 build and launch issues are fixed. The remaining review findings, refactorings and regression work are recorded as R1 through R44 on `fix/high-priority-defects`. Each R entry corresponds to one commit. Interactive hardware checks remain manual.
 
 ## Verification after the fixes
 
-- All regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
+- A clean copy of the R44 sources built both shaders, the game and its test executable in x64 Debug, Profile and Release. All 55 test groups passed in each configuration, including 11 standalone math and navigation groups. The build omitted optional debugger visualizers and used no project-local Arial file.
+- Each configuration passed the hidden WARP launch from an unrelated directory, the missing-texture check and the malformed-settings check. The tests also read back shader pixels and compare the compiled shader interface against C++ offsets.
+- `seeded_fleet_combat` compared a 100-ship fight over 600 simulation ticks. Ten one-second snapshots of hull points, world positions and beam aim were identical for zoom 1 and 10 at simulated frame rates of 30 and 144 FPS. The test updates visual state without presenting frames.
 - At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 169 damage in both views after R14 aligned the collision polygon. It originally dealt 162 in each view after G2. The scene test checked queued vertex positions and lights before GPU submission.
 - The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
 - The earlier H and G Release suite also passed under MSVC AddressSanitizer with the prebuilt dependencies. The B1 build was verified separately using MSBuild with the checked-in sources.
@@ -199,7 +201,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 ### G2 · Zoom changes weapon damage
 
-**Fixed in G2.** World generation, combat and cosmetic effects have separate random generators. Each random draw names its stream. Projecting onto a zero axis now returns zero deterministically. `zoom_independent_combat` repeats the seeded grid-ship trial below. At zoom 1 and 10 it produced 12 and 0 exhaust particles respectively, with identical beam endpoints and 162 damage in both cases on MSVC. The world generator state was unchanged.
+**Fixed in G2.** World generation, combat and cosmetic effects have separate random generators. Each random draw names its stream. Projecting onto a zero axis now returns zero deterministically. `zoom_independent_combat` repeats the seeded grid-ship trial below. At zoom 1 and 10 it produced 12 and 0 exhaust particles respectively, with identical beam endpoints and 162 damage in both cases on MSVC at G2. The corrected collision polygon in R14 gives 169 damage in both views. The world generator state was unchanged.
 
 **Reproduced.** `Utilities.h:118–134` supplies one generator for everything. `ECS.h:387–405,543–552` switches between icons and sprites based on zoom. Normal sprites consume random samples for exhaust. `ECS.h:1108–1114` then draws beam endpoints from the same generator, and `Functions.h:642–675` uses those offsets for real hits.
 
@@ -293,7 +295,7 @@ The R entries track follow-up changes, one per commit. Earlier fixes are identif
 
 The following probes distinguish dormant API problems from failures in the current game build.
 
-| Location | Observed behavior or risk | Suggested change |
+| Location | Original behavior or risk | Resolution |
 | --- | --- | --- |
 | `Vector2.h:10–16,48–74,382–392` | Local default coordinates can be indeterminate. Normalizing or resizing zero divides by zero. A zero projection axis consumes random numbers. | **R18 fixed.** Coordinates default to zero. A zero direction stays zero when scaled or projected. Fractional operations require floating-point components. `vector_defaults` covers these contracts and explicit degree rotation. |
 | `Vector2.h:342–366` | Both the documented unsigned and signed angle helpers returned −90° from `(1,0)` to `(0,-1)`. | **R19 fixed.** One signed implementation defines positive rotation from +X toward +Y. Magnitude is always nonnegative. `vector_angles` covers both directions, opposite vectors and zero. |
@@ -377,7 +379,7 @@ Original recommendations follow.
 
    **R42 fixed.** `Functions.h` now declares the gameplay entry points. Implementation lives in `Orders.cpp`, `Weapons.cpp`, `World.cpp`, `Game.cpp` and `Input.cpp`. `shared_headers` includes the headers repeatedly in a second test source and verifies that the camera, selection, system and colony refer to the same objects as in the main harness.
 
-   **Original recommendations.** `Main.cpp` currently includes `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacks an include guard. Many headers define non-inline free functions, globals and static data members. A second game translation unit can produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
+   **Original recommendations.** At the time of review, `Main.cpp` included `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacked an include guard. Many headers defined non-inline free functions, globals and static data members. A second game translation unit could produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
 4. **R43 fixed.** `simulate_tick` finishes all damage and construction updates before private removal of destroyed ships. Only surviving entities reach `enqueue_scene`. `destruction_phase` checks consecutive casualties, handles and selection. G1 through G3 separated frame submission, camera-relative rendering and gameplay randomness. R3 and R29 record buffer and lighting measurements.
 
    **Original recommendations.** Introduce explicit tick, destruction and draw phases with separate random streams. Keep camera-relative conversion in the renderer. Measure before replacing containers or rewriting the ECS.
@@ -393,4 +395,6 @@ Original recommendations follow.
 | Combat and timing | Repeat a seeded fight at both zoom levels and several render rates. Aim, damage and positions match at the same tick. A jump ends system-local targeting. |
 | Math, rendering and UI | Compile each public header and instantiate the reviewed templates. Test zero lengths, signed angles, negative rectangles, first-frame animation, 33 regions and a batch boundary. Verify picking during zoom, resizing, focus loss and all exit paths. |
 
-The regression groups and launch checks cover the fixes above. Longer seeded combat trials with many ships and interactive checks with hardware graphics and input devices remain open.
+**R44 fixed.** `seeded_fleet_combat` covers the longer seeded combat trial with two weapon cycles and different exhaust loads. The table above records the acceptance criteria. The fixed-size window prevents unsupported resizing. Message-only and synthetic input tests cover focus, pause, picking and exit behavior.
+
+**Manual checks remaining.** Exercise physical mouse and keyboard capture, focus switching, fullscreen and presentation on a hardware GPU. Hidden WARP frames and injected messages cover the automated paths only.

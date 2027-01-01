@@ -1685,6 +1685,81 @@ void destruction_phase()
 	CHECK(system.spacecraft_entity_ptrs.size() == 1);
 }
 
+void seeded_fleet_combat()
+{
+	struct Snapshot
+	{
+		vector<Vector2d> positions;
+		vector<float> hull;
+		vector<Vector2f> beam_aim;
+		bool operator==(const Snapshot&) const = default;
+	};
+
+	auto fight = [](double zoom, int fps) {
+		reset_test_world();
+		screen_resolution = {3540, 1860};
+		camera.position = {4500, 4500};
+		camera.set_zoom(zoom);
+		spawn_spacecraft_grid({0, 0}, 10);
+		auto& system = *Systems.front()->c_star_system_ptr;
+		const auto& ships = system.spacecraft_entity_ptrs;
+		CHECK(ships.size() == 100);
+		combat_random.seed(1983275292);
+		const auto generation = world_random;
+		vector<EntityHandle> fleet;
+		for (size_t i = 0; i < ships.size(); ++i)
+		{
+			auto& ship = *ships[i];
+			fleet.push_back(ship.get_reference());
+			ship.c_drawable_ptr->update_visual_state();
+			CHECK(issue_attack(ship, *ships[i ^ 1], false));
+			ship.c_weapons_ptr->Turrets.back().reload_timer = 1;
+			ship.c_dynamic_ptr->velocity = {0.25, 0};
+		}
+		// One moving pair produces a different amount of exhaust in each view.
+		ships[0]->c_engines_ptr->destination = Vector2d{5000, 0};
+		ships[1]->c_engines_ptr->destination = Vector2d{5000, 1000};
+
+		vector<Snapshot> history;
+		Simulation_Clock clock;
+		int ticks = 0;
+		int64_t previous = 0;
+		for (int frame = 1; frame <= 10 * fps; ++frame)
+		{
+			const int64_t now = 1'000'000'000LL * frame / fps;
+			const int due = clock.advance(nanoseconds{now - previous});
+			previous = now;
+			for (int n = 0; n < due; ++n)
+			{
+				simulate_tick();
+				if (++ticks % 60) continue;
+				auto& snapshot = history.emplace_back();
+				for (auto handle : fleet)
+				{
+					auto* ship = handle.resolve();
+					snapshot.positions.push_back(ship ? ship->c_drawable_ptr->sprite.getPosition() : Vector2d{});
+					snapshot.hull.push_back(ship ? ship->c_spacecraft_ptr->hull_points : 0.f);
+				}
+				for (const auto& beam : system.Beams)
+					snapshot.beam_aim.push_back(beam.current_endpoint_offset);
+				if (ticks == 60) CHECK(system.Particles.empty() == (zoom == 10.));
+			}
+			for (auto* ship : ships) ship->c_drawable_ptr->update_visual_state();
+		}
+		CHECK(ticks == 600 && world_random == generation);
+		CHECK(history.front().beam_aim.size() == 100 && !history.back().beam_aim.empty());
+		CHECK(history.front().positions != history.back().positions);
+		CHECK(history.back().hull != history.front().hull);
+		return history;
+	};
+
+	const auto baseline = fight(1., 30);
+	CHECK(fight(10., 30) == baseline);
+	CHECK(fight(1., 144) == baseline);
+	CHECK(fight(10., 144) == baseline);
+	std::cout << "Seeded fleet matched at 10 checkpoints over 600 ticks\n";
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1751,6 +1826,7 @@ int main() try
 	system_search();
 	shared_headers();
 	destruction_phase();
+	seeded_fleet_combat();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
