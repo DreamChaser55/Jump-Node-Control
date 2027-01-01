@@ -494,6 +494,143 @@ void texture_storage()
 	}
 }
 
+// Use real discard uploads and staging readback. Record draw calls without needing a window or shaders.
+struct Batch_Context
+{
+	ComPtr<ID3D11Buffer> staging;
+	ID3D11Buffer* bound = nullptr;
+	UINT maps = 0, unmaps = 0;
+	UINT fail_on_map = 0;
+	vector<UINT> indexed_counts, line_counts;
+	vector<int32_t> vertex_ids;
+
+	void IASetVertexBuffers(UINT, UINT count, ID3D11Buffer** buffers, const UINT* stride, const UINT* offset)
+	{
+		CHECK(count == 1 && *stride == sizeof(Vertex) && *offset == 0);
+		bound = *buffers;
+		D3D11_BUFFER_DESC desc{};
+		bound->GetDesc(&desc);
+		desc.Usage = D3D11_USAGE_STAGING;
+		desc.BindFlags = 0;
+		desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+		check_hresult(D3D11_Device->CreateBuffer(&desc, nullptr, staging.ReleaseAndGetAddressOf()), "Readback buffer");
+	}
+
+	void IASetIndexBuffer(ID3D11Buffer* buffer, DXGI_FORMAT format, UINT offset)
+	{
+		CHECK(buffer && format == DXGI_FORMAT_R32_UINT && !offset);
+	}
+
+	HRESULT Map(ID3D11Buffer* buffer, UINT subresource, D3D11_MAP mode, UINT flags, D3D11_MAPPED_SUBRESOURCE* data)
+	{
+		CHECK(bound == buffer && mode == D3D11_MAP_WRITE_DISCARD);
+		if (++maps == fail_on_map) return E_FAIL;
+		return D3D11_Device_Context->Map(buffer, subresource, mode, flags, data);
+	}
+
+	void Unmap(ID3D11Buffer* buffer, UINT subresource)
+	{
+		++unmaps;
+		D3D11_Device_Context->Unmap(buffer, subresource);
+	}
+
+	void read_vertices(UINT count)
+	{
+		CHECK(maps == unmaps);
+		D3D11_BUFFER_DESC desc{};
+		staging->GetDesc(&desc);
+		CHECK(count <= desc.ByteWidth / sizeof(Vertex));
+		D3D11_Device_Context->CopyResource(staging.Get(), bound);
+		D3D11_MAPPED_SUBRESOURCE data{};
+		check_hresult(D3D11_Device_Context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &data), "Read back vertices");
+		for (UINT i = 0; i < count; ++i)
+		{
+			int32_t id;
+			std::memcpy(&id, static_cast<const char*>(data.pData) + sizeof(Vertex) * i, sizeof(id));
+			vertex_ids.push_back(id);
+		}
+		D3D11_Device_Context->Unmap(staging.Get(), 0);
+	}
+
+	void DrawIndexed(UINT count, UINT start, INT base)
+	{
+		CHECK(count % 6 == 0 && !start && !base);
+		indexed_counts.push_back(count);
+		read_vertices(count / 6 * 4);
+	}
+
+	void Draw(UINT count, UINT start)
+	{
+		CHECK(count % 2 == 0 && !start);
+		line_counts.push_back(count);
+		read_vertices(count);
+	}
+};
+
+void draw_batch_limits()
+{
+	Application_Lifetime app;
+	create_software_device();
+	auto buffer = [](UINT bytes, UINT binding) {
+		D3D11_BUFFER_DESC desc{};
+		desc.ByteWidth = bytes;
+		desc.BindFlags = binding;
+		desc.Usage = D3D11_USAGE_DYNAMIC;
+		desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+		ComPtr<ID3D11Buffer> result;
+		check_hresult(D3D11_Device->CreateBuffer(&desc, nullptr, result.GetAddressOf()), "Batch test buffer");
+		return result;
+	};
+	auto vb = buffer(8 * sizeof(Vertex), D3D11_BIND_VERTEX_BUFFER);
+	auto ib = buffer(12 * sizeof(DWORD), D3D11_BIND_INDEX_BUFFER);
+	vector<Vertex> vertices;
+	for (int i = 0; i < 12; ++i)
+		vertices.emplace_back(i, 0, XMFLOAT2{}, Colors::White, XMFLOAT2{}, XMFLOAT2{});
+
+	const auto quads = Topology_Type::Trianglelist;
+	const auto lines = Topology_Type::Linelist;
+	auto draw = [&](Batch_Context& context, Topology_Type topology, size_t count) {
+		draw_vertex_batches(context, vb.Get(), topology == quads ? ib.Get() : nullptr,
+			std::span<const Vertex>(vertices).first(count), topology);
+	};
+	for (auto topology : {quads, lines})
+	{
+		Batch_Context exact;
+		draw(exact, topology, 0);
+		CHECK(!exact.maps);
+		draw(exact, topology, 8);
+		CHECK(exact.maps == 1 && exact.unmaps == 1 && exact.vertex_ids.size() == 8);
+		Batch_Context over;
+		const size_t total = topology == quads ? 12 : 10;
+		draw(over, topology, total);
+		CHECK(over.maps == 2 && over.unmaps == 2 && over.vertex_ids.size() == total);
+		for (size_t i = 0; i < total; ++i) CHECK(over.vertex_ids[i] == static_cast<int32_t>(i));
+		if (topology == quads) CHECK((over.indexed_counts == vector<UINT>{12, 6}));
+		else CHECK((over.line_counts == vector<UINT>{8, 2}));
+
+		Batch_Context invalid;
+		CHECK(throws_runtime_error([&] { draw(invalid, topology, 7); }));
+		CHECK(!invalid.maps && !invalid.unmaps);
+		Batch_Context failed;
+		failed.fail_on_map = 2;
+		CHECK(throws_runtime_error([&] { draw(failed, topology, total); }));
+		CHECK(failed.maps == 2 && failed.unmaps == 1 && failed.vertex_ids.size() == 8);
+	}
+	ib = buffer(7 * sizeof(DWORD), D3D11_BIND_INDEX_BUFFER);
+	Batch_Context index_limited;
+	draw(index_limited, quads, 12);
+	CHECK((index_limited.indexed_counts == vector<UINT>{6, 6, 6}));
+	ib = buffer(5 * sizeof(DWORD), D3D11_BIND_INDEX_BUFFER);
+	Batch_Context too_small;
+	CHECK(throws_runtime_error([&] { draw(too_small, quads, 4); }));
+	CHECK(!too_small.maps);
+
+	Linelist odd(Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Opaque, {{0, 0}});
+	CHECK(throws_runtime_error([&] { odd.Enqueue(); }));
+	vector<Vector2d> empty;
+	CHECK(linestrip_to_linelist(empty).empty());
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -517,6 +654,7 @@ int main() try
 	configuration();
 	startup_failures();
 	texture_storage();
+	draw_batch_limits();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

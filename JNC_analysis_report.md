@@ -1,8 +1,17 @@
 # Jump Node Control code review
 
-Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
+The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each H1 through H12 section starts with the implemented fix and its regression test.
 
-**Progress** — 11 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. The dependency and asset issues in B1 and B2 remain open.
+
+## Verification after the fixes
+
+- All 12 test groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. The first eight exercise simulation and command handling. The remaining four cover startup data, failure cleanup, texture storage and upload bounds.
+- The Release suite also passed with MSVC AddressSanitizer. Extra container annotations for `std::string` and `std::vector` were disabled to match the prebuilt FW1FontWrapper and DirectXTK libraries.
+- All three application configurations compiled and linked directly with MSVC 14.44, local dependencies and ImGui 1.91.6 WIP, using `/Z7` and `/DEBUG:NONE`. The Debug linker issued LNK4075 for the prebuilt FW1FontWrapper library's Edit and Continue setting. The stock solution still has the external path requirements in B1.
+- The graphics tests used Direct3D WARP, generated atlas files and real buffer readback. The missing `Textures/` directory prevented a full graphical playthrough. Actual artwork, interactive input, fullscreen transitions and hardware presentation remain unverified.
+
+To rerun the Release suite, open an x64 Visual Studio developer PowerShell in the project root and run `.\tests\run.ps1`. Supply `-ImGuiDir` for an external `imgui-master` directory and `-BoostDir` for a different Boost include root. The game headers still require the other paths listed in B1. The runner builds in a temporary directory, copies both JSON files, runs the checks and removes its outputs.
 
 ## Original priorities
 
@@ -20,6 +29,8 @@ Two failures stand out in the simulation. A destroyed ship can leave a live beam
 **Reading guide** — [Verification](#verification) · [Build and launch](#build-and-launch) · [High-priority defects](#high-priority-defects) · [Gameplay and rendering](#gameplay-and-rendering) · [File-by-file notes](#file-by-file-notes) · [Comments](#comments) · [Naming](#naming) · [Refactoring order](#refactoring-order) · [Regression plan](#regression-plan)
 
 ## Verification
+
+The following checks describe the original checkout before H1 through H12.
 
 I read the README first and traced startup, input, order execution, collision, combat, component deletion and rendering through the source. The original snapshot had no tracked test suite. I used Visual Studio 2022, MSVC 14.44, the Windows 10.0.26100 SDK, FXC, and temporary C++20 console programs. Build outputs and test fixtures were kept outside the checkout.
 
@@ -62,19 +73,19 @@ A missing text file becomes an empty string. The loaders then rely on assertions
 
 With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS()` pass produced two projectiles, one missile and one beam. The source ID was already invalid and the target ID was live after the pass. I stopped before the next invalid dereference. The same lifetime problem occurs if a ship dies partway through an existing beam.
 
-**Fix.** Stop processing a dead ship immediately. Resolve both ends of a beam before accessing either. Store the mount's local offset by value if it stays fixed, or resolve a mount ID through the live ship. Defer erasure to a consistent point in the tick and expire beams when their source disappears. Test both a kill on the firing tick and a kill midway through a beam.
+**Original recommendation.** Stop processing a dead ship immediately. Resolve both ends of a beam before accessing either. Store the mount's local offset by value if it stays fixed, or resolve a mount ID through the live ship. Defer erasure to a consistent point in the tick and expire beams when their source disappears. Test both a kill on the firing tick and a kill midway through a beam.
 
 ### H2 · New turrets read an uninitialized target
 
-**Fixed in H2.** New references start empty. A live-ID lookup rejects missing, mismatched and destroyed entities. Turrets clear their entire target on stop or invalidation. `idle_turret` exercises idle, assigned, stopped and destroyed targets.
+**Fixed in H2.** New references start empty. A live-ID lookup rejects empty references, missing IDs and destroyed entities. Turrets clear their entire target on stop or invalidation. `idle_turret` exercises idle, assigned, stopped and destroyed targets.
 
 **Source.** `Classes.h:10–17,613–631` gives `Entity_Ref::ptr` and `id` no defaults. The turret constructor at `Functions.h:487–497` omits `target_entity`. `ECS.h:1030–1034` reads its pointer before any attack order is required. Random memory can be interpreted as a target. `Entity_Ref::is_valid()` at `ECS.h:845–848` checks only whether the ID exists.
 
-**Fix.** Default every reference to `{nullptr, 0}` and reset both fields together, including at `ECS.h:1126–1129`. Prefer one lookup from a live ID to an entity over independently trusted pointer and ID fields. Never inspect a potentially stale pointer to determine whether it is safe. Spawn an idle ship and verify every mount stays untargeted until commanded.
+**Original recommendation.** Default every reference to `{nullptr, 0}` and reset both fields together, including at `ECS.h:1126–1129`. Prefer one lookup from a live ID to an entity over independently trusted pointer and ID fields. Never inspect a potentially stale pointer to determine whether it is safe. Spawn an idle ship and verify every mount stays untargeted until commanded.
 
 ### H3 · Construction and menus retain deleted targets
 
-**Fixed in H3.** Only entity IDs survive across ticks. Construction, sidebar text, menu actions and queued attack markers resolve the live ID before use. `lost_build_target` deletes a hull and creates a replacement, then checks that the builder and UI cannot act on it.
+**Fixed in H3.** Construction and UI targets now retain entity IDs across ticks. Construction, sidebar text, menu actions and queued attack markers resolve the live ID before use. `lost_build_target` deletes a hull and creates a replacement, then checks that the builder and UI cannot act on it.
 
 **Reproduced and source.** I removed a partially built ship through the normal component, ID and colony cleanup sequence. Its ID became invalid while both the builder's pointer and the context-menu optional remained set.
 
@@ -82,7 +93,7 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 - `Functions.h:1097–1120,1450–1467` checks whether the menu holds a reference, then reads its pointer. A target can die while the menu stays open.
 - `Functions.h:1235–1253,1270–1274` draws every queued attack after ECS deletion. The active order may have been checked before its target died, and queued attacks may never have been checked. Deselecting the destroyed entity at `ECS.h:840–848` does not clear these references.
 
-**Fix.** Use the same live-entity lookup for construction, menus and markers. Resolve once per use, close stale menus, skip stale markers and fail or cancel the affected job. Test target removal and slot reuse with the builder or attacker still selected.
+**Original recommendation.** Use the same live-entity lookup for construction, menus and markers. Resolve once per use, close stale menus, skip stale markers and fail or cancel the affected job. Test target removal and slot reuse with the builder or attacker still selected.
 
 ### H4 · Building in empty interstellar space can dereference null
 
@@ -90,7 +101,7 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 
 **Source.** `Functions.h:1646–1656` queues a build at the cursor with no location check. `ECS.h:995–1010` leaves `in_system_ptr` null outside all systems. Every Faustus template has an inhibition field (`Functions.h:971–973`). Building one reaches `ECS.h:1534–1538` and its field constructor unconditionally dereferences the system at `ECS.h:1442`. Engine exhaust and destruction also assume system membership at `ECS.h:550,1363`. MSVC reported C6011 at the latter site.
 
-**Fix.** Resolve and validate the construction site before allocating anything, then revalidate a queued request when it starts. Decide whether remote construction in a different system is allowed. Pressing `B` between systems should produce a clear rejection and leave entity counts unchanged.
+**Original recommendation.** Resolve and validate the construction site before allocating anything, then revalidate a queued request when it starts. Decide whether remote construction in a different system is allowed. Pressing `B` between systems should produce a clear rejection and leave entity counts unchanged.
 
 ### H5 · Constructed ships receive the minimum range twice
 
@@ -100,7 +111,7 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 
 In a test template with the Faustus range settings, a 100 km move produced **103 suborders**. At 0.2 AU the same loop would create about **30.5 million**. At the measured 160 bytes per `Order` that is roughly 4.9 GB before deque allocations. The larger case is an arithmetic estimate.
 
-**Fix.** Pass `max_range` at line 1530. Validate `0 <= min_range < max_range`, require positive progress, and plan only the next leg. Compare every drive field of an initially spawned and a newly built Faustus, then issue a long move to both.
+**Original recommendation.** Pass `max_range` at line 1530. Validate `0 <= min_range < max_range`, require positive progress, and plan only the next leg. Compare every drive field of an initially spawned and a newly built Faustus, then issue a long move to both.
 
 ### H6 · Jump inhibition can generate an endless chain of identical orders
 
@@ -110,7 +121,7 @@ In a test template with the Faustus range settings, a 100 km move produced **103
 
 With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `(0, 0)`, the active order depth grew from 2 after three ticks to 11 after 21 ticks. The ship stayed at 5,050 m. Starting at 6,150 m instead produced the intended 5,100 m approach point. Repeating the failed jump grows memory and the recursive walks at `Classes.h:425–459` and `Functions.h:1018–1029`.
 
-**Fix.** If the ship is already inside the safety margin, approach by sublight. Otherwise calculate the first entry along the direction of travel, check the result count and reject any child that repeats its parent or makes no progress. The general overlap helper can also return fewer than two points. Test both starts, a tangent and overlapping fields.
+**Original recommendation.** If the ship is already inside the safety margin, approach by sublight. Otherwise calculate the first entry along the direction of travel, check the result count and reject any child that repeats its parent or makes no progress. The general overlap helper can also return fewer than two points. Test both starts, a tangent and overlapping fields.
 
 ### H7 · A mobile inhibitor tries to escape its own field
 
@@ -118,7 +129,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 **Reproduced.** `Functions.h:135–181,794–798` includes the emitting ship in its own inhibitor query. At the field center the fallback uses ship heading. The field follows the ship, so it remains at the center after every escape. A test ship starting at `(30000, 0)`, facing positive X and ordered to `(30000, 10000)`, reached `(38050, 0)` after 4,100 ticks. Its distance to the goal increased from 10,000 m to about 12,838 m.
 
-**Fix.** Define the intended rule for self-inhibition. Either exclude the emitter or require it to disable the field or travel directly by sublight. Use one query for planning and final validation. Both `Functions.h:139–143,318–322` and `ECS.h:1199–1204` ignore the field's `active` flag. Recheck the origin while charging if fields can move.
+**Original recommendation.** Define the intended rule for self-inhibition. Either exclude the emitter or require it to disable the field or travel directly by sublight. Use one query for planning and final validation. Both `Functions.h:139–143,318–322` and `ECS.h:1199–1204` ignore the field's `active` flag. Recheck the origin while charging if fields can move.
 
 ### H8 · Unsupported moves can block the queue or access missing components
 
@@ -128,7 +139,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 **Source.** Right-click accepts every spacecraft (`Functions.h:1393–1443`). The context menu accepts engines **or** a drive (`Functions.h:1139–1150`). The completion check dereferences both, sublight execution requires engines, and intersystem execution requires a drive (`Functions.h:282–287,357–369,448–461`). These are optional in `Classes.h:128–131`. Missing nodes and some rejected jumps have no failure path. A ship with `intersystem = false` still transferred in a headless node test (`ECS.h:1229–1246`).
 
-**Fix.** Validate capability and destination before clearing existing orders. Have planning and execution return an explicit success, waiting or failure result. Propagate failed children to the parent or replan with a limit. Use one arrival tolerance for engines and orders. Engines stop within a distance of `max_speed / 2` while orders require less than 10 m (`ECS.h:500–503`, `Functions.h:458–462`). Test an engine-only ship, a drive-only ship and an unreachable move followed by a valid one.
+**Original recommendation.** Validate capability and destination before clearing existing orders. Have planning and execution return an explicit success, waiting or failure result. Propagate failed children to the parent or replan with a limit. Use one arrival tolerance for engines and orders. Engines stop within a distance of `max_speed / 2` while orders require less than 10 m (`ECS.h:500–503`, `Functions.h:458–462`). Test an engine-only ship, a drive-only ship and an unreachable move followed by a valid one.
 
 ### H9 · The default frame cap produces an invalid duration
 
@@ -136,7 +147,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 **Source.** `settings.json:6` ships with `fps_cap = 0.0`. `Engine.h:238,2344–2350` defines zero as uncapped but still computes `int64_t(1000000000.0 / fps_cap)`. On the usual floating-point path the quotient is infinite, outside the integer range. The conversion has undefined behavior even though `Render()` later skips the limiter at `Engine.h:2419–2454`.
 
-**Fix.** Compute a duration only for positive, finite, representable rates. Give uncapped and VSync their own modes. Reject invalid dimensions, a smoothing divisor below 1 for the current interpolation, nonpositive system counts and empty star-name lists. Zero systems reaches `Systems[0]` at `Functions.h:808,1014`. A negative count is converted to an unsigned reservation at `Functions.h:1841`. Empty lists make the random index bounds at `Functions.h:1719` invalid.
+**Original recommendation.** Compute a duration only for positive, finite, representable rates. Give uncapped and VSync their own modes. Reject invalid dimensions, a smoothing divisor below 1 for the current interpolation, nonpositive system counts and empty star-name lists. Zero systems reaches `Systems[0]` at `Functions.h:808,1014`. A negative count is converted to an unsigned reservation at `Functions.h:1841`. Empty lists make the random index bounds at `Functions.h:1719` invalid.
 
 ### H10 · Failed initialization is treated as success, and cleanup misses resources
 
@@ -146,7 +157,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 `Engine.h:1985–2002` creates a separate floating-point texture, then overwrites its pointer with the swap-chain buffer. At the configured resolution the first allocation represents about 100.5 MiB of texels if successful. `CleanUp` at `Engine.h:2295–2327` unacquires the input devices without releasing them and omits the vertex buffer, index buffer and depth-stencil state. Early returns bypass cleanup entirely.
 
-**Fix.** Return failure immediately with the operation name and error code. Use scoped COM owners, remove the extra texture creation, and initialize and shut down ImGui in a scope where its dependencies are live. Check presentation and device-loss results too. Simulate a missing shader and failed device creation, then verify clean exit and no live resources after shutdown.
+**Original recommendation.** Return failure immediately with the operation name and error code. Use scoped COM owners, remove the extra texture creation, and initialize and shut down ImGui in a scope where its dependencies are live. Check presentation and device-loss results too. Simulate a missing shader and failed device creation, then verify clean exit and no live resources after shutdown.
 
 ### H11 · Texture maps can retain invalid addresses
 
@@ -156,13 +167,15 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 **Conditional.** `Texture_Atlas` and `Texture_Animated` own raw resource views, release them in destructors and allow shallow copies (`Engine.h:1092–1197`). Reallocation of either owning vector can release resources still referenced by copies. IDs are allocated in load order but bound with all atlases first (`Engine.h:2277–2290`), which only matches the current loading order.
 
-**Fix.** Use stable handles or stable storage for assets and regions, and scoped ownership for views. Validate the combined texture count against the shader limit and bind by assigned slot. Reserve using the measured frame count only as an optimization. Test an atlas with 33 regions and mixed atlas and animation loading.
+**Original recommendation.** Use stable handles or stable storage for assets and regions, and scoped ownership for views. Validate the combined texture count against the shader limit and bind by assigned slot. Reserve using the measured frame count only as an optimization. Test an atlas with 33 regions and mixed atlas and animation loading.
 
 ### H12 · A draw batch can overrun its mapped buffer
 
+**Fixed in H12.** `draw_vertex_batches` derives the number of complete primitives from both buffer descriptors, verifies draw counts before narrowing, and checks `Map` before copying. Line submission checks pairs before culling. `draw_batch_limits` uses small WARP buffers and readback to verify exact capacity, one extra quad or line, an index-limited batch, vertex order and incomplete input. A failed second map causes no copy, unmap or draw for that batch.
+
 **Conditional, high impact.** `Engine.h:1065–1086,1476–1482,2122–2156` uploads an entire dynamic vector without checking either the map result or the buffer size. The vertex buffer holds 4,194,304 vertices. A larger line or quad batch copies beyond that capacity. A failed `Map` leaves no usable destination even for a small batch.
 
-**Fix.** Check the result before copying, unmap only on success, and split batches at complete pairs or quads within both vertex and index limits. Check before narrowing draw counts to `UINT`. Exercise exact capacity, one primitive over, and an injected map failure with a small test buffer.
+**Original recommendation.** Check the result before copying, unmap only on success, and split batches at complete pairs or quads within both vertex and index limits. Check before narrowing draw counts to `UINT`. Exercise exact capacity, one primitive over, and an injected map failure with a small test buffer.
 
 ## Gameplay and rendering
 
@@ -342,4 +355,4 @@ Prioritize names that expose **units, ownership and side effects**. Use one conv
 | Combat and timing | Repeat a seeded fight at both zoom levels and several render rates. Aim, damage and positions match at the same tick. A jump ends system-local targeting. |
 | Math, rendering and UI | Compile each public header and instantiate the reviewed templates. Test zero lengths, signed angles, negative rectangles, first-frame animation, 33 regions and a batch boundary. Verify picking during zoom, resizing, focus loss and all exit paths. |
 
-The most valuable first automated tests are the zero-hull firing case, the two inhibition approaches and the constructed-drive comparison. All three can run headlessly and catch regressions across multiple files.
+The suite now covers the zero-hull firing case, both inhibition approaches and the constructed-drive comparison. The table also includes broader goals, such as a staged clean build, deterministic combat and interactive input checks, that remain outside H1 through H12.

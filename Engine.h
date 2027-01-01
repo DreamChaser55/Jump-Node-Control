@@ -22,6 +22,10 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <optional>
 #include <cmath>
 #include <stdexcept>
+#include <span>
+#include <string_view>
+#include <limits>
+#include <cstring>
 #include <variant>
 
 //boost
@@ -118,7 +122,7 @@ ComPtr<ID3D11Buffer> IndexBuffer;
 ComPtr<IDirectInput8> DirectInput;
 ComPtr<IFW1FontWrapper> pFontWrapper;
 
-void check_hresult(HRESULT result, const string& operation)
+void check_hresult(HRESULT result, std::string_view operation)
 {
 	if (FAILED(result))
 		throw std::runtime_error(fmt::format("{} failed (HRESULT 0x{:08X})", operation, static_cast<unsigned>(result)));
@@ -207,7 +211,6 @@ void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
 wstring string_to_wstring(const string& input);
 string wstring_to_string(const wstring& input);
-void UpdateBuffer(ID3D11Buffer* const Buffer, const void* source, const size_t size);
 void Process_Input();
 Vector2d WorldToSpriteCoords(const Vector2d& point, Sprite& sprite);
 Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
@@ -791,9 +794,10 @@ public:
 vector<Vector2d> linestrip_to_linelist(vector<Vector2d>& linestrip_verts)
 {
 	vector<Vector2d> linelist_verts;
+	if (linestrip_verts.size() < 2) return {};
 	linelist_verts.reserve((linestrip_verts.size() - 1) * 2);
 
-	for (int i = 0; i < linestrip_verts.size() - 1; ++i)
+	for (size_t i = 0; i < linestrip_verts.size() - 1; ++i)
 	{
 		linelist_verts.emplace_back(linestrip_verts[i]);
 		linelist_verts.emplace_back(linestrip_verts[i + 1]);
@@ -805,9 +809,10 @@ vector<Vector2d> linestrip_to_linelist(vector<Vector2d>& linestrip_verts)
 vector<Color> linestrip_colors_to_linelist(vector<Color>& linestrip_colors)
 {
 	vector<Color> linelist_colors;
+	if (linestrip_colors.size() < 2) return {};
 	linelist_colors.reserve((linestrip_colors.size() - 1) * 2);
 
-	for (int i = 0; i < linestrip_colors.size() - 1; ++i)
+	for (size_t i = 0; i < linestrip_colors.size() - 1; ++i)
 	{
 		linelist_colors.emplace_back(linestrip_colors[i]);
 		linelist_colors.emplace_back(linestrip_colors[i + 1]);
@@ -1029,6 +1034,57 @@ public:
 	{}
 };
 
+template<typename Context>
+void draw_vertex_batches(Context& context, ID3D11Buffer* vertex_buffer, ID3D11Buffer* index_buffer,
+	std::span<const Vertex> vertices, Topology_Type topology)
+{
+	if (vertices.empty()) return;
+	const bool indexed = topology == Topology_Type::Trianglelist;
+	const size_t vertices_per_primitive = indexed ? 4 : 2;
+	if (vertices.size() % vertices_per_primitive)
+		throw std::runtime_error("Draw batch contains an incomplete primitive");
+	if (!vertex_buffer || (indexed && !index_buffer))
+		throw std::runtime_error("Missing draw buffer");
+
+	// The index pattern starts at vertex zero. Each discard upload reuses its complete prefix.
+	D3D11_BUFFER_DESC desc{};
+	vertex_buffer->GetDesc(&desc);
+	size_t capacity = desc.ByteWidth / sizeof(Vertex) / vertices_per_primitive;
+	if (indexed)
+	{
+		index_buffer->GetDesc(&desc);
+		capacity = min(capacity, desc.ByteWidth / sizeof(DWORD) / 6);
+	}
+	if (!capacity) throw std::runtime_error("Draw buffer cannot hold one primitive");
+
+	const UINT stride = sizeof(Vertex);
+	const UINT offset = 0;
+	context.IASetVertexBuffers(0, 1, &vertex_buffer, &stride, &offset);
+	if (indexed) context.IASetIndexBuffer(index_buffer, DXGI_FORMAT_R32_UINT, 0);
+	while (!vertices.empty())
+	{
+		const auto primitives = min(capacity, vertices.size() / vertices_per_primitive);
+		const auto batch = vertices.first(primitives * vertices_per_primitive);
+		const auto draw_count = indexed ? primitives * 6 : batch.size();
+		if (draw_count > std::numeric_limits<UINT>::max())
+			throw std::runtime_error("Draw count exceeds Direct3D limit");
+
+		D3D11_MAPPED_SUBRESOURCE mapped{};
+		check_hresult(context.Map(vertex_buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map vertex buffer");
+		if (!mapped.pData)
+		{
+			context.Unmap(vertex_buffer, 0);
+			throw std::runtime_error("Map returned an empty vertex buffer");
+		}
+		std::memcpy(mapped.pData, batch.data(), batch.size_bytes());
+		context.Unmap(vertex_buffer, 0);
+
+		if (indexed) context.DrawIndexed(static_cast<UINT>(draw_count), 0, 0);
+		else context.Draw(static_cast<UINT>(draw_count), 0);
+		vertices = vertices.subspan(batch.size());
+	}
+}
+
 class Drawing_Layer
 {
 public:
@@ -1041,61 +1097,24 @@ public:
 
 	void Draw()
 	{
-			// Quads
 		D3D11_Device_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-		// **** Opaque Quads **** //
 		draw_vertices(trianglelist_opaque, Topology_Type::Trianglelist);
-
-
-		// **** Alpha Quads **** //
-		D3D11_Device_Context->OMSetBlendState(Blend_Alpha.Get(), nullptr, 0xffffffff); //Alpha blending
-
+		D3D11_Device_Context->OMSetBlendState(Blend_Alpha.Get(), nullptr, 0xffffffff);
 		draw_vertices(trianglelist_alpha, Topology_Type::Trianglelist);
-
-
-		// **** Additive Quads **** //
-		D3D11_Device_Context->OMSetBlendState(Blend_Add.Get(), nullptr, 0xffffffff); //Additive blending
-
+		D3D11_Device_Context->OMSetBlendState(Blend_Add.Get(), nullptr, 0xffffffff);
 		draw_vertices(trianglelist_additive, Topology_Type::Trianglelist);
 
-
-			// Lines
 		D3D11_Device_Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_LINELIST);
-
-		// **** Additive Lines **** //
 		draw_vertices(linelist_additive, Topology_Type::Linelist);
-
-		// **** Opaque Lines **** //
-		D3D11_Device_Context->OMSetBlendState(nullptr, nullptr, 0xffffffff); //Opaque blending
-
+		D3D11_Device_Context->OMSetBlendState(nullptr, nullptr, 0xffffffff);
 		draw_vertices(linelist_opaque, Topology_Type::Linelist);
 	}
-
 
 private:
 	void draw_vertices(vector<Vertex>& vertices, Topology_Type topology)
 	{
-		if (not vertices.empty())
-		{
-			const UINT offset_zero = 0;
-			const UINT stride_vertex = sizeof(Vertex);
-			size_t vertex_count = vertices.size();
-
-			UpdateBuffer(VertexBuffer.Get(), &vertices[0], stride_vertex * vertex_count);	// update VertexBuffer data
-			D3D11_Device_Context->IASetVertexBuffers(0, 1, VertexBuffer.GetAddressOf(), &stride_vertex, &offset_zero);	// set VertexBuffer
-
-			if (topology == Topology_Type::Trianglelist)
-			{
-				D3D11_Device_Context->DrawIndexed((vertex_count / 4) * 6, 0, 0);	// draw quads (indexed trianglelist)
-			}
-			else //Topology_Type == Linelist
-			{
-				D3D11_Device_Context->Draw(vertices.size(), 0);	// draw lines (Linelist)
-			}
-
-			vertices.clear();
-		}
+		draw_vertex_batches(*D3D11_Device_Context.Get(), VertexBuffer.Get(), IndexBuffer.Get(), vertices, topology);
+		vertices.clear();
 	}
 };
 
@@ -1485,14 +1504,6 @@ Vector2f ScreenPixelToImguiCoords(Vector2f pixel)
 	return screen_position_for_imgui;
 }
 
-void UpdateBuffer(ID3D11Buffer* const Buffer, const void* source, const size_t size)	// uploads data to DX11 buffer (used to upload vertices to vertex buffer before drawing)
-{
-	D3D11_MAPPED_SUBRESOURCE ms = {};
-	D3D11_Device_Context->Map(Buffer, NULL, D3D11_MAP_WRITE_DISCARD, NULL, &ms);
-	memcpy(ms.pData, source, size);
-	D3D11_Device_Context->Unmap(Buffer, NULL);
-}
-
 void Animation::advance()
 {
 	current_frame += texture_animated->animation_speed; // advance animation
@@ -1755,19 +1766,17 @@ void Sprite_Translatable_Only::Enqueue()
 
 void Linelist::Enqueue()
 {
+	if (vertices.empty()) return;
+	if (vertices.size() % 2 || (colors.size() != 1 && colors.size() != vertices.size()))
+		throw std::runtime_error("Lines require complete pairs and one color or a color per vertex");
+
 	bool draw = false;
-	int last_checked_vertex_offset = -1;
-	while (last_checked_vertex_offset != vertices.size() - 1)
+	for (size_t i = 0; i < vertices.size(); i += 2)
 	{
-		if (camera.world_rectangle.intersects_line_segment(vertices[last_checked_vertex_offset + 1],
-														   vertices[last_checked_vertex_offset + 2]) == true)
+		if (camera.world_rectangle.intersects_line_segment(vertices[i], vertices[i + 1]))
 		{
 			draw = true;
 			break;
-		}
-		else
-		{
-			last_checked_vertex_offset += 2;
 		}
 	}
 
@@ -1789,14 +1798,15 @@ void Linelist::Enqueue()
 			break;
 		}
 
-		auto white_texel = name_texture_atlas_subrect_map["white"];
+		if (!vertex_vect) throw std::runtime_error("Unsupported line blend mode");
+		auto white_texel = name_texture_atlas_subrect_map.at("white");
 		float white_texel_x = white_texel->topleft.x + white_texel->size.x / 2;
 		float white_texel_y = white_texel->topleft.y + white_texel->size.y / 2;
 
 		if (colors.size() > 1) // multiple colors, one for each vertex
 		{
 			// compute camera relative positions and emplace vertices to draw
-			for (int i = 0; i < vertices.size(); ++i)
+			for (size_t i = 0; i < vertices.size(); ++i)
 			{
 				vertex_vect->emplace_back(white_texel->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertices[i].x - camera.position.x, vertices[i].y - camera.position.y),
 										  colors[i], XMFLOAT2(white_texel_x, white_texel_y), XMFLOAT2(-1.0f, -1.0f));
@@ -2096,9 +2106,9 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	check_hresult(D3D11_Device->CreateBuffer(&vertexBufferDesc, nullptr, VertexBuffer.GetAddressOf()),
 		"CreateBuffer (VertexBuffer)");
 
-	// immutable index buffer for drawing quads: describe, create, initialize with data, and set 
+	// Each group of six indices addresses a quad in the current discard upload.
 	vector<DWORD> temp_indices;
-	temp_indices.reserve(6);
+	temp_indices.reserve(6 * MAX_QUAD_INSTANCES);
 
 	for (int i = 0; i < MAX_QUAD_INSTANCES; ++i)
 	{
@@ -2121,8 +2131,6 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	indexBufferDesc.MiscFlags = 0;
 	check_hresult(D3D11_Device->CreateBuffer(&indexBufferDesc, &Index_Data, IndexBuffer.GetAddressOf()),
 		"CreateBuffer (IndexBuffer)");
-
-	D3D11_Device_Context->IASetIndexBuffer(IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 
 	// create our depth stencil state (disabled)
 	D3D11_DEPTH_STENCIL_DESC depth_stencil_desc = {};
