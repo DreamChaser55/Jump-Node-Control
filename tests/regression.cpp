@@ -741,6 +741,29 @@ void reset_test_world()
 	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, meters_per_au);
 }
 
+void swept_arrival()
+{
+	for (Vector2d start : {Vector2d{}, Vector2d{-542848496875.116211, 573075789527.732788}})
+	{
+		reset_test_world();
+		Systems.front()->c_drawable_ptr->sprite.setPosition(start);
+		auto ship = make_traveler(start);
+		const auto goal = start + Vector2d{402, 1};
+		CHECK(issue_move(*ship, goal, false));
+		for (int i = 0; i < 230; ++i) travel_tick(ship);
+		CHECK(ship->c_spacecraft_ptr->orders().empty() && has_arrived(*ship, goal));
+		CHECK(!ship->c_engines_ptr->destination && ship->c_dynamic_ptr->velocity == Vector2d{});
+		CHECK(ship->c_dynamic_ptr->angular_velocity == 0);
+
+		// A parallel near miss must not stop or deflect a ship.
+		ship->c_drawable_ptr->sprite.setPosition(start);
+		ship->c_dynamic_ptr->velocity = {2, 0};
+		ship->c_engines_ptr->destination = start + Vector2d{1, 1.25};
+		ship->c_dynamic_ptr->Step();
+		CHECK(ship->c_drawable_ptr->sprite.getPosition() == start + Vector2d(2, 0));
+	}
+}
+
 void fixed_tick_timing()
 {
 	for (int fps : {30, 60, 144})
@@ -1789,6 +1812,7 @@ int main() try
 	texture_storage();
 	draw_batch_limits();
 	reset_test_world();
+	swept_arrival();
 	fixed_tick_timing();
 	reset_test_world();
 	zoom_independent_combat();

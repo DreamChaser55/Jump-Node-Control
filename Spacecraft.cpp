@@ -6,7 +6,17 @@ void Component::Dynamic::Step()
 
 	if (velocity.x != 0.0 or velocity.y != 0.0)
 	{
-		Vector2d new_position = drawable_sprite.getPosition() + velocity;
+		const auto start = drawable_sprite.getPosition();
+		Vector2d new_position = start + velocity;
+		// With large world coordinates, both endpoints can round just outside the
+		// arrival circle even when this tick crosses its center.
+		if (auto engines = parent_entity_ptr->c_engines_ptr; engines && engines->destination)
+		{
+			const auto goal = *engines->destination;
+			const auto closest = findClosestPointOnLineSegment(start, new_position, goal);
+			if (point_in_circle(closest, goal, engines->arrival_tolerance()))
+				new_position = closest; // Engines::Step will stop the ship before orders are polled.
+		}
 
 		drawable_sprite.setPosition(new_position);
 
