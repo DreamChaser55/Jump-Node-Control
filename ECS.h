@@ -1,4 +1,5 @@
 #include <typeinfo>
+#include <limits>
 #include <D:\Programming\CPP\Sources\plf_colony-master\plf_colony.h>
 #include "Classes.h"
 
@@ -310,7 +311,7 @@ namespace Component // add new component here
 			Component_Base(parent_entity_ptr_arg)
 		{}
 
-		void Build(string entity_template_arg, Vector2d location);
+		bool Build(const string& entity_template_arg, Vector2d location);
 
 		void Step();
 
@@ -540,7 +541,8 @@ void Component::Engines::Step()
 	velocity_vect.negate();
 	velocity_vect *= 5.0;
 
-	if (parent_entity_ptr->c_drawable_ptr->active_sprite == Active_Sprite::Normal)
+	if (parent_entity_ptr->c_drawable_ptr->in_system_ptr &&
+		parent_entity_ptr->c_drawable_ptr->active_sprite == Active_Sprite::Normal)
 	{
 		for (int i = 0; i < 12; ++i)
 		{
@@ -983,6 +985,23 @@ Component::Spacecraft::Spacecraft(Entity* parent_entity_ptr_arg,
 	}
 }
 
+Entity* find_system_at(Vector2d position)
+{
+	Entity* closest = nullptr;
+	double best_distance = std::numeric_limits<double>::infinity();
+	for (Entity* system : Systems)
+	{
+		double distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
+		double radius = system->c_star_system_ptr->radius;
+		if (distance <= radius * radius && distance < best_distance)
+		{
+			closest = system;
+			best_distance = distance;
+		}
+	}
+	return closest;
+}
+
 Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
 							  Sprite sprite_arg,
 							  optional<Icon> icon_arg) :
@@ -990,21 +1009,10 @@ Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
 	sprite(sprite_arg),
 	icon(icon_arg)
 {
-	if (Systems.empty() == false)
+	in_system_ptr = find_system_at(sprite.getPosition());
+	if (in_system_ptr)
 	{
-		Vector2d position = sprite_arg.getPosition();
-
-		Entity* closest_system_ptr = *std::min_element(Systems.begin(), Systems.end(), [&](Entity* system_ent1, Entity* system_ent2)
-		{
-			return	point_squared_distance(system_ent1->c_drawable_ptr->sprite.getPosition(), position) <
-				point_squared_distance(system_ent2->c_drawable_ptr->sprite.getPosition(), position);
-		});
-
-		if (point_distance(closest_system_ptr->c_drawable_ptr->sprite.getPosition(), position) <= closest_system_ptr->c_star_system_ptr->radius)
-		{
-			in_system_ptr = closest_system_ptr;
-			closest_system_ptr->c_star_system_ptr->drawable_entity_ptrs.emplace_back(parent_entity_ptr);
-		}
+		in_system_ptr->c_star_system_ptr->drawable_entity_ptrs.emplace_back(parent_entity_ptr);
 	}
 
 	if (icon_arg)
@@ -1353,6 +1361,8 @@ void Component::Spacecraft::Destroy()
 		}
 	}
 
+	if (!parent_entity_ptr->c_drawable_ptr->in_system_ptr) return;
+
 	// spawn explosion effect
 	double largest_dimension = std::max(parent_entity_ptr->c_drawable_ptr->sprite.getScaling().x,
 										parent_entity_ptr->c_drawable_ptr->sprite.getScaling().y);
@@ -1457,10 +1467,15 @@ void Component::Jump_Inhibition_Field::Destroy()
 
 // Component::Constructor
 
-void Component::Constructor::Build(string entity_template_arg, Vector2d location)
+bool Component::Constructor::Build(const string& entity_template_arg, Vector2d location)
 {
-	// Get info from the template
-	EntityTemplate entity_template = entityTemplateMap.at(entity_template_arg);
+	// Queued requests can outlive the conditions under which they were issued.
+	auto entry = entityTemplateMap.find(entity_template_arg);
+	if (!find_system_at(location) || entry == entityTemplateMap.end() || build_target.is_valid())
+	{
+		return false;
+	}
+	const auto& entity_template = entry->second;
 
 	auto entity_it = Entity::Colony.emplace();
 	build_target = entity_it->get_reference();
@@ -1541,6 +1556,7 @@ void Component::Constructor::Build(string entity_template_arg, Vector2d location
 		entity_it->c_constructor_ptr->construction_speed_multiplier = entity_template.constructor->construction_speed_multiplier;
 	}
 
+	return true;
 }
 
 void Component::Constructor::Step()

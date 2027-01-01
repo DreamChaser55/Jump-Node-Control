@@ -108,6 +108,34 @@ void lost_build_target()
 	CHECK(replacement->c_spacecraft_ptr->hull_points == 25.f);
 }
 
+void construction_sites()
+{
+	auto ship = make_builder();
+	auto builder = ship->c_constructor_ptr;
+	EntityTemplate hull{};
+	hull.scaling = {20, 20};
+	hull.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500};
+	entityTemplateMap["fixture"] = hull;
+
+	size_t count = Entity::Colony.size();
+	Vector2d outside{AU + 1, 0};
+	selection.select(ship);
+	keyboard.Key_B.key_event = Key_Event::Pressed;
+	mouse.world_position = outside;
+	Process_Keyboard_Input();
+	keyboard.Key_B.key_event = Key_Event::None;
+	selection.clear();
+	CHECK(ship->c_spacecraft_ptr->Orders.empty());
+	order_data::construct queued{"fixture", outside};
+	queued.execute(ship);
+	CHECK(queued.is_finished(ship));
+	CHECK(!builder->build_target.resolve());
+	CHECK(Entity::Colony.size() == count);
+	CHECK(builder->Build("fixture", {AU, 0}));
+	CHECK(Entity::Colony.size() == count + 1);
+	CHECK(builder->build_target.resolve()->c_drawable_ptr->in_system_ptr == Systems.front());
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -123,5 +151,6 @@ int main()
 	beam_lifetime();
 	idle_turret();
 	lost_build_target();
+	construction_sites();
 	std::cout << "Regression tests passed\n";
 }

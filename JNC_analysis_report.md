@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 3 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 4 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -85,6 +85,8 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 **Fix.** Use the same live-entity lookup for construction, menus and markers. Resolve once per use, close stale menus, skip stale markers and fail or cancel the affected job. Test target removal and slot reuse with the builder or attacker still selected.
 
 ### H4 · Building in empty interstellar space can dereference null
+
+**Fixed in H4.** The build shortcut and the constructor both check system containment before queuing or allocating. Existing remote construction inside another system is preserved. `construction_sites` verifies rejection without allocation and success exactly on the system boundary.
 
 **Source.** `Functions.h:1646–1656` queues a build at the cursor with no location check. `ECS.h:995–1010` leaves `in_system_ptr` null outside all systems. Every Faustus template has an inhibition field (`Functions.h:971–973`). Building one reaches `ECS.h:1534–1538` and its field constructor unconditionally dereferences the system at `ECS.h:1442`. Engine exhaust and destruction also assume system membership at `ECS.h:550,1363`. MSVC reported C6011 at the latter site.
 

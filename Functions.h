@@ -403,32 +403,23 @@ string order_data::construct::get_string() const
 
 void order_data::construct::execute(Entity* parent_entity_arg)
 {
-	if (not construction_started)
-	{
-		if (parent_entity_arg->c_constructor_ptr != nullptr)
-		{
-			parent_entity_arg->c_constructor_ptr->Build(entity_template, location);
-			construction_started = true;
-		}
-		else
-		{
-			print("ERROR: Constructor component does not exist.");
-		}
-
-	}
+	if (construction_started) return;
+	auto builder = parent_entity_arg->c_constructor_ptr;
+	construction_started = builder && builder->Build(entity_template, location);
+	if (!construction_started) print("Construction request rejected.\n");
 }
 
 bool order_data::construct::is_finished(Entity* parent_entity_arg) const
 {
 	auto builder = parent_entity_arg->c_constructor_ptr;
-	if (!builder) return true;
+	if (!construction_started || !builder) return true;
 	Entity* target = builder->build_target.resolve();
 	return !target || !target->c_spacecraft_ptr->under_construction;
 }
 
 void order_data::construct::clear(Entity* parent_entity_arg)
 {
-	if (auto builder = parent_entity_arg->c_constructor_ptr)
+	if (auto builder = parent_entity_arg->c_constructor_ptr; construction_started && builder)
 	{
 		builder->build_target = {};
 	}
@@ -1666,6 +1657,11 @@ void Process_Keyboard_Input()
 
 	if (keyboard.Key_B.key_event == Key_Event::Pressed)
 	{
+		if (!find_system_at(mouse.world_position))
+		{
+			print("Construction requires a location inside a star system.\n");
+			return;
+		}
 		for (Entity* selected_entity : selection.selected_entities_ptrs)
 		{
 			if (selected_entity->c_spacecraft_ptr != nullptr and selected_entity->c_constructor_ptr != nullptr)
