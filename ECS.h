@@ -38,7 +38,6 @@ namespace Component // add new component here
 		void prepare_sprite();
 		void Enqueue();
 
-		void Destroy();
 
 		static colony<Drawable> Colony;
 	};
@@ -375,6 +374,7 @@ public:
 	void Step();
 	void Draw();
 
+	void set_system(Entity* destination);
 	void Destroy_Components();
 	void Erase_Components();
 
@@ -414,24 +414,33 @@ void Component::Drawable::Enqueue()
 	else if (active_sprite == Active_Sprite::Icon && icon) icon->sprite.Enqueue();
 }
 
-void Component::Drawable::Destroy()
+// Colonies own the objects. System lists are non-owning indexes, updated together on jumps
+// and before removal. Erase all matches so stale or duplicate membership is recoverable.
+void Entity::set_system(Entity* destination)
 {
-	if (in_system_ptr != nullptr) //if system is drawing this drawable
-	{
-		auto& drawable_entity_ptrs = in_system_ptr->c_star_system_ptr->drawable_entity_ptrs; // remove from system drawable entities
+	if (!c_drawable_ptr) return;
+	auto previous = c_drawable_ptr->in_system_ptr;
+	if (destination && !destination->c_star_system_ptr)
+		throw std::invalid_argument("Destination has no star system");
 
-		auto iter = drawable_entity_ptrs.begin();
-		while (true)
+	auto update = [&](auto member, bool present) {
+		if (!present) return;
+		if (previous) std::erase(previous->c_star_system_ptr->*member, this);
+		if (destination)
 		{
-			if (*iter == parent_entity_ptr)
-			{
-				drawable_entity_ptrs.erase(iter);
-				break;
-			}
-
-			++iter;
+			auto& entries = destination->c_star_system_ptr->*member;
+			std::erase(entries, this);
+			entries.push_back(this);
 		}
-	}
+	};
+	using System = Component::Star_System;
+	update(&System::drawable_entity_ptrs, true);
+	update(&System::spacecraft_entity_ptrs, c_spacecraft_ptr != nullptr);
+	update(&System::jump_inhibition_entity_ptrs, c_jump_inhibition_field_ptr != nullptr);
+	update(&System::jump_node_entity_ptrs, c_jump_node_ptr != nullptr);
+	update(&System::star_entity_ptrs, c_star_ptr != nullptr);
+	update(&System::planet_entity_ptrs, c_planet_ptr != nullptr);
+	c_drawable_ptr->in_system_ptr = destination;
 }
 
 bool Component::Collidable::point_collides(Vector2d point) 
@@ -1352,19 +1361,7 @@ void Component::Jump_Drive::Step()
 			destination = std::nullptr_t();
 			charge = 0.0f;
 
-			auto& from = *origin->c_star_system_ptr;
-			auto& to = *destination_system->c_star_system_ptr;
-			auto transfer = [&](vector<Entity*>& source, vector<Entity*>& dest)
-			{
-				std::erase(source, parent_entity_ptr);
-				dest.push_back(parent_entity_ptr);
-			};
-			transfer(from.drawable_entity_ptrs, to.drawable_entity_ptrs);
-			if (parent_entity_ptr->c_spacecraft_ptr)
-				transfer(from.spacecraft_entity_ptrs, to.spacecraft_entity_ptrs);
-			if (parent_entity_ptr->c_jump_inhibition_field_ptr)
-				transfer(from.jump_inhibition_entity_ptrs, to.jump_inhibition_entity_ptrs);
-			parent_entity_ptr->c_drawable_ptr->in_system_ptr = destination_system;
+			parent_entity_ptr->set_system(destination_system);
 			if (parent_entity_ptr->c_weapons_ptr) parent_entity_ptr->c_weapons_ptr->Stop();
 		}
 	}
@@ -1377,23 +1374,6 @@ bool Component::Spacecraft::is_destroyed() const
 
 void Component::Spacecraft::Destroy()
 {
-	if (parent_entity_ptr->c_drawable_ptr->in_system_ptr != nullptr) // if in system
-	{
-		auto& system_spacecraft_entity_ptrs = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->spacecraft_entity_ptrs; // remove from system spacecraft entities
-
-		auto iter = system_spacecraft_entity_ptrs.begin();
-		while (true)
-		{
-			if (*iter == parent_entity_ptr)
-			{
-				system_spacecraft_entity_ptrs.erase(iter);
-				break;
-			}
-
-			++iter;
-		}
-	}
-
 	if (!parent_entity_ptr->c_drawable_ptr->in_system_ptr) return;
 
 	// spawn explosion effect
@@ -1463,23 +1443,14 @@ Component::Jump_Inhibition_Field::Jump_Inhibition_Field(Entity* parent_entity_pt
 	radius(radius_arg),
 	active(active_arg)
 {
-	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs.emplace_back(parent_entity_ptr);
+	if (auto system = parent_entity_ptr->c_drawable_ptr->in_system_ptr)
+		system->c_star_system_ptr->jump_inhibition_entity_ptrs.emplace_back(parent_entity_ptr);
 }
 
 void Component::Jump_Inhibition_Field::Destroy()
 {
-	auto& jump_inhibition_entity_ptrs = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs;
-	auto iter = jump_inhibition_entity_ptrs.begin();
-	while (true)
-	{
-		if (*iter == parent_entity_ptr)
-		{
-			jump_inhibition_entity_ptrs.erase(iter);
-			break;
-		}
-
-		++iter;
-	}
+	if (auto system = parent_entity_ptr->c_drawable_ptr->in_system_ptr)
+		std::erase(system->c_star_system_ptr->jump_inhibition_entity_ptrs, parent_entity_ptr);
 }
 
 // Component::Constructor
@@ -1688,29 +1659,13 @@ void Entity::Draw()
 	}
 }
 
-void Entity::Destroy_Components() // add new component here
+void Entity::Destroy_Components()
 {
 	if (c_constructor_ptr) c_constructor_ptr->cancel();
-	if (c_drawable_ptr != nullptr)
-	{
-		c_drawable_ptr->Destroy();
-	}
-
-	if (c_selectable_ptr != nullptr)
-	{
-		c_selectable_ptr->Destroy();
-	}
-
-	if (c_spacecraft_ptr != nullptr)
-	{
-		c_spacecraft_ptr->Destroy();
-	}
-
-	if (c_jump_inhibition_field_ptr != nullptr)
-	{
-		c_jump_inhibition_field_ptr->Destroy();
-	}
-
+	if (c_selectable_ptr) c_selectable_ptr->Destroy();
+	// The explosion belongs to the old system.
+	if (c_spacecraft_ptr) c_spacecraft_ptr->Destroy();
+	set_system(nullptr);
 }
 
 void Entity::Erase_Components() // add new component here

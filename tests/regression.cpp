@@ -1206,6 +1206,27 @@ void sprite_precision()
 	CHECK(corners[3] == Vector2d(-1.5, 2.5));
 }
 
+void system_membership()
+{
+	reset_test_world();
+	auto home = Systems.front();
+	auto ship = make_ship({0, 0});
+	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 10., true);
+	auto& system = *home->c_star_system_ptr;
+	system.spacecraft_entity_ptrs.clear();
+	system.drawable_entity_ptrs.push_back(ship);
+	ship->c_jump_inhibition_field_ptr->Destroy();
+	ship->c_jump_inhibition_field_ptr->Destroy();
+	ship->set_system(home);
+	CHECK(std::count(system.drawable_entity_ptrs.begin(), system.drawable_entity_ptrs.end(), ship) == 1);
+	CHECK(system.spacecraft_entity_ptrs == vector<Entity*>{ship});
+	CHECK(system.jump_inhibition_entity_ptrs == vector<Entity*>{ship});
+	ship->set_system(nullptr);
+	ship->set_system(nullptr);
+	CHECK(!ship->c_drawable_ptr->in_system_ptr && system.spacecraft_entity_ptrs.empty());
+	CHECK(system.jump_inhibition_entity_ptrs.empty() && system.drawable_entity_ptrs.empty());
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1250,6 +1271,7 @@ int main() try
 	camera_picking();
 	effect_lighting();
 	sprite_precision();
+	system_membership();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
