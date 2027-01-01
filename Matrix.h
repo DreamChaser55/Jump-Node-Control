@@ -1,45 +1,23 @@
 #pragma once
 
+#include <array>
+#include <cmath>
+#include <stdexcept>
 #include "Vector2.h"
 
 // double precision 3x3 matrix
 class Matrix3x3d final
 {
 public:
-	std::array<std::array<double, 3>, 3> matrix;
+	std::array<std::array<double, 3>, 3> matrix{};
 
-	Matrix3x3d()
-	{}
-
-	Matrix3x3d(const int matrix_type)
+	constexpr Matrix3x3d() = default;
+	static constexpr Matrix3x3d zero() { return {}; }
+	static constexpr Matrix3x3d identity()
 	{
-		if (matrix_type == 1)	// identity matrix
-		{
-			for (int i = 0; i < 3; ++i)
-			{
-				for (int j = 0; j < 3; ++j)
-				{
-					if (i == j)
-					{
-						matrix[i][j] = 1.0;
-					}
-					else
-					{
-						matrix[i][j] = 0.0;
-					}
-				}
-			}
-		}
-		else if (matrix_type == 0)	// zero matrix
-		{
-			for (int i = 0; i < 3; ++i)
-			{
-				for (int j = 0; j < 3; ++j)
-				{
-					matrix[i][j] = 0.0;
-				}
-			}
-		}
+		Matrix3x3d result{};
+		for (int i = 0; i < 3; ++i) result.matrix[i][i] = 1.;
+		return result;
 	}
 
 	Matrix3x3d(const std::array<int, 9> array_arg)
@@ -91,7 +69,7 @@ public:
 
 	Matrix3x3d& operator*=(const Matrix3x3d& rhs)
 	{
-		Matrix3x3d Result(0);
+		auto Result = Matrix3x3d::zero();
 
 		for (int i = 0; i < 3; ++i)
 		{
@@ -112,8 +90,12 @@ public:
 		return lhs *= rhs;
 	}
 
+	// Division is element-wise. Validate the entire divisor before modifying any element.
 	Matrix3x3d& operator/=(const Matrix3x3d& rhs)
 	{
+		for (const auto& row : rhs.matrix)
+			for (double value : row)
+				if (value == 0) throw std::domain_error("Division by a zero matrix entry");
 		for (int i = 0; i < 3; ++i)
 		{
 			for (int j = 0; j < 3; ++j)
@@ -167,7 +149,9 @@ public:
 	}
 	friend Matrix3x3d operator-(const double& lhs, Matrix3x3d rhs)
 	{
-		return rhs -= lhs;
+		for (auto& row : rhs.matrix)
+			for (auto& value : row) value = lhs - value;
+		return rhs;
 	}
 
 	Matrix3x3d& operator*=(const double& rhs)
@@ -192,6 +176,7 @@ public:
 
 	Matrix3x3d& operator/=(const double& rhs)
 	{
+		if (rhs == 0) throw std::domain_error("Matrix division by zero");
 		for (int i = 0; i < 3; ++i)
 		{
 			for (int j = 0; j < 3; ++j)
@@ -207,7 +192,13 @@ public:
 	}
 	friend Matrix3x3d operator/(const double& lhs, Matrix3x3d rhs)
 	{
-		return rhs /= lhs;
+		for (auto& row : rhs.matrix)
+			for (auto& value : row)
+			{
+				if (value == 0) throw std::domain_error("Division by a zero matrix entry");
+				value = lhs / value;
+			}
+		return rhs;
 	}
 
 	// Member functions
@@ -237,9 +228,12 @@ Matrix3x3d GetInverse(const Matrix3x3d& matrix_param)
 						matrix_param.matrix[0][1] * (matrix_param.matrix[1][0] * matrix_param.matrix[2][2] - matrix_param.matrix[1][2] * matrix_param.matrix[2][0]) +
 						matrix_param.matrix[0][2] * (matrix_param.matrix[1][0] * matrix_param.matrix[2][1] - matrix_param.matrix[1][1] * matrix_param.matrix[2][0]);
 
+	if (!std::isfinite(det) || det == 0)
+		throw std::domain_error("Cannot invert a singular or nonfinite matrix");
 	const double invdet = 1 / det;
+	if (!std::isfinite(invdet)) throw std::domain_error("Matrix inverse exceeds numeric range");
 
-	Matrix3x3d Result(0); // inverse of matrix matrix_param
+	auto Result = Matrix3x3d::zero(); // inverse of matrix matrix_param
 	Result.matrix[0][0] = (matrix_param.matrix[1][1] * matrix_param.matrix[2][2] - matrix_param.matrix[2][1] * matrix_param.matrix[1][2]) * invdet;
 	Result.matrix[0][1] = (matrix_param.matrix[0][2] * matrix_param.matrix[2][1] - matrix_param.matrix[0][1] * matrix_param.matrix[2][2]) * invdet;
 	Result.matrix[0][2] = (matrix_param.matrix[0][1] * matrix_param.matrix[1][2] - matrix_param.matrix[0][2] * matrix_param.matrix[1][1]) * invdet;
@@ -255,7 +249,7 @@ Matrix3x3d GetInverse(const Matrix3x3d& matrix_param)
 
 Matrix3x3d GetTranspose(const Matrix3x3d& matrix_param)
 {
-	Matrix3x3d Result(0);
+	auto Result = Matrix3x3d::zero();
 	for (int i = 0; i < 3; ++i)
 	{
 		for (int j = 0; j < 3; ++j)
@@ -268,7 +262,7 @@ Matrix3x3d GetTranspose(const Matrix3x3d& matrix_param)
 
 Matrix3x3d GetScalingMatrix(const Vector2d& sizes)
 {
-	Matrix3x3d Result(1);
+	auto Result = Matrix3x3d::identity();
 
 	Result.matrix[0][0] = sizes.x;
 	Result.matrix[1][1] = sizes.y;
@@ -278,7 +272,7 @@ Matrix3x3d GetScalingMatrix(const Vector2d& sizes)
 
 Matrix3x3d GetTranslationMatrix(const Vector2d& offsets)
 {
-	Matrix3x3d Result(1);
+	auto Result = Matrix3x3d::identity();
 
 	Result.matrix[0][2] = offsets.x;
 	Result.matrix[1][2] = offsets.y;
@@ -286,9 +280,9 @@ Matrix3x3d GetTranslationMatrix(const Vector2d& offsets)
 	return Result;
 }
 
-Matrix3x3d GetRotationMatrixY(const double angle_rad) // in radians
+Matrix3x3d rotation_2d_rad(const double angle_rad) // in radians
 {
-	Matrix3x3d Result(1);
+	auto Result = Matrix3x3d::identity();
 
 	Result.matrix[0][0] = cos(angle_rad);
 	Result.matrix[0][1] = -sin(angle_rad);
@@ -298,7 +292,7 @@ Matrix3x3d GetRotationMatrixY(const double angle_rad) // in radians
 	return Result;
 }
 
-Vector2d TransformVector(const Vector2d& vector, const Matrix3x3d& matrix)
+Vector2d transform_point(const Vector2d& vector, const Matrix3x3d& matrix)
 {
 	return Vector2d(matrix.matrix[0][0] * vector.x + matrix.matrix[0][1] * vector.y + matrix.matrix[0][2],
 					matrix.matrix[1][0] * vector.x + matrix.matrix[1][1] * vector.y + matrix.matrix[1][2]);

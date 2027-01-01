@@ -489,9 +489,9 @@ public:
 		position(position_arg),
 		rotation(orientation_arg),
 		scaling(scaling_arg),
-		Transformation(GetTranslationMatrix(position_arg) * GetRotationMatrixY(orientation_arg) * GetScalingMatrix(scaling_arg))
+		Transformation(GetTranslationMatrix(position_arg) * rotation_2d_rad(orientation_arg) * GetScalingMatrix(scaling_arg))
 	{
-		InverseTransformation = GetInverse(Transformation);
+		// A collapsed sprite can still be culled or drawn. Only picking needs an inverse.
 	}
 
 	Transformable()
@@ -541,7 +541,7 @@ public:
 		if (TransformationNeedsUpdate)
 		{
 			//recompute Transformation
-			Transformation = GetTranslationMatrix(position) * GetRotationMatrixY(rotation) * GetScalingMatrix(scaling);
+			Transformation = GetTranslationMatrix(position) * rotation_2d_rad(rotation) * GetScalingMatrix(scaling);
 			TransformationNeedsUpdate = false;
 		}
 
@@ -553,7 +553,7 @@ public:
 		if (InverseTransformationNeedsUpdate)
 		{
 			//recompute InverseTransformation
-			InverseTransformation = GetInverse(GetTranslationMatrix(position) * GetRotationMatrixY(rotation) * GetScalingMatrix(scaling));
+			InverseTransformation = GetInverse(getTransformation());
 			InverseTransformationNeedsUpdate = false;
 		}
 
@@ -568,7 +568,7 @@ private:
 	Matrix3x3d Transformation; //translation, rotation, scaling
 	bool TransformationNeedsUpdate = false;
 	Matrix3x3d InverseTransformation;
-	bool InverseTransformationNeedsUpdate = false;
+	bool InverseTransformationNeedsUpdate = true;
 };
 
 // optimized for purely translatable sprites, rotation and scaling is set at construction and fixed, no inverse transformation, direct matrix editing for translation
@@ -579,7 +579,7 @@ public:
 		position(position_arg),
 		rotation(orientation_arg),
 		scaling(scaling_arg),
-		CombinedRotationScaling(GetRotationMatrixY(orientation_arg) * GetScalingMatrix(scaling_arg))
+		CombinedRotationScaling(rotation_2d_rad(orientation_arg) * GetScalingMatrix(scaling_arg))
 	{
 		Transformation = GetTranslationMatrix(position_arg) * CombinedRotationScaling;
 	}
@@ -1412,13 +1412,13 @@ vector<Vector2d> CollisionPolygonToSpriteCoords(const vector<Vector2d>& polygon_
 // sprite coords are from -0.5 to 0.5
 Vector2d WorldToSpriteCoords(const Vector2d& world_point, Sprite& sprite)
 {
-	return TransformVector(world_point, sprite.getInverseTransformation());
+	return transform_point(world_point, sprite.getInverseTransformation());
 }
 
 // sprite coords are from -0.5 to 0.5
 Vector2d SpriteToWorldCoords(const Vector2d& sprite_point, Sprite& sprite)
 {
-	return TransformVector(sprite_point, sprite.getTransformation());
+	return transform_point(sprite_point, sprite.getTransformation());
 }
 
 // screen coords are from -1.0 to 1.0
