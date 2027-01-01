@@ -6,16 +6,41 @@ constexpr double jump_clearance = 100.0;
 
 std::optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d center, double radius)
 {
-	// Trace backwards from the inhibited goal to the near edge of the safety margin.
-	const double safe_radius = radius + jump_clearance;
-	if (!point_in_circle(goal, center, radius) || point_in_circle(start, center, safe_radius))
-		return std::nullopt;
+	const InhibitionCircle field{center, radius};
+	return jump_approach_point(start, goal, std::span{&field, 1});
+}
 
+std::optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, std::span<const InhibitionCircle> fields)
+{
+	// Intervals are distances along the ray from the inhibited endpoint toward the other one.
+	if (start == goal) return std::nullopt;
 	const auto direction = (start - goal).get_normalized();
-	const auto offset = center - goal;
-	const double perpendicular = vector_cross_product(offset, direction);
-	const double half_chord = std::sqrt(std::max(0.0, safe_radius * safe_radius - perpendicular * perpendicular));
-	const auto approach = goal + direction * (vector_dot_product(offset, direction) + half_chord);
+	std::vector<std::pair<double, double>> intervals;
+	bool inhibited = false;
+	for (const auto& [center, radius] : fields)
+	{
+		if (!std::isfinite(radius) || radius < 0) continue;
+		inhibited |= point_in_circle(goal, center, radius);
+		const double safe = radius + jump_clearance;
+		const auto offset = center - goal;
+		const double perpendicular = std::abs(vector_cross_product(offset, direction));
+		if (perpendicular > safe) continue;
+		const double half = std::sqrt((safe - perpendicular) * (safe + perpendicular));
+		const double along = vector_dot_product(offset, direction);
+		if (along + half >= 0) intervals.emplace_back(along - half, along + half);
+	}
+	if (!inhibited) return std::nullopt;
+
+	// Only the connected interval containing the goal needs to be traversed by sublight.
+	std::sort(intervals.begin(), intervals.end());
+	double edge = 0;
+	for (const auto& [enter, exit] : intervals)
+	{
+		if (enter > edge) break;
+		edge = std::max(edge, exit);
+	}
+	if (edge >= point_distance(start, goal)) return std::nullopt;
+	const auto approach = goal + direction * edge;
 	if (point_distance(approach, goal) >= point_distance(start, goal) || approach == goal)
 		return std::nullopt;
 	return approach;

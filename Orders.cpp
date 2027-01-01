@@ -110,11 +110,10 @@ void order_data::move::execute(Entity* ship, Order& order)
 		distance_before_leg = distance;
 		children.emplace_back(move{*waypoint});
 	}
-	else if (Entity* field = inhibiting_field_at(*ship, start))
+	else if (inhibiting_field_at(*ship, start))
 	{
 		// Reverse the approach calculation to leave the field towards the goal.
-		auto escape = jump_approach_point(destination, start,
-			field->c_drawable_ptr->sprite.getPosition(), field->c_jump_inhibition_field_ptr->radius);
+		auto escape = uninhibited_approach(*ship, destination, start);
 		if (escape && point_distance(*escape, destination) > drive->min_range)
 		{
 			distance_before_leg = distance;
@@ -179,15 +178,13 @@ bool order_data::jump_intrasystem::poll(Entity* ship, Order& order) const
 	}
 
 	auto& children = order.Suborders;
-	Entity* field = inhibiting_field_at(*ship, destination);
-	if (field && allow_approach && !inhibiting_field_at(*ship, start))
+	if (allow_approach && !inhibiting_field_at(*ship, start))
 	{
-		auto approach = jump_approach_point(start, destination, field->c_drawable_ptr->sprite.getPosition(),
-										   field->c_jump_inhibition_field_ptr->radius);
-		if (approach && point_distance(start, *approach) > drive.min_range)
+		auto approach = uninhibited_approach(*ship, start, destination);
+		if (approach && point_distance(start, *approach) >= drive.min_range)
 			children.emplace_back(order_data::jump_intrasystem{*approach, false});
 	}
-	// A second field can block the approach. Never recursively retry that jump.
+	// Mobile fields can still move during charging. Keep retries bounded.
 	children.emplace_back(order_data::move_sublight{destination});
 	return false;
 }

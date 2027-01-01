@@ -741,6 +741,27 @@ void reset_test_world()
 	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, meters_per_au);
 }
 
+void overlapping_inhibitors()
+{
+	for (bool reverse : {false, true})
+	{
+		reset_test_world();
+		add_field({reverse ? 1000. : 0., 0}, 1500);
+		add_field({reverse ? 0. : 1000., 0}, 1500);
+		add_field({2500, 0}, 1500)->c_jump_inhibition_field_ptr->active = false;
+		const Vector2d start{1e9, 0}, goal{500, 0};
+		auto ship = make_traveler(start);
+		CHECK(uninhibited_approach(*ship, start, goal) == Vector2d(2600, 0));
+		for (auto destination : {goal, start})
+		{
+			CHECK(issue_move(*ship, destination, false));
+			for (int i = 0; i < 1200 && !ship->c_spacecraft_ptr->orders().empty(); ++i)
+				travel_tick(ship);
+			CHECK(ship->c_spacecraft_ptr->orders().empty() && has_arrived(*ship, destination));
+		}
+	}
+}
+
 void swept_arrival()
 {
 	for (Vector2d start : {Vector2d{}, Vector2d{-542848496875.116211, 573075789527.732788}})
@@ -1812,6 +1833,7 @@ int main() try
 	texture_storage();
 	draw_batch_limits();
 	reset_test_world();
+	overlapping_inhibitors();
 	swept_arrival();
 	fixed_tick_timing();
 	reset_test_world();

@@ -391,6 +391,7 @@ SystemPlacement nearest_systems(Vector2d position, SystemScope scope = SystemSco
 Entity* find_system_at(Vector2d position);
 Entity* combat_target(Entity* source, EntityHandle reference, const Component::Star_System* launch_system = nullptr);
 Entity* inhibiting_field_at(const Entity& ship, Vector2d position);
+optional<Vector2d> uninhibited_approach(const Entity& ship, Vector2d start, Vector2d goal);
 Entity* linked_system(Entity* node);
 Entity* find_jump_node(Entity* origin, Entity* target);
 Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d location, ShipStart start, const string& name = {});

@@ -1,4 +1,5 @@
 #include "ECS.h"
+#include "Navigation.h"
 
 Component::Star_System::Star_System(Entity* parent_entity_ptr_arg,
 									double radius_arg) :
@@ -130,6 +131,23 @@ Component::Jump_Drive::Jump_Drive(Entity* parent_entity_ptr_arg,
 	intersystem(intersystem_arg)
 {}
 
+static bool inhibits_ship(const Entity& emitter, const Entity& ship)
+{
+	return &emitter != &ship && emitter.c_jump_inhibition_field_ptr->active &&
+		(!emitter.c_spacecraft_ptr || emitter.c_spacecraft_ptr->operational());
+}
+
+optional<Vector2d> uninhibited_approach(const Entity& ship, Vector2d start, Vector2d goal)
+{
+	auto system = ship.c_drawable_ptr->in_system_ptr;
+	if (!system) return std::nullopt;
+	vector<InhibitionCircle> fields;
+	for (auto emitter : system->c_star_system_ptr->jump_inhibition_entity_ptrs)
+		if (inhibits_ship(*emitter, ship))
+			fields.push_back({emitter->c_drawable_ptr->sprite.getPosition(), emitter->c_jump_inhibition_field_ptr->radius});
+	return jump_approach_point(start, goal, fields);
+}
+
 Entity* inhibiting_field_at(const Entity& ship, Vector2d position)
 {
 	auto system = ship.c_drawable_ptr->in_system_ptr;
@@ -139,8 +157,7 @@ Entity* inhibiting_field_at(const Entity& ship, Vector2d position)
 	for (Entity* emitter : system->c_star_system_ptr->jump_inhibition_entity_ptrs)
 	{
 		auto field = emitter->c_jump_inhibition_field_ptr;
-		if (emitter == &ship || !field->active) continue;
-		if (emitter->c_spacecraft_ptr && !emitter->c_spacecraft_ptr->operational()) continue;
+		if (!inhibits_ship(*emitter, ship)) continue;
 		if (point_in_circle(position, emitter->c_drawable_ptr->sprite.getPosition(), field->radius))
 			return emitter;
 	}

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 #include "Vector2.h"
@@ -31,5 +32,12 @@ std::optional<std::vector<Node>> shortest_route(Node origin, Node destination, V
 	return std::nullopt;
 }
 
+struct InhibitionCircle
+{
+	Vector2d center;
+	double radius;
+};
+
+std::optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, std::span<const InhibitionCircle> fields);
 std::optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d center, double radius);
 std::optional<Vector2d> next_jump_waypoint(Vector2d start, Vector2d goal, double max_range);
