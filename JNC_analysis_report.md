@@ -2,14 +2,16 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 6 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. All 7 gameplay and rendering issues are also fixed, each in a separate commit on the same branch. The dependency and asset issues in B1 and B2 remain open.
 
-## Verification of H1 through H12
+## Verification after the fixes
 
-- The 12 original test groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. The first eight exercise simulation and command handling. The remaining four cover startup data, failure cleanup, texture storage and upload bounds.
+- All 19 regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
+- At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 162 damage in both views. The scene test checked queued vertex positions and lights before GPU submission.
+- The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
 - The Release suite also passed with MSVC AddressSanitizer. Extra container annotations for `std::string` and `std::vector` were disabled to match the prebuilt FW1FontWrapper and DirectXTK libraries.
 - All three application configurations compiled and linked directly with MSVC 14.44, local dependencies and ImGui 1.91.6 WIP, using `/Z7` and `/DEBUG:NONE`. The Debug linker issued LNK4075 for the prebuilt FW1FontWrapper library's Edit and Continue setting. The stock solution still has the external path requirements in B1.
-- The graphics tests used Direct3D WARP, generated atlas files and real buffer readback. The missing `Textures/` directory prevented a full graphical playthrough. Actual artwork, interactive input, fullscreen transitions and hardware presentation remain unverified.
+- The graphics tests used Direct3D WARP, generated atlas files and real buffer readback. The missing `Textures/` directory still prevents checking the shipped artwork or running the game end to end.
 
 To rerun the Release suite, open an x64 Visual Studio developer PowerShell in the project root and run `.\tests\run.ps1`. Supply `-ImGuiDir` for an external `imgui-master` directory and `-BoostDir` for a different Boost include root. The game headers still require the other paths listed in B1. The runner builds in a temporary directory, copies both JSON files, runs the checks and removes its outputs.
 
@@ -30,7 +32,7 @@ Two failures stand out in the simulation. A destroyed ship can leave a live beam
 
 ## Verification
 
-The following checks describe the original checkout before H1 through H12.
+The following checks describe the original checkout before the H and G fixes.
 
 I read the README first and traced startup, input, order execution, collision, combat, component deletion and rendering through the source. The original snapshot had no tracked test suite. I used Visual Studio 2022, MSVC 14.44, the Windows 10.0.26100 SDK, FXC, and temporary C++20 console programs. Build outputs and test fixtures were kept outside the checkout.
 
@@ -238,9 +240,11 @@ There is also a first-frame hazard. `Engine.h:1504–1509` initializes animation
 
 ### G7 · Picking and UI use different camera states
 
+**Fixed in G7.** Input now retains raw pixels until after panning and zoom smoothing. Keyboard commands, picking and drawing share that frame’s world point. Menus store the original world destination and a separate pixel anchor. Release recomputes drag bounds, including reverse drags with no intermediate frame. The window uses the configured client size with resizing, maximize and Alt+Enter disabled. `camera_picking` checks the 62.5 m discrepancy, selection, UI capture, wheel anchoring, zoom bounds, fixed window style and a delayed menu move.
+
 **Source and probe.** `Main.cpp:60–64` and `Engine.h:2545–2567` compute the cursor's world point before `Functions.h:1288–1317` updates the camera. With the smoothing factor 8, zoom moving from 1 toward 2 and a cursor 500 px from center, one step changed the corresponding world X by 62.5 m. The click still uses the earlier point. Drag selection also uses the last held-frame rectangle on release (`Functions.h:1312–1325,1477–1517`). Context-menu actions reconvert a stored pixel later (`Functions.h:1130–1150`).
 
-**Fix.** Keep raw pixels, update the camera, then compute world coordinates once for the frame. Record the clicked world point when opening a menu. Recompute the final drag extent on release. Handle window size changes consistently across the swap chain, viewport, projection, UI and hit tests, or use a fixed-size window. `Engine.h:1897–1908,2038–2046,2457–2481` currently creates a resizable window without updating these dimensions.
+**Original recommendation.** Keep raw pixels, update the camera, then compute world coordinates once for the frame. Record the clicked world point when opening a menu. Recompute the final drag extent on release. Handle window size changes consistently across the swap chain, viewport, projection, UI and hit tests, or use a fixed-size window. `Engine.h:1897–1908,2038–2046,2457–2481` currently creates a resizable window without updating these dimensions.
 
 ## File-by-file notes
 
@@ -367,4 +371,4 @@ Prioritize names that expose **units, ownership and side effects**. Use one conv
 | Combat and timing | Repeat a seeded fight at both zoom levels and several render rates. Aim, damage and positions match at the same tick. A jump ends system-local targeting. |
 | Math, rendering and UI | Compile each public header and instantiate the reviewed templates. Test zero lengths, signed angles, negative rectangles, first-frame animation, 33 regions and a batch boundary. Verify picking during zoom, resizing, focus loss and all exit paths. |
 
-The suite now covers the zero-hull firing case, both inhibition approaches and the constructed-drive comparison. The table also includes broader goals, such as a staged clean build, deterministic combat and interactive input checks, that remain outside H1 through H12.
+The 19 regression groups cover the fixes above. The broader goals in this table still include a staged clean build, longer seeded combat trials with many ships and interactive checks with the actual artwork and input devices.

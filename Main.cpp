@@ -54,12 +54,13 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 			ImGui_ImplWin32_NewFrame();
 			Refresh_Input(elapsed);
 			ImGui::NewFrame();
+			update_camera_and_pointer();
 			Process_Keyboard_Input();
 
 			const int ticks = simulation.advance(elapsed);
 			for (int tick = 0; tick < ticks; ++tick) Process_ECS();
 			// Pick against the positions that this frame will display. Commands apply on the next tick.
-			Process_Mouse_Input();
+			if (mouse.sample_valid) Process_Mouse_Buttons();
 			Draw_Frame();
 			Render();
 		}

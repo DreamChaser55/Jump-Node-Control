@@ -261,8 +261,6 @@ const double system_radius{AU};
 const double jump_node_radius{1500.0};
 const double icon_culling_view_size{AU * 8};
 
-DoubleRect selection_rectangle;
-
 const double minimum_light_intensity = 0.05; // lights weaker than this get culled if outside the camera rectangle
 
 vector<string> magnitudes; //Star magnitudes and constellation names
@@ -700,7 +698,13 @@ public:
 	DoubleRect world_rectangle;
 	Vector2d scaling;
 
-	bool zoom_changed = false;
+	static constexpr double minimum_zoom = 0.001;
+	static constexpr double maximum_zoom = 1e12;
+
+	static double bounded_zoom(double value)
+	{
+		return std::isnan(value) ? 1.0 : clamp(value, minimum_zoom, maximum_zoom);
+	}
 
 	Camera()
 	{}
@@ -724,8 +728,7 @@ public:
 
 	void set_zoom(double new_zoom)
 	{
-		zoom = new_zoom;
-		zoom_changed = true;
+		zoom = bounded_zoom(new_zoom);
 		refresh();
 		update_projection_matrix();
 	}
@@ -1304,7 +1307,9 @@ public:
 
 	Vector2f screen_position_in_pixels; //screen center at (0, 0)
 	Vector2f screen_position_for_imgui; //topleft screen corner at (0, 0)
-	Vector2f screen_position_normalized; //from -1 to 1
+	Vector2f screen_position_normalized{0, 0};
+	optional<Vector2d> drag_origin;
+	Vector2f drag_start_normalized{0, 0};
 	Vector2d world_position;
 	Vector2d scaling;
 	const float sensitivity = 1.0f;
@@ -1327,6 +1332,7 @@ public:
 	void invalidate();
 	void Refresh_Key_State(nanoseconds elapsed);
 	void Refresh_Movement();
+	void update_world_position();
 };
 
 Mouse mouse;
@@ -1909,6 +1915,9 @@ void Effect::Step()
 	}
 }
 
+// Render targets and input use the configured client size throughout the session.
+constexpr DWORD game_window_style = WS_OVERLAPPEDWINDOW & ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+
 void InitializeWindow(HINSTANCE instance, int show, int width, int height)
 {
 	WNDCLASSEX wc{};
@@ -1925,11 +1934,11 @@ void InitializeWindow(HINSTANCE instance, int show, int width, int height)
 	window_class_instance = instance;
 
 	RECT bounds{50, 50, width + 50, height + 50};
-	check_win32(AdjustWindowRectEx(&bounds, WS_OVERLAPPEDWINDOW, FALSE, 0), "AdjustWindowRectEx");
-	hwnd = CreateWindowEx(0, WndClassName, L"Engine", WS_OVERLAPPEDWINDOW, bounds.left, bounds.top,
+	check_win32(AdjustWindowRectEx(&bounds, game_window_style, FALSE, 0), "AdjustWindowRectEx");
+	hwnd = CreateWindowEx(0, WndClassName, L"Engine", game_window_style, bounds.left, bounds.top,
 		bounds.right - bounds.left, bounds.bottom - bounds.top, nullptr, nullptr, instance, nullptr);
 	check_win32(hwnd != nullptr, "CreateWindowEx");
-	ShowWindow(hwnd, show);
+	ShowWindow(hwnd, show == SW_SHOWMAXIMIZED ? SW_SHOWNORMAL : show);
 	check_win32(UpdateWindow(hwnd), "UpdateWindow");
 }
 
@@ -1988,6 +1997,10 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	check_hresult(create_device(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags, nullptr, 0, D3D11_SDK_VERSION,
 		&swapChainDesc, SwapChain.GetAddressOf(), D3D11_Device.GetAddressOf(), nullptr,
 		D3D11_Device_Context.GetAddressOf()), "D3D11CreateDeviceAndSwapChain");
+
+	ComPtr<IDXGIFactory> dxgi_factory;
+	check_hresult(SwapChain->GetParent(IID_PPV_ARGS(dxgi_factory.GetAddressOf())), "Get swap chain factory");
+	check_hresult(dxgi_factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER), "Disable Alt+Enter");
 
 	ComPtr<ID3D11Texture2D> back_buffer;
 	check_hresult(SwapChain->GetBuffer(0, IID_PPV_ARGS(back_buffer.GetAddressOf())), "SwapChain GetBuffer");
@@ -2543,6 +2556,9 @@ LRESULT CALLBACK WndProc(HWND window, UINT message, WPARAM key, LPARAM flags)
 
 	switch (message)
 	{
+	case WM_SYSCOMMAND:
+		if ((key & 0xFFF0) == SC_SIZE || (key & 0xFFF0) == SC_MAXIMIZE) return 0;
+		break;
 	case WM_CLOSE:
 		// The lifetime owner releases the swap chain before destroying its window.
 		running = false;
@@ -2585,22 +2601,11 @@ LRESULT CALLBACK WndProc(HWND window, UINT message, WPARAM key, LPARAM flags)
 
 void Camera::Step()
 {
-	const Vector2d location_difference = position_leading - position; //real camera position following leading camera position
-	if (location_difference != Vector2d(0, 0))
-	{
-		position += location_difference / camera_smoothing_factor;
-	}
-
-	const double zoom_difference = zoom_leading - get_zoom(); //real camera zoom following leading camera zoom
-	if (abs(zoom_difference) > 0.001)
-	{
-		set_zoom(get_zoom() + zoom_difference / camera_smoothing_factor);
-	}
-	else
-	{
-		set_zoom(zoom_leading);
-		zoom_changed = false;
-	}
+	zoom_leading = bounded_zoom(zoom_leading);
+	const double fraction = 1.0 / camera_smoothing_factor;
+	position += (position_leading - position) * fraction;
+	const auto next = std::lerp(get_zoom(), zoom_leading, fraction);
+	set_zoom(next == get_zoom() ? zoom_leading : next);
 }
 
 void Mouse::invalidate()
@@ -2608,6 +2613,7 @@ void Mouse::invalidate()
 	current_state = {};
 	wheel_turns = 0;
 	sample_valid = false;
+	drag_origin.reset();
 	for (Key* key : Key_ptrs) key->invalidate();
 	if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputMouse();
 }
@@ -2619,39 +2625,30 @@ void Mouse::Refresh_Key_State(nanoseconds elapsed)
 
 	if (!sample_valid) current_state.lX = current_state.lY = current_state.lZ = 0;
 	sample_valid = true;
-	auto& io = ImGui::GetIO();
 	for (Key* key : Key_ptrs)
-	{
 		key->sample((current_state.rgbButtons[key->code] & 0x80) != 0, elapsed);
-		io.AddMouseButtonEvent(key->code, key->pressed_down);
-	}
 	wheel_turns = -float(current_state.lZ) / WHEEL_DELTA;
-	if (wheel_turns != 0) io.AddMouseWheelEvent(0, -wheel_turns);
 }
 
 void Mouse::Refresh_Movement()
 {
-	// mouse movement on screen
-	screen_position_in_pixels.x += current_state.lX * sensitivity;
-	screen_position_in_pixels.y -= current_state.lY * sensitivity;
+	const Vector2f half{screen_resolution.x * 0.5f, screen_resolution.y * 0.5f};
+	screen_position_in_pixels.x = clamp(screen_position_in_pixels.x + current_state.lX * sensitivity, -half.x, half.x);
+	screen_position_in_pixels.y = clamp(screen_position_in_pixels.y - current_state.lY * sensitivity, -half.y, half.y);
+	screen_position_normalized = {screen_position_in_pixels.x / half.x, screen_position_in_pixels.y / half.y};
+	screen_position_for_imgui = ScreenPixelToImguiCoords(screen_position_in_pixels);
 
-	// clamp mouse position to window area
-	screen_position_in_pixels.x = max(float(screen_resolution.x) * -0.5f, min(screen_position_in_pixels.x, float(screen_resolution.x) * 0.5f));
-	screen_position_in_pixels.y = max(float(screen_resolution.y) * -0.5f, min(screen_position_in_pixels.y, float(screen_resolution.y) * 0.5f));
-
-	// mouse movement in world
-	world_position = Vector2d(screen_position_in_pixels) * camera.get_zoom() + camera.position;
-	screen_position_normalized = WorldToScreenCoords(world_position);
-
-	// Get the ImGuiIO structure
+	// Send the position before the buttons that use it, in the same ImGui frame.
 	auto& io = ImGui::GetIO();
-
-	// Calculate the mouse position in ImGui coordinates
-	screen_position_for_imgui.x = screen_position_in_pixels.x + float(screen_resolution.x) / 2.0f;
-	screen_position_for_imgui.y = -screen_position_in_pixels.y + float(screen_resolution.y) / 2.0f;
-
-	// Use the new ImGui API for reporting mouse position
 	io.AddMousePosEvent(screen_position_for_imgui.x, screen_position_for_imgui.y);
+	for (Key* key : Key_ptrs) io.AddMouseButtonEvent(key->code, key->pressed_down);
+	if (wheel_turns != 0) io.AddMouseWheelEvent(0, -wheel_turns);
+}
+
+void Mouse::update_world_position()
+{
+	world_position = ScreenPixelToWorld(screen_position_in_pixels);
+	scaling = Vector2d{30.0, 30.0} * camera.get_zoom();
 }
 
 void Keyboard::invalidate()

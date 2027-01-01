@@ -928,6 +928,12 @@ Entity* resolve_menu_target()
 	return target;
 }
 
+bool issue_menu_move(Entity& ship, bool append)
+{
+	if (!Context_Menu::open || Context_Menu::entity_clicked_on) return false;
+	return issue_move(ship, Context_Menu::world_position, append);
+}
+
 void DrawGUI()
 {
 	Entity* menu_target = resolve_menu_target();
@@ -976,7 +982,8 @@ void DrawGUI()
 
 		ImGui::SetNextWindowPos({context_menu_imgui_pixel_position.x,
 								 context_menu_imgui_pixel_position.y});
-		ImGui::SetNextWindowSize({Context_Menu::size_x, Context_Menu::size_x * 2.0f});
+		const float width = float(screen_resolution.x) * 0.07f;
+		ImGui::SetNextWindowSize({width, width * 2.0f});
 		ImGui::Begin("Context_Menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
 					 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize);
 		ImGui::End();
@@ -1015,7 +1022,7 @@ void DrawGUI()
 					}
 					else // context menu on empty space
 					{
-						Vector2d context_world_position = ScreenPixelToWorld(Context_Menu::screen_px_position);
+						const auto context_world_position = Context_Menu::world_position;
 						string context_menu_string = format(runtime("Empty space:" + NEWL + "{:.1f}" + NEWL + "{:.1f}"),
 															context_world_position.x,
 															context_world_position.y);
@@ -1029,7 +1036,7 @@ void DrawGUI()
 							ImGui::Begin("Context_Menu");
 							if (ImGui::Button("Move Here"))
 							{
-								issue_move(*selected_entity_ptr, context_world_position, keyboard.Key_LSHIFT.pressed_down);
+								issue_menu_move(*selected_entity_ptr, keyboard.Key_LSHIFT.pressed_down);
 								Context_Menu::open = false;
 							}
 							ImGui::End();
@@ -1163,217 +1170,90 @@ void Draw_Frame()
 void Process_Mouse_Buttons()
 {
 	auto& imgui_io = ImGui::GetIO();
-
-	if (imgui_io.WantCaptureMouse == false)
+	if (imgui_io.WantCaptureMouse)
 	{
-		// mouse wheel camera zooming
-
-		double zoom_multiplier = pow(1.5, double(mouse.wheel_turns)); //lZ (wheel turns) returns negative if zooming out (wheel towards the player), but zoom_multiplier needs to be positive
-		if (zoom_multiplier != 1) // changing zoom
-		{
-			// zoom to mouse position
-
-			Vector2d vector_to_mouse = mouse.world_position - camera.position_leading;
-			camera.position_leading += vector_to_mouse - vector_to_mouse * zoom_multiplier;
-			camera.zoom_leading *= zoom_multiplier;
-		}
+		mouse.drag_origin.reset();
+		return;
 	}
 
-	camera.Step();
-	mouse.scaling = Vector2d(30.0, 30.0) * camera.get_zoom(); // set mouse size according to camera zoom
-
-	if (mouse.Left_Button.key_event == Key_Event::Pressed) //click select
+	if (mouse.Left_Button.key_event == Key_Event::Pressed)
 	{
-		if (imgui_io.WantCaptureMouse == false)
-		{
-			Context_Menu::open = false;
-
-			selection_rectangle.topleft.x = mouse.world_position.x;
-			selection_rectangle.topleft.y = mouse.world_position.y;
-		}
+		Context_Menu::open = false;
+		mouse.drag_origin = mouse.world_position;
+		mouse.drag_start_normalized = mouse.screen_position_normalized;
 	}
-	else if (mouse.Left_Button.key_event == Key_Event::Released)
+	else if (mouse.Left_Button.key_event == Key_Event::Released && mouse.drag_origin)
 	{
-		if (imgui_io.WantCaptureMouse == false)
+		// The release may be the first event at the far corner, even for a fast drag.
+		const DoubleRect selection_rectangle{*mouse.drag_origin, mouse.world_position - *mouse.drag_origin};
+		mouse.drag_origin.reset();
+		if ((mouse.drag_start_normalized - mouse.screen_position_normalized).get_length() > 0.05f)
 		{
-			const Vector2f screen_space_rect_topleft = WorldToScreenCoords(Vector2d{selection_rectangle.topleft.x, selection_rectangle.topleft.y});
-			if ((screen_space_rect_topleft - mouse.screen_position_normalized).get_length() > 0.05f)	//rectangle select - check selection rectangle minimum size
-			{
-				vector<Entity*> entities_in_rect;
-				for (Entity& entity : Entity::Colony)
-				{
-					if (entity.c_selectable_ptr != nullptr)
-					{
-						if (selection_rectangle.contains_point(entity.c_drawable_ptr->sprite.getPosition()))
-						{
-							entities_in_rect.emplace_back(&entity);
-						}
-					}
-				}
-
-				if (keyboard.Key_LSHIFT.pressed_down == false)
-				{
-					selection.clear();
-					selection.select(entities_in_rect);
-				}
-				else //SHIFT pressed down
-				{
-					if (std::all_of(entities_in_rect.begin(), entities_in_rect.end(), [&](Entity* entity_ptr) //if all entities in rect already selected
-					{
-						return selection.is_selected(entity_ptr);
-					}))
-					{
-						selection.deselect(entities_in_rect); //deselect them
-					}
-					else // at least one entity in rect is not selected
-					{
-						selection.select(entities_in_rect);
-					}
-				}
-			}
-			else //not rectangle select
-			{
-				for (Entity& entity : Entity::Colony)
-				{
-					if (entity.c_collidable_ptr != nullptr)
-					{
-						const bool is_clicked_on = entity.c_collidable_ptr->point_collides(mouse.world_position);
-						if (is_clicked_on)
-						{
-							if (entity.c_selectable_ptr != nullptr)
-							{
-								if (keyboard.Key_LSHIFT.pressed_down == true)
-								{
-									if (selection.is_selected(&entity))
-									{
-										selection.deselect(&entity);
-									}
-									else // not selected
-									{
-										selection.select(&entity);
-									}
-								}
-								else // NOT shift
-								{
-									selection.clear();
-									selection.select(&entity);
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	if (mouse.Right_Button.key_event == Key_Event::Pressed)
-	{
-		if (imgui_io.WantCaptureMouse == false)
-		{
-			Context_Menu::open = false;
-		}
-	}
-	else if (mouse.Right_Button.key_event == Key_Event::Released) // right mouse button click: movement and attack orders
-	{
-		if (imgui_io.WantCaptureMouse == false)
-		{
-			Entity* spacecraft_clicked_on = nullptr; // find if player right-clicked on any spacecraft
-
+			vector<Entity*> in_rect;
 			for (Entity& entity : Entity::Colony)
 			{
-				if (entity.c_collidable_ptr != nullptr and entity.c_spacecraft_ptr != nullptr)
-				{
-					const bool is_clicked_on = entity.c_collidable_ptr->point_collides(mouse.world_position);
-					if (is_clicked_on)
-					{
-						spacecraft_clicked_on = &entity;
-						break;
-					}
-				}
+				if (entity.c_selectable_ptr && selection_rectangle.contains_point(entity.c_drawable_ptr->sprite.getPosition()))
+					in_rect.emplace_back(&entity);
 			}
-
-			if (spacecraft_clicked_on == nullptr) // no spacecraft clicked on, give move order to selected entities
-			{
-				for (Entity* selected_entity : selection.selected_entities_ptrs)
-				{
-					issue_move(*selected_entity, mouse.world_position, keyboard.Key_LSHIFT.pressed_down);
-				}
-			}
+			const bool extend = keyboard.Key_LSHIFT.pressed_down;
+			if (!extend) selection.clear();
+			if (extend && std::all_of(in_rect.begin(), in_rect.end(), [](Entity* ship) { return selection.is_selected(ship); }))
+				selection.deselect(in_rect);
 			else
+				selection.select(in_rect);
+		}
+		else
+		{
+			for (Entity& entity : Entity::Colony)
 			{
-				for (Entity* selected_entity : selection.selected_entities_ptrs)
-					issue_attack(*selected_entity, *spacecraft_clicked_on, keyboard.Key_LSHIFT.pressed_down);
+				if (!entity.c_collidable_ptr || !entity.c_selectable_ptr ||
+					!entity.c_collidable_ptr->point_collides(mouse.world_position)) continue;
+				if (!keyboard.Key_LSHIFT.pressed_down) selection.clear();
+				if (selection.is_selected(&entity)) selection.deselect(&entity);
+				else selection.select(&entity);
 			}
 		}
 	}
 
-	// mouse wheel click: context menu
+	if (mouse.Right_Button.key_event == Key_Event::Pressed) Context_Menu::open = false;
+	if (mouse.Right_Button.key_event == Key_Event::Released)
+	{
+		Entity* target = nullptr;
+		for (Entity& entity : Entity::Colony)
+		{
+			if (entity.c_collidable_ptr && entity.c_spacecraft_ptr && entity.c_collidable_ptr->point_collides(mouse.world_position))
+			{
+				target = &entity;
+				break;
+			}
+		}
+		for (Entity* ship : selection.selected_entities_ptrs)
+		{
+			if (target) issue_attack(*ship, *target, keyboard.Key_LSHIFT.pressed_down);
+			else issue_move(*ship, mouse.world_position, keyboard.Key_LSHIFT.pressed_down);
+		}
+	}
+
 	if (mouse.Wheel.key_event == Key_Event::Released)
 	{
-		if (imgui_io.WantCaptureMouse == false)
+		Context_Menu::open = true;
+		Context_Menu::entity_clicked_on.reset();
+		Context_Menu::screen_px_position = mouse.screen_position_in_pixels;
+		Context_Menu::world_position = mouse.world_position;
+		for (Entity& entity : Entity::Colony)
 		{
-			Context_Menu::open = true;
-			Context_Menu::entity_clicked_on.reset();
-			Context_Menu::screen_px_position = mouse.screen_position_in_pixels;
-
-			for (Entity& entity : Entity::Colony)
-			{
-				if (entity.c_collidable_ptr and not entity.c_star_system_ptr)
-				{
-					const bool is_clicked_on = entity.c_collidable_ptr->point_collides(mouse.world_position);
-					if (is_clicked_on)
-					{
-						Context_Menu::entity_clicked_on = entity.get_reference();
-					}
-
-				}
-			}
-
-
-
+			if (entity.c_collidable_ptr && entity.c_selectable_ptr && !entity.c_star_system_ptr &&
+				entity.c_collidable_ptr->point_collides(mouse.world_position))
+				Context_Menu::entity_clicked_on = entity.get_reference();
 		}
 	}
 
-	if (mouse.Left_Button.pressed_down)	// mouse left down
+	if (mouse.Left_Button.pressed_down && mouse.drag_origin && *mouse.drag_origin != mouse.world_position)
 	{
-		
-		if (imgui_io.WantCaptureMouse == false)
-		{
-			selection_rectangle.size.x = mouse.world_position.x - selection_rectangle.topleft.x;
-			selection_rectangle.size.y = mouse.world_position.y - selection_rectangle.topleft.y;
-
-			if (selection_rectangle.size.y != 0.0 or selection_rectangle.size.x != 0.0)
-			{
-				Linelist line(Colors::Blue, Draw_Layer::GUI_Lower, Blend_Mode::Opaque);
-				vector<Vector2d>& vertices = line.vertices;
-
-				vertices.reserve(8);
-
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x, selection_rectangle.topleft.y});
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x + selection_rectangle.size.x, selection_rectangle.topleft.y});
-
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x + selection_rectangle.size.x, selection_rectangle.topleft.y});
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x + selection_rectangle.size.x, selection_rectangle.topleft.y + selection_rectangle.size.y});
-
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x + selection_rectangle.size.x, selection_rectangle.topleft.y + selection_rectangle.size.y});
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x, selection_rectangle.topleft.y + selection_rectangle.size.y});
-
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x, selection_rectangle.topleft.y + selection_rectangle.size.y});
-				vertices.emplace_back(Vector2d{selection_rectangle.topleft.x, selection_rectangle.topleft.y});
-
-				line.Enqueue();
-			}
-		}
-
-
-	}
-	else //left mouse button not pressed down
-	{
-		selection_rectangle.topleft.x = mouse.world_position.x;
-		selection_rectangle.topleft.y = mouse.world_position.y;
-
-		selection_rectangle.size.y = 0;
-		selection_rectangle.size.x = 0;
+		const auto a = *mouse.drag_origin;
+		const auto b = mouse.world_position;
+		Linelist{Colors::Blue, Draw_Layer::GUI_Lower, Blend_Mode::Opaque,
+			{a, {b.x, a.y}, {b.x, a.y}, b, b, {a.x, b.y}, {a.x, b.y}, a}}.Enqueue();
 	}
 }
 
@@ -1390,15 +1270,6 @@ constexpr double get_stop_radius(const double turn_radius)
 void Process_Keyboard_Input()
 {
 	if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard) return;
-	if (keyboard.Key_ADD.key_event == Key_Event::Pressed)
-	{
-		camera.zoom_leading *= 0.5;
-	}
-	if (keyboard.Key_SUBTRACT.key_event == Key_Event::Pressed)
-	{
-		camera.zoom_leading *= 2.0;
-	}
-
 	if (keyboard.Key_D.key_event == Key_Event::Pressed)	// debug
 	{
 		debug = not debug;
@@ -1536,11 +1407,27 @@ void Process_Mouse_Movement()
 	}
 }
 
-void Process_Mouse_Input()
+void update_camera_and_pointer()
 {
-	if (!mouse.sample_valid) return;
-	Process_Mouse_Movement();
-	Process_Mouse_Buttons();
+	const auto& io = ImGui::GetIO();
+	if (!io.WantCaptureKeyboard)
+	{
+		if (keyboard.Key_ADD.key_event == Key_Event::Pressed) camera.zoom_leading *= 0.5;
+		if (keyboard.Key_SUBTRACT.key_event == Key_Event::Pressed) camera.zoom_leading *= 2.0;
+	}
+	if (mouse.sample_valid && !io.WantCaptureMouse)
+	{
+		if (mouse.wheel_turns != 0)
+		{
+			const double goal = Camera::bounded_zoom(camera.zoom_leading * std::pow(1.5, mouse.wheel_turns));
+			// Pan by the change in scale so the pixel under the wheel stays anchored during smoothing.
+			camera.position_leading = camera.position + Vector2d(mouse.screen_position_in_pixels) * (camera.get_zoom() - goal);
+			camera.zoom_leading = goal;
+		}
+		Process_Mouse_Movement();
+	}
+	camera.Step();
+	mouse.update_world_position();
 }
 
 void Refresh_Input(nanoseconds elapsed)

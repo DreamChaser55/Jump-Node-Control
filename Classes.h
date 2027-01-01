@@ -18,9 +18,9 @@ public:
 
 namespace Context_Menu
 {
-	float size_x = float(screen_resolution.x) * 0.07f;
 	bool open = false;
-	Vector2f screen_px_position; // screen center at (0, 0)
+	Vector2f screen_px_position{0, 0};
+	Vector2d world_position{0, 0};
 	optional<Entity_Ref> entity_clicked_on;
 }
 

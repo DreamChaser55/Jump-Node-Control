@@ -1046,6 +1046,77 @@ void window_and_input()
 	paused = clock_interrupted = false;
 }
 
+void camera_picking()
+{
+	CHECK(!(game_window_style & (WS_THICKFRAME | WS_MAXIMIZEBOX)));
+	ImGui::CreateContext();
+	auto& io = ImGui::GetIO();
+	camera_smoothing_factor = 8;
+	camera_scrolling_speed = 10;
+	camera.position = camera.position_leading = {0, 0};
+	camera.set_zoom(1.);
+	camera.zoom_leading = 2.;
+	mouse.current_state = {};
+	mouse.sample_valid = true;
+	mouse.wheel_turns = 0;
+	auto frame = [](Vector2f pixel, Key_Event left) {
+		mouse.Left_Button.key_event = left;
+		mouse.Left_Button.pressed_down = left == Key_Event::Pressed;
+		mouse.screen_position_in_pixels = pixel;
+		mouse.Refresh_Movement();
+		update_camera_and_pointer();
+		Process_Mouse_Buttons();
+	};
+	auto ship = make_traveler({562.5, 0});
+	ship->c_selectable_ptr = &*Selectable::Colony.emplace(ship, "pick");
+	frame({500, 0}, Key_Event::Pressed);
+	CHECK(mouse.world_position.x == 562.5);
+	CHECK(mouse.screen_position_for_imgui.x == 1140 && mouse.screen_position_for_imgui.y == 360);
+	CHECK(WorldToScreenPixel(mouse.world_position).x == 500);
+	camera.zoom_leading = camera.get_zoom();
+	frame({500, 0}, Key_Event::Released);
+	CHECK(selection.is_selected(ship));
+
+	// No held frame between press and release, and the drag runs towards negative X and Y.
+	selection.clear();
+	camera.set_zoom(1.);
+	camera.zoom_leading = 1.;
+	frame({600, 40}, Key_Event::Pressed);
+	frame({400, -40}, Key_Event::Released);
+	CHECK(selection.is_selected(ship));
+	selection.clear();
+	io.WantCaptureMouse = true;
+	frame({600, 40}, Key_Event::Pressed);
+	io.WantCaptureMouse = false;
+	frame({400, -40}, Key_Event::Released);
+	CHECK(!selection.is_selected(ship));
+
+	mouse.Wheel.key_event = Key_Event::Released;
+	frame({200, 30}, Key_Event::None);
+	CHECK(Context_Menu::open && !Context_Menu::entity_clicked_on);
+	mouse.Wheel.key_event = Key_Event::None;
+	camera.position_leading = {400, 0};
+	camera.zoom_leading = 2.;
+	frame({200, 30}, Key_Event::None);
+	CHECK(mouse.world_position.x != 200);
+	CHECK(issue_menu_move(*ship, false));
+	const auto& move = get<order_data::move>(ship->c_spacecraft_ptr->Orders.front().data);
+	CHECK(move.destination == Vector2d(200, 30));
+
+	auto anchor = mouse.world_position;
+	mouse.wheel_turns = 1;
+	frame({200, 30}, Key_Event::None);
+	mouse.wheel_turns = 0;
+	for (int i = 0; i < 10; ++i) frame({200, 30}, Key_Event::None);
+	CHECK(point_distance(anchor, mouse.world_position) < 1e-8);
+	CHECK(camera.world_rectangle.topleft == camera.relative_rectangle.topleft + camera.position);
+	camera.set_zoom(0);
+	CHECK(camera.get_zoom() > 0);
+	camera.set_zoom(std::numeric_limits<double>::infinity());
+	CHECK(std::isfinite(camera.get_zoom()));
+	ImGui::DestroyContext();
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -1082,6 +1153,8 @@ int main() try
 	construction_lifecycle();
 	reset_test_world();
 	window_and_input();
+	reset_test_world();
+	camera_picking();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
