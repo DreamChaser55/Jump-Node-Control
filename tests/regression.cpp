@@ -1579,6 +1579,15 @@ void desktop_bounds()
 	CHECK(std::find(constellations.begin(), constellations.end(), "Boötis") != constellations.end());
 }
 
+void ui_font_fallback()
+{
+	ImFontAtlas atlas;
+	auto* font = load_ui_font(atlas, "missing-directory/optional.ttf", 18.f);
+	CHECK(font && atlas.Build());
+	CHECK(font->FontSize == 18.f);
+	CHECK(font->FindGlyphNoFallback(0x00f6)); // Boötis
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1639,6 +1648,7 @@ int main() try
 	pixel_lighting();
 	light_budget();
 	desktop_bounds();
+	ui_font_fallback();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

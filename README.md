@@ -37,7 +37,9 @@ Git pins the source snapshots in the checkout. The solution builds offline witho
 
 Launch `Bin\Release\DirectX_Game_Release.exe` for a Release build. Debug and Profile use their own configuration names. The game opens a console and a Direct3D 11 window. Pass `--no-console` to skip the diagnostics window and preserve redirected output.
 
-The build places `settings.json`, `stars.json`, `arial.ttf`, `Shaders\` and `Textures\` beside the executable. Keep those files and directories together when moving a build. The shader compiler produces the two `.cso` files. The repository includes the font, JSON files and texture pack. You can start the game from any working directory.
+The build places `settings.json`, `stars.json`, `Shaders\` and `Textures\` beside the executable. Keep those files and directories together when moving a build. The shader compiler produces the two `.cso` files. The repository includes the JSON files and texture pack. You can start the game from any working directory.
+
+The interface uses Arial from the Windows Fonts directory when available. It falls back to Dear ImGui's embedded ProggyClean font. No separate font file is needed in a build. If you package an older build directory, leave out any leftover `arial.ttf`.
 
 For persistent settings changes, edit the repository's `settings.json` and rebuild. For a standalone copy, edit `settings.json` beside its executable. Startup errors identify the affected file and, for invalid JSON, the byte offset or required field.
 

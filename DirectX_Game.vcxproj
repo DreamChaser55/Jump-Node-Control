@@ -121,7 +121,6 @@
     <CopyFileToFolders Include="stars.json" />
   </ItemGroup>
   <ItemGroup Condition="'$(JncRegression)'!='true'">
-    <CopyFileToFolders Include="arial.ttf" />
     <CopyFileToFolders Include="Textures\texture_atlas_1.png" />
     <CopyFileToFolders Include="Textures\texture_atlas_1.json" />
     <CopyFileToFolders Include="Textures\exp_1.png" />

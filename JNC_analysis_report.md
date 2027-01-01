@@ -63,7 +63,7 @@ I read the README first and traced startup, input, order execution, collision, c
 
 ### B2 · Linking still leaves launch-time files missing
 
-**Fixed in B2.** MSBuild stages the supplied texture pack, font and both JSON files under `Bin\<Configuration>` and compiles the shaders into its `Shaders` directory. `RuntimeFiles.h` resolves paths from the executable and reports JSON errors with the file and byte offset. Atlas loading checks the frame fields, bounds, unique names and 16 required regions before publishing sprite pointers. Texture loading compares the decoded image size with the declared dimensions. Game code uses checked lookups. Debug startup retries without the optional graphics debug layer if Windows reports it missing.
+**Fixed in B2.** MSBuild stages the supplied texture pack and both JSON files (R33 removed the separate font) under `Bin\<Configuration>` and compiles the shaders into its `Shaders` directory. `RuntimeFiles.h` resolves paths from the executable and reports JSON errors with the file and byte offset. Atlas loading checks the frame fields, bounds, unique names and 16 required regions before publishing sprite pointers. Texture loading compares the decoded image size with the declared dimensions. Game code uses checked lookups. Debug startup retries without the optional graphics debug layer if Windows reports it missing.
 
 **Regression coverage.** `invalid_assets` in `tests/regression.cpp` rejects malformed JSON, missing fields, out-of-bounds frames, duplicates, absent regions and a metadata/image size mismatch. It checks that failed loads leave the atlas empty. `tests/run.ps1` launches the game with `--smoke-test` from an unrelated directory. It then uses a private copy without `Textures\warpmap.png`, with the intact build as the working directory. Corrupting that copy's settings verifies that the earlier error is reported first. The original build stays intact.
 
@@ -319,7 +319,7 @@ The following probes distinguish dormant API problems from failures in the curre
 | `DirectX_Game.vcxproj.filters`, `DirectX_Game.vcxproj.user`, `DirectX_Game.vcxproj.vspscc`, `DirectX_Game.vssscc` | The filters now list the dependencies, test harness and runtime files. **R30 fixed.** Git now ignores per-user project settings and the obsolete Team Foundation binding files. The solution and project have no remaining source-control binding references. |
 | `settings.json`, `stars.json` | **R31 fixed.** Windowed mode fits the requested size and frame to the primary work area. The README documents units and limits. `desktop_bounds` covers a small screen, a fitting request, and the UTF-8 name Boötis. |
 | `README.md` | **R32 fixed.** The README now distinguishes supported orders from colonization, identifies the C++ ship and weapon definitions, and lists normal controls separately from test shortcuts. Verified against the input handlers and window procedure. |
-| `LICENSE`, `arial.ttf` | The project carries an MIT notice. The bundled Arial 7.00 font identifies The Monotype Corporation in its own metadata. Verify and record the font's distribution terms before applying the blanket statement at `README.md:58` to it. An alternative is an explicitly redistributable font with its notice or a documented system-font fallback. |
+| `LICENSE`, `arial.ttf` | **R33 fixed.** Arial is no longer tracked or copied. The game looks for the Windows installation and falls back to the font embedded in Dear ImGui. `ui_font_fallback` builds an atlas with no font file and checks the glyph needed by Boötis. |
 
 ## Comments
 

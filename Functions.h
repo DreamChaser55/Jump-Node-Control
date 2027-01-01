@@ -618,6 +618,25 @@ void SpawnEntities()
 
 }
 
+fs::path installed_ui_font()
+{
+	wchar_t directory[MAX_PATH];
+	const UINT length = GetWindowsDirectoryW(directory, MAX_PATH);
+	if (!length || length >= MAX_PATH) return {};
+	return fs::path(directory) / "Fonts" / "arial.ttf";
+}
+
+ImFont* load_ui_font(ImFontAtlas& atlas, const fs::path& font, float pixels)
+{
+	// ImGui asserts on a missing file in debug builds. An installed font is optional.
+	if (!font.empty() && ifstream(font, std::ios::binary))
+		if (auto* loaded = atlas.AddFontFromFileTTF(path_text(font).c_str(), pixels)) return loaded;
+
+	ImFontConfig fallback;
+	fallback.SizePixels = pixels;
+	return atlas.AddFontDefault(&fallback);
+}
+
 void Initialize_game()
 {
 	std::cout << NEWL + "Initialize_game()" + NEWL;
@@ -633,10 +652,8 @@ void Initialize_game()
 	io.IniFilename = NULL;
 	io.MouseDrawCursor = true;
 
-	const auto font = runtime_root() / "arial.ttf";
-	if (!ifstream(font, std::ios::binary) ||
-		!io.Fonts->AddFontFromFileTTF(path_text(font).c_str(), float(screen_resolution.y) * 0.0156f))
-		throw std::runtime_error("Unable to load " + path_text(font));
+	if (!load_ui_font(*io.Fonts, installed_ui_font(), std::max(13.f, float(screen_resolution.y) * 0.0156f)))
+		throw std::runtime_error("Unable to initialize the UI font");
 	if (!ImGui_ImplDX11_CreateDeviceObjects())
 		throw std::runtime_error("ImGui device object creation failed");
 

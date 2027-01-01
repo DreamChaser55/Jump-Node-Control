@@ -33,3 +33,6 @@ Shaders/
 !/DirectXTK-main/Src/LoaderHelpers.h
 !/DirectXTK-main/Src/PlatformHelpers.h
 !/DirectXTK-main/Src/DDS.h
+
+# Legacy local font. The game now uses the Windows installation.
+/arial.ttf

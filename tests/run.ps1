@@ -59,7 +59,7 @@ foreach ($config in $Configuration) {
         if ($LASTEXITCODE -ne 0) { throw "$config regression tests failed with exit code $LASTEXITCODE" }
 
         # Leave exactly one texture out of a private copy. The working directory still has a valid one.
-        Copy-Item -LiteralPath $game, "$bin\arial.ttf", "$bin\settings.json", "$bin\stars.json" -Destination $scratch
+        Copy-Item -LiteralPath $game, "$bin\settings.json", "$bin\stars.json" -Destination $scratch
         New-Item -ItemType Directory -Path "$scratch\Shaders", "$scratch\Textures" | Out-Null
         Copy-Item -LiteralPath "$bin\Shaders\VertexShader.cso", "$bin\Shaders\PixelShader.cso" -Destination "$scratch\Shaders"
         Get-ChildItem -LiteralPath "$bin\Textures" -File | Where-Object Name -ne 'warpmap.png' |

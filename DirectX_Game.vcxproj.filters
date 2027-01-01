@@ -128,9 +128,6 @@
     <CopyFileToFolders Include="stars.json">
       <Filter>Resource Files</Filter>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="arial.ttf">
-      <Filter>Resource Files</Filter>
-    </CopyFileToFolders>
     <CopyFileToFolders Include="Textures\texture_atlas_1.png">
       <Filter>Resource Files</Filter>
     </CopyFileToFolders>
