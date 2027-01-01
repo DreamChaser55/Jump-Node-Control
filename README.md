@@ -7,7 +7,7 @@ An early prototype for a real-time two-dimensional 4X space strategy game with a
 - **Large World Simulation:** Double-precision coordinates for seamless navigation across vast, realistic distances.
 - **Entity-Component-System (ECS):** Modular, extensible architecture for most game objects and behaviors.
 - **Hierarchical Order System:** Entities execute complex, nested orders (move, attack, construct, colonize, etc.) with suborders and state tracking.
-- **Pathfinding:** Dijkstra’s algorithm for efficient interstellar route planning.
+- **Pathfinding:** Breadth-first search finds a route with the fewest intersystem jumps.
 - **Physics & Collision:** Robust vector/matrix math, polygon and circle collision, projectile/missile/beam logic.
 - **DirectX 11 Rendering:** High-performance 2D rendering with lighting, effects, and animation support.
 - **ImGui Integration:** In-game GUI for debugging, selection, and information display.

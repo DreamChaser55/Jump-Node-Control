@@ -255,6 +255,73 @@ void mobile_inhibitors()
 	CHECK(other->c_drawable_ptr->sprite.getPosition().x == 40000);
 }
 
+void movement_failures()
+{
+	auto ship = make_traveler({0, 0});
+	auto& orders = ship->c_spacecraft_ptr->Orders;
+	Vector2d valid{100, 0};
+	Vector2d gap{2 * AU, 0};
+	CHECK(issue_move(*ship, valid, false));
+	CHECK(!issue_move(*ship, gap, false));
+	CHECK(orders.size() == 1 && get<order_data::move>(orders.front().data).destination == valid);
+	orders.emplace_front(Order_Type::move, order_data::move{gap});
+	auto drive = ship->c_jump_drive_ptr;
+	ship->c_jump_drive_ptr = nullptr;
+	for (int i = 0; i < 150 && !orders.empty(); ++i)
+	{
+		ship->c_dynamic_ptr->Step();
+		ship->c_engines_ptr->Step();
+		ship->c_spacecraft_ptr->Process_orders();
+	}
+	CHECK(orders.empty() && has_arrived(*ship, valid));
+
+	ship->c_jump_drive_ptr = drive;
+	auto engines = ship->c_engines_ptr;
+	ship->c_engines_ptr = nullptr;
+	CHECK(!issue_move(*ship, {200, 0}, false));
+	CHECK(issue_move(*ship, {5000, 0}, false));
+	for (int i = 0; i < 8 && !orders.empty(); ++i)
+	{
+		ship->c_spacecraft_ptr->Process_orders();
+		drive->Step();
+	}
+	CHECK(orders.empty() && ship->c_drawable_ptr->sprite.getPosition().x == 5000);
+	ship->c_engines_ptr = engines;
+
+	auto home = Systems.front();
+	Vector2d remote{4 * AU, 0};
+	auto system = make_body(remote);
+	system->c_star_system_ptr = &*Star_System::Colony.emplace(system, AU);
+	CHECK(find_route(home, home)->empty());
+	CHECK(!find_route(home, system));
+	CHECK(!issue_move(*ship, remote, false));
+	auto node = make_body({5000, 0});
+	auto exit = make_body(remote);
+	node->c_collidable_ptr = &*Collidable::Colony.emplace(node, 25.0);
+	node->c_jump_node_ptr = &*Jump_Node::Colony.emplace(node, 100.f);
+	home->c_star_system_ptr->jump_node_entity_ptrs.push_back(node);
+	CHECK(!find_route(home, system));
+	node->c_jump_node_ptr->destination_node_ptr = exit;
+	CHECK(find_route(home, system)->size() == 1);
+	drive->intersystem = false;
+	CHECK(!issue_move(*ship, remote, false));
+	drive->destination = system;
+	drive->Step();
+	CHECK(ship->c_drawable_ptr->in_system_ptr == home);
+
+	drive->intersystem = true;
+	CHECK(issue_move(*ship, remote, false));
+	CHECK(issue_move(*ship, {5100, 0}, true));
+	travel_tick(ship);
+	node->c_jump_node_ptr->destination_node_ptr = nullptr;
+	for (int i = 0; i < 150 && !orders.empty(); ++i) travel_tick(ship);
+	CHECK(orders.empty() && ship->c_drawable_ptr->sprite.getPosition().x > 5098);
+	node->c_jump_node_ptr->destination_node_ptr = exit;
+	CHECK(issue_move(*ship, remote, false));
+	for (int i = 0; i < 150 && !orders.empty(); ++i) travel_tick(ship);
+	CHECK(orders.empty() && ship->c_drawable_ptr->in_system_ptr == system);
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -274,5 +341,6 @@ int main()
 	bounded_jump_plan();
 	inhibited_approach();
 	mobile_inhibitors();
+	movement_failures();
 	std::cout << "Regression tests passed\n";
 }

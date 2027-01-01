@@ -102,6 +102,8 @@ namespace Component // add new component here
 
 		void Stop();
 
+		double arrival_tolerance() const { return max_speed * 0.5; }
+
 		static colony<Engines> Colony;
 	};
 	colony<Engines> Engines::Colony;
@@ -272,6 +274,12 @@ namespace Component // add new component here
 		static bool valid_range(double minimum, double maximum)
 		{
 			return minimum >= 0 && minimum < maximum && std::isfinite(maximum);
+		}
+
+		bool can_charge() const
+		{
+			return std::isfinite(charge) && std::isfinite(charge_rate) &&
+				(charge >= 100.f || charge + charge_rate > charge);
 		}
 
 		Jump_Drive(Entity* parent_entity_ptr_arg,
@@ -503,7 +511,7 @@ void Component::Engines::Step()
 	{
 		Vector2d current_position = parent_entity_ptr->c_drawable_ptr->sprite.getPosition();
 
-		if (point_distance(destination.value(), current_position) <= max_speed/2) //movement finished
+		if (point_distance(destination.value(), current_position) <= arrival_tolerance())
 		{
 			Stop();
 		}
@@ -1199,8 +1207,30 @@ Entity* inhibiting_field_at(const Entity& ship, Vector2d position)
 	return nullptr;
 }
 
+Entity* linked_system(Entity* node)
+{
+	if (!node || !node->c_jump_node_ptr || !node->c_drawable_ptr || !node->c_collidable_ptr) return nullptr;
+	auto other = node->c_jump_node_ptr->destination_node_ptr;
+	return other && other->c_drawable_ptr ? other->c_drawable_ptr->in_system_ptr : nullptr;
+}
+
+Entity* find_jump_node(Entity* origin, Entity* target)
+{
+	if (!origin || !origin->c_star_system_ptr || !target) return nullptr;
+	for (Entity* node : origin->c_star_system_ptr->jump_node_entity_ptrs)
+	{
+		if (linked_system(node) == target) return node;
+	}
+	return nullptr;
+}
+
 void Component::Jump_Drive::Step()
 {
+	if (!can_charge() || !parent_entity_ptr->c_drawable_ptr->in_system_ptr)
+	{
+		destination = nullptr;
+		return;
+	}
 	if (charge < 100.0f) // recharging
 	{
 		charge += charge_rate;
@@ -1252,104 +1282,43 @@ void Component::Jump_Drive::Step()
 	{
 		Entity* destination_system = get<Entity*>(destination);
 
-
-		Entity* origin_jump_node_ptr = nullptr;
-		for (Entity* jump_node : parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_node_entity_ptrs)
+		auto origin = parent_entity_ptr->c_drawable_ptr->in_system_ptr;
+		auto origin_jump_node_ptr = find_jump_node(origin, destination_system);
+		if (!intersystem || !origin_jump_node_ptr ||
+			!origin_jump_node_ptr->c_collidable_ptr->point_collides(parent_entity_ptr->c_drawable_ptr->sprite.getPosition()))
 		{
-			if (jump_node->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr == destination_system)
-			{
-				origin_jump_node_ptr = jump_node;
-				break;
-			}
+			destination = nullptr;
+			return;
 		}
 
-		if (origin_jump_node_ptr != nullptr and origin_jump_node_ptr->c_collidable_ptr->point_collides(parent_entity_ptr->c_drawable_ptr->sprite.getPosition()))
+		if (charge == 100.0f)
 		{
-			if (charge == 100.0f)
+			Vector2d destination_node_pos = origin_jump_node_ptr->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->sprite.getPosition();
+			parent_entity_ptr->c_drawable_ptr->sprite.setPosition(destination_node_pos);
+
+			optional<Icon>& icon_opt = parent_entity_ptr->c_drawable_ptr->icon;
+
+			if (icon_opt)
 			{
-				// intersystem jump
-
-				Vector2d destination_node_pos = origin_jump_node_ptr->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->sprite.getPosition();
-				parent_entity_ptr->c_drawable_ptr->sprite.setPosition(destination_node_pos);
-
-				optional<Icon>& icon_opt = parent_entity_ptr->c_drawable_ptr->icon;
-
-				if (icon_opt)
-				{
-					icon_opt->sprite.setPosition(destination_node_pos);
-				}
-
-				destination = std::nullptr_t();
-				charge = 0.0f;
-
-				// change drawable, spacecraft and jump inhibition entity ptrs in star system entities
-
-				{
-					auto& drawable_entity_ptrs = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->drawable_entity_ptrs; // remove from system drawable entities
-
-					auto iter = drawable_entity_ptrs.begin();
-					while (true)
-					{
-						if (*iter == parent_entity_ptr)
-						{
-							drawable_entity_ptrs.erase(iter);
-							break;
-						}
-
-						++iter;
-					}
-				}
-
-				if (parent_entity_ptr->c_spacecraft_ptr != nullptr)
-				{
-					auto& spacecraft_entity_ptrs = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->spacecraft_entity_ptrs; // remove from system spacecraft entities
-
-					auto iter = spacecraft_entity_ptrs.begin();
-					while (true)
-					{
-						if (*iter == parent_entity_ptr)
-						{
-							spacecraft_entity_ptrs.erase(iter);
-							break;
-						}
-
-						++iter;
-					}
-				}
-
-				if (parent_entity_ptr->c_jump_inhibition_field_ptr != nullptr)
-				{
-					auto& jump_inhib_field_entity_ptrs = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs; // remove from system jump inhib field entities
-
-					auto iter = jump_inhib_field_entity_ptrs.begin();
-					while (true)
-					{
-						if (*iter == parent_entity_ptr)
-						{
-							jump_inhib_field_entity_ptrs.erase(iter);
-							break;
-						}
-
-						++iter;
-					}
-				}
-
-				parent_entity_ptr->c_drawable_ptr->in_system_ptr = destination_system; // change in system ptr
-
-				// add itself to new system pointer vectors
-
-				destination_system->c_star_system_ptr->drawable_entity_ptrs.emplace_back(parent_entity_ptr);
-
-				if (parent_entity_ptr->c_spacecraft_ptr != nullptr)
-				{
-					destination_system->c_star_system_ptr->spacecraft_entity_ptrs.emplace_back(parent_entity_ptr);
-				}
-				
-				if (parent_entity_ptr->c_jump_inhibition_field_ptr != nullptr)
-				{
-					destination_system->c_star_system_ptr->jump_inhibition_entity_ptrs.emplace_back(parent_entity_ptr);
-				}
+				icon_opt->sprite.setPosition(destination_node_pos);
 			}
+
+			destination = std::nullptr_t();
+			charge = 0.0f;
+
+			auto& from = *origin->c_star_system_ptr;
+			auto& to = *destination_system->c_star_system_ptr;
+			auto transfer = [&](vector<Entity*>& source, vector<Entity*>& dest)
+			{
+				std::erase(source, parent_entity_ptr);
+				dest.push_back(parent_entity_ptr);
+			};
+			transfer(from.drawable_entity_ptrs, to.drawable_entity_ptrs);
+			if (parent_entity_ptr->c_spacecraft_ptr)
+				transfer(from.spacecraft_entity_ptrs, to.spacecraft_entity_ptrs);
+			if (parent_entity_ptr->c_jump_inhibition_field_ptr)
+				transfer(from.jump_inhibition_entity_ptrs, to.jump_inhibition_entity_ptrs);
+			parent_entity_ptr->c_drawable_ptr->in_system_ptr = destination_system;
 		}
 	}
 }
@@ -1391,51 +1360,32 @@ void Component::Spacecraft::Destroy()
 void Component::Spacecraft::Process_orders()
 {
 	current_order = get_current_order();
+	if (!current_order) return;
 
-	if (current_order != nullptr)
+	if (current_order->state == Order_Status::Unopened)
+		current_order->Execute(parent_entity_ptr);
+	else if (current_order->state == Order_Status::In_Progress)
+		current_order->Check_if_finished(parent_entity_ptr);
+
+	// Siblings depend on the failed leg. Discard its entire plan, preserving later commands.
+	if (current_order->state == Order_Status::Failed)
 	{
-		switch (current_order->state)
-		{
-			case Order_Status::Unopened:
-			{
-				current_order->Execute(parent_entity_ptr);
-			}
-			break;
-
-			case Order_Status::In_Progress:
-			{
-				current_order->Check_if_finished(parent_entity_ptr);
-			}
-			break;
-
-			//case Order_Status::Finished:
-			//{
-
-			//}
-			//break;
-		}
-
-		Order& toplevel_standing_order = Orders.front();
-
-		if (toplevel_standing_order.state == Order_Status::Finished)
-		{
-			Orders.erase(Orders.begin());
-		}
-		else
-		{
-			toplevel_standing_order.Delete_Finished_Suborders();
-		}
+		current_order->Clear(parent_entity_ptr);
+		Orders.pop_front();
 	}
+	else if (Orders.front().state == Order_Status::Finished)
+		Orders.pop_front();
+	else
+		Orders.front().Delete_Finished_Suborders();
+	current_order = nullptr;
 }
 
-void Component::Spacecraft::Clear_Orders() // We MUST use this function to properly clear all orders, DO NOT just call Spacecraft::Orders.clear()!!!
+void Component::Spacecraft::Clear_Orders()
 {
-	if (Orders.empty() == false)
-	{
-		Order* current_order_ptr = get_current_order();
-		current_order_ptr->Clear(parent_entity_ptr);
-		Orders.clear();
-	}
+	// Cancel the active leaf before discarding its outstanding component requests.
+	if (auto leaf = get_current_order()) leaf->Clear(parent_entity_ptr);
+	Orders.clear();
+	current_order = nullptr;
 }
 
 Order* Component::Spacecraft::get_current_order()

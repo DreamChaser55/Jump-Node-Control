@@ -322,24 +322,12 @@ string get_order_state_string(const Order_Status state)
 {
 	switch (state)
 	{
-		case Order_Status::Unopened:
-		{
-			return "Unopened";
-		}
-		break;
-
-		case Order_Status::In_Progress:
-		{
-			return "In Progress";
-		}
-		break;
-
-		case Order_Status::Finished:
-		{
-			return "Finished";
-		}
-		break;
+		case Order_Status::Unopened: return "Unopened";
+		case Order_Status::In_Progress: return "In Progress";
+		case Order_Status::Finished: return "Finished";
+		case Order_Status::Failed: return "Failed";
 	}
+	return "Unknown";
 }
 
 class get_order_string
@@ -464,7 +452,8 @@ public:
 	void Check_if_finished(Entity* parent_entity_ptr)
 	{
 		order_finish_checker finish_checker{parent_entity_ptr};
-		state = visit(finish_checker, data);
+		auto result = visit(finish_checker, data);
+		if (state != Order_Status::Failed) state = result;
 	}
 
 	void Clear(Entity* parent_entity_ptr)
@@ -477,8 +466,8 @@ public:
 	void Execute(Entity* parent_entity_ptr)
 	{
 		order_executor executor{parent_entity_ptr};
-		visit(executor, data);
 		state = Order_Status::In_Progress;
+		visit(executor, data);
 	}
 };
 

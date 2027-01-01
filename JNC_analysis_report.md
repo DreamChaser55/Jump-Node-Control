@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 7 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 8 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -121,6 +121,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 **Fix.** Define the intended rule for self-inhibition. Either exclude the emitter or require it to disable the field or travel directly by sublight. Use one query for planning and final validation. Both `Functions.h:139–143,318–322` and `ECS.h:1199–1204` ignore the field's `active` flag. Recheck the origin while charging if fields can move.
 
 ### H8 · Unsupported moves can block the queue or access missing components
+
+**Fixed in H8.** Moves validate the destination and capabilities before replacing a queue and again at execution. A failed leaf cancels its dependent plan. Engines and orders share the arrival tolerance. Unit-cost routes use breadth-first search with explicit no-path handling. `movement_failures` covers invalid and queued moves, engine-only and drive-only ships, missing links, disabled intersystem travel and a successful transfer.
 
 **Reproduced.** A move to `(2 AU, 0)` in a single system of radius 1 AU, followed by a valid move, left both orders queued after 100 ticks. The first was still in progress with no children. `Functions.h:102–115,279–287` creates no plan outside systems, `Classes.h:474–479` marks execution in progress anyway, and `ECS.h:1367–1404` only polls for completion.
 

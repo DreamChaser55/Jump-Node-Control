@@ -11,92 +11,90 @@ string order_data::move::get_string() const
 	return "Destination: " + format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y);
 }
 
-void order_data::move::clear(Entity* parent_entity_arg)
+void order_data::move::clear(Entity*)
 {
-	//TO DO
+	// Only leaf orders own engine or drive destinations.
 }
 
-// find route between origin and destination systems using Dijkstra's algorithm
-// returned route DOES NOT INCLUDE the origin system, but INCLUDES the destination system
-vector<Entity*> find_route(Entity* origin_system, Entity* destination_system)
+// Every edge costs one jump. A successful path excludes the origin and includes the destination.
+optional<vector<Entity*>> find_route(Entity* origin, Entity* destination)
 {
-	unordered_set<Entity*> Unvisited_system_ptrs;
-	unordered_map<Entity*, int> System_ptr_distance_map;
-	unordered_map<Entity*, Entity*> Previous_system_ptr; // previous system in route from origin
+	if (!origin || !destination || !origin->c_star_system_ptr || !destination->c_star_system_ptr)
+		return std::nullopt;
 
-	auto system_count = Systems.size(); // reserve memory in data structures
-	Unvisited_system_ptrs.reserve(system_count);
-	System_ptr_distance_map.reserve(system_count);
-	Previous_system_ptr.reserve(system_count);
-
-	for (Entity* system_entity : Systems) // place initial data in structures
+	unordered_map<Entity*, Entity*> previous{{origin, nullptr}};
+	vector<Entity*> pending{origin};
+	for (size_t i = 0; i < pending.size(); ++i)
 	{
-		Unvisited_system_ptrs.emplace(system_entity); // initially all systems are unvisited
-		System_ptr_distance_map.emplace(system_entity, INT_MAX); // initially jump distance from origin to all systems is INT_MAX
-		Previous_system_ptr.emplace(system_entity, nullptr); // initially all systems do not have previous system in route from origin
-	}
-
-	System_ptr_distance_map[origin_system] = 0; // initialize origin system distance to 0
-
-	bool stop = false; //stays false until destination system is found
-
-	while (Unvisited_system_ptrs.empty() == false and stop == false) //if destination is not yet found and there are still unvisited systems
-	{
-		// find unvisited system with the lowest distance from origin, set as current system
-		Entity* current_system = *std::min_element(Unvisited_system_ptrs.begin(), Unvisited_system_ptrs.end(), [&](Entity* system1, Entity* system2)
+		auto system = pending[i];
+		if (system == destination)
 		{
-			return System_ptr_distance_map[system1] < System_ptr_distance_map[system2];
-		});
-
-		for (Entity* jn_ptr : current_system->c_star_system_ptr->jump_node_entity_ptrs) // for all jump nodes in the current system
-		{
-			Entity* neighbour_system = jn_ptr->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr; // find node's destination system - neighbour system
-
-			if (Unvisited_system_ptrs.find(neighbour_system) != Unvisited_system_ptrs.end()) // if neighbour system is unvisited
-			{
-				int alt_dist = System_ptr_distance_map[current_system] + 1; //determine distance if jumping from current system
-
-				if (alt_dist < System_ptr_distance_map[neighbour_system]) //if this distance lower than current value in the distance map
-				{
-					//set this distance as new value and add current system as neighbour's previous system in route from origin
-					System_ptr_distance_map[neighbour_system] = alt_dist;
-					Previous_system_ptr[neighbour_system] = current_system;
-				}
-			}
+			vector<Entity*> route;
+			for (auto step = destination; step != origin; step = previous.at(step))
+				route.push_back(step);
+			std::reverse(route.begin(), route.end());
+			return route;
 		}
 
-		Unvisited_system_ptrs.erase(current_system); // erase current system from unvisited systems
-
-		if (current_system == destination_system) // if current system is the destination system, stop the loop
+		for (Entity* node : system->c_star_system_ptr->jump_node_entity_ptrs)
 		{
-			stop = true;
+			Entity* next = linked_system(node);
+			if (next && next->c_star_system_ptr && previous.emplace(next, system).second)
+				pending.push_back(next);
 		}
 	}
+	return std::nullopt;
+}
 
-	// loop finished, computing route..
+bool can_move_sublight(const Entity& ship)
+{
+	auto engines = ship.c_engines_ptr;
+	return ship.c_dynamic_ptr && engines && engines->max_speed > 0 && engines->acceleration > 0;
+}
 
-	vector<Entity*> route;
+bool has_arrived(const Entity& ship, Vector2d destination)
+{
+	double tolerance = ship.c_engines_ptr ? ship.c_engines_ptr->arrival_tolerance() : 0.0;
+	return point_distance(destination, ship.c_drawable_ptr->sprite.getPosition()) <= tolerance;
+}
 
-	route.emplace_back(destination_system); // first place destination system in route
-	Entity* current_system_in_route = destination_system;
+bool can_move_to(const Entity& ship, Vector2d goal, vector<Entity*>* planned_route = nullptr)
+{
+	if (!ship.c_spacecraft_ptr || !ship.c_drawable_ptr) return false;
+	auto origin = ship.c_drawable_ptr->in_system_ptr;
+	auto system = find_system_at(goal);
+	if (!origin || !system) return false;
 
-	while (true) // then follow Previous_system_ptr map from destination system to origin system, placing systems in route
+	const auto drive = ship.c_jump_drive_ptr;
+	if (system != origin)
 	{
-		Entity* previous_system = Previous_system_ptr[current_system_in_route];
-		if (previous_system == origin_system)
-		{
-			break;
-		}
-		else
-		{
-			route.emplace_back(previous_system);
-			current_system_in_route = previous_system;
-		}
+		// Nodes have inhibition fields. Ships must be able to approach them by sublight.
+		if (!can_move_sublight(ship) || !drive || !drive->intersystem || !drive->can_charge()) return false;
+		auto route = find_route(origin, system);
+		if (!route) return false;
+		if (planned_route) *planned_route = std::move(*route);
+		return true;
 	}
 
-	std::reverse(route.begin(), route.end()); // reverse route (we filled it backwards - from destination system to origin system)
+	if (can_move_sublight(ship) || has_arrived(ship, goal)) return true;
+	const auto start = ship.c_drawable_ptr->sprite.getPosition();
+	const double distance = point_distance(start, goal);
+	return drive && drive->can_charge() && drive->valid_range(drive->min_range, drive->max_range) &&
+		distance >= drive->min_range && distance <= drive->max_range &&
+		!inhibiting_field_at(ship, start) && !inhibiting_field_at(ship, goal);
+}
 
-	return route;
+bool issue_move(Entity& ship, Vector2d goal, bool append)
+{
+	if (!can_move_to(ship, goal)) return false;
+	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
+	ship.c_spacecraft_ptr->Orders.emplace_back(Order_Type::move, order_data::move{goal});
+	return true;
+}
+
+void fail_move(Entity* ship)
+{
+	ship->c_spacecraft_ptr->current_order->state = Order_Status::Failed;
 }
 
 constexpr double jump_clearance = 100.0;
@@ -118,143 +116,73 @@ optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d c
 	return approach;
 }
 
-void order_data::move::execute(Entity* parent_entity_arg)
+void order_data::move::execute(Entity* ship)
 {
-	Entity* destination_closest_system = *std::min_element(Systems.begin(), Systems.end(), [&](const Entity* system1, const Entity* system2)
+	vector<Entity*> route;
+	if (!can_move_to(*ship, destination, &route)) return fail_move(ship);
+	auto system = ship->c_drawable_ptr->in_system_ptr;
+	auto& children = ship->c_spacecraft_ptr->current_order->Suborders;
+	if (!route.empty())
 	{
-		double dist_to_system1 = point_squared_distance(destination, system1->c_drawable_ptr->sprite.getPosition());
-		double dist_to_system2 = point_squared_distance(destination, system2->c_drawable_ptr->sprite.getPosition());
-
-		return dist_to_system1 < dist_to_system2;
-	});
-
-	double distance_from_closest_system = point_distance(destination_closest_system->c_drawable_ptr->sprite.getPosition(), destination);
-	if (distance_from_closest_system <= destination_closest_system->c_star_system_ptr->radius) //destination not in interstellar space
-	{
-		if (destination_closest_system->get_reference().id == parent_entity_arg->c_drawable_ptr->in_system_ptr->get_reference().id) // destination in the same system
+		for (Entity* next : route)
 		{
-			if (parent_entity_arg->c_jump_drive_ptr == nullptr) // if entity does not have a jump drive
-			{
-				// move sublight
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move_sublight,
-																						   order_data::move_sublight{destination});
-			}
-			else // jump drive detected
-			{
-				double distance = point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition());
-
-				if (distance <= parent_entity_arg->c_jump_drive_ptr->min_range) // too close for jumping
-				{
-					// move sublight
-					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move_sublight,
-																		   order_data::move_sublight{destination});
-				}
-				else if (distance <= parent_entity_arg->c_jump_drive_ptr->max_range) // destination in jump range
-				{
-					const auto start = parent_entity_arg->c_drawable_ptr->sprite.getPosition();
-					auto& children = parent_entity_arg->c_spacecraft_ptr->current_order->Suborders;
-					if (Entity* field = inhibiting_field_at(*parent_entity_arg, start))
-					{
-						// Reverse the approach calculation to leave the field towards the goal.
-						auto escape = jump_approach_point(destination, start,
-							field->c_drawable_ptr->sprite.getPosition(), field->c_jump_inhibition_field_ptr->radius);
-						if (escape && point_distance(*escape, destination) > parent_entity_arg->c_jump_drive_ptr->min_range)
-						{
-							distance_before_leg = distance;
-							children.emplace_back(Order_Type::move_sublight, order_data::move_sublight{*escape});
-						}
-						else
-							children.emplace_back(Order_Type::move_sublight, order_data::move_sublight{destination});
-					}
-					else
-						children.emplace_back(Order_Type::jump_intrasystem, order_data::jump_intrasystem{destination});
-				}
-				else
-				{
-					// Keep only the next leg. The parent plans again from the actual arrival point.
-					const auto& drive = *parent_entity_arg->c_jump_drive_ptr;
-					if (!Component::Jump_Drive::valid_range(drive.min_range, drive.max_range)) return;
-
-					const auto start = parent_entity_arg->c_drawable_ptr->sprite.getPosition();
-					const auto waypoint = start + (destination - start) * (drive.max_range * 0.98 / distance);
-					if (point_distance(waypoint, destination) >= distance ||
-						point_distance(start, waypoint) > drive.max_range) return;
-
-					distance_before_leg = distance;
-					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(
-						Order_Type::move, order_data::move{waypoint});
-				}
-			}
+			auto node = find_jump_node(system, next);
+			if (!node) return fail_move(ship);
+			children.emplace_back(Order_Type::move, move{node->c_drawable_ptr->sprite.getPosition()});
+			children.emplace_back(Order_Type::jump_intersystem, jump_intersystem{next});
+			system = next;
 		}
-		else // destination in another system
-		{
-			// plan intersystem route
-
-			Entity* jump_node = nullptr;
-			for (Entity* jn : parent_entity_arg->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_node_entity_ptrs)
-			{
-				if (jn->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr->get_reference().id == destination_closest_system->get_reference().id)
-				{
-					jump_node = jn;
-					break;
-				}
-			}
-
-			if (jump_node != nullptr) // jump node to destination found in the current system
-			{
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move, // move to node
-																						   order_data::move{jump_node->c_drawable_ptr->sprite.getPosition()});
-
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::jump_intersystem, // jump through node
-																						   order_data::jump_intersystem{jump_node->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr});
-
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move, // move to final destination
-																						   order_data::move{destination});
-			}
-			else // jump node to destination NOT found in the current system
-			{
-				vector<Entity*> route = find_route(parent_entity_arg->c_drawable_ptr->in_system_ptr, destination_closest_system); // find route using Dijkstra's algorithm
-
-				// starting from current system, follow the route and place orders to move to the node to the next system and jump through
-				Entity* current_system = parent_entity_arg->c_drawable_ptr->in_system_ptr;
-				for (Entity* sys : route)
-				{
-					auto& nodes = current_system->c_star_system_ptr->jump_node_entity_ptrs;
-					Entity* node = *std::find_if(nodes.begin(), nodes.end(), [&](Entity* nd)
-					{
-						return nd->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr == sys;
-					});
-
-					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move, // move to node
-																							   order_data::move{node->c_drawable_ptr->sprite.getPosition()});
-
-					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::jump_intersystem, // jump through node
-																							   order_data::jump_intersystem{sys});
-
-					current_system = sys;
-				}
-
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move, // move to final destination
-																						   order_data::move{destination});
-			}
-		}
+		children.emplace_back(Order_Type::move, move{destination});
+		return;
 	}
+
+	if (has_arrived(*ship, destination)) return;
+	const auto start = ship->c_drawable_ptr->sprite.getPosition();
+	const auto distance = point_distance(start, destination);
+	auto drive = ship->c_jump_drive_ptr;
+	if (!drive || !drive->can_charge() || !drive->valid_range(drive->min_range, drive->max_range) ||
+		distance < drive->min_range)
+	{
+		children.emplace_back(Order_Type::move_sublight, move_sublight{destination});
+	}
+	else if (distance > drive->max_range)
+	{
+		// Keep only the next leg. The parent plans again from the actual arrival point.
+		const auto waypoint = start + (destination - start) * (drive->max_range * 0.98 / distance);
+		if (point_distance(waypoint, destination) >= distance || point_distance(start, waypoint) > drive->max_range)
+			return fail_move(ship);
+		distance_before_leg = distance;
+		children.emplace_back(Order_Type::move, move{waypoint});
+	}
+	else if (Entity* field = inhibiting_field_at(*ship, start))
+	{
+		// Reverse the approach calculation to leave the field towards the goal.
+		auto escape = jump_approach_point(destination, start,
+			field->c_drawable_ptr->sprite.getPosition(), field->c_jump_inhibition_field_ptr->radius);
+		if (escape && point_distance(*escape, destination) > drive->min_range)
+		{
+			distance_before_leg = distance;
+			children.emplace_back(Order_Type::move_sublight, move_sublight{*escape});
+		}
+		else
+			children.emplace_back(Order_Type::move_sublight, move_sublight{destination});
+	}
+	else
+		children.emplace_back(Order_Type::jump_intrasystem, jump_intrasystem{destination});
 }
 
-bool order_data::move::is_finished(Entity* parent_entity_arg)
+bool order_data::move::is_finished(Entity* ship)
 {
-	if (distance_before_leg)
+	if (has_arrived(*ship, destination)) return true;
+	double remaining = point_distance(destination, ship->c_drawable_ptr->sprite.getPosition());
+	if (!distance_before_leg || remaining >= *distance_before_leg)
 	{
-		double remaining = point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition());
-		if (remaining >= *distance_before_leg) return true;
-		distance_before_leg.reset();
-		execute(parent_entity_arg);
+		fail_move(ship);
 		return false;
 	}
-
-	return (holds_alternative<std::nullptr_t>(parent_entity_arg->c_jump_drive_ptr->destination) and
-			parent_entity_arg->c_engines_ptr->destination.has_value() == false and
-			point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition()) < 10.0);
+	distance_before_leg.reset();
+	execute(ship);
+	return false;
 }
 
 	// jump_intrasystem order
@@ -266,21 +194,35 @@ string order_data::jump_intrasystem::get_string() const
 
 void order_data::jump_intrasystem::clear(Entity* parent_entity_arg)
 {
-	parent_entity_arg->c_jump_drive_ptr->destination = std::nullptr_t();
+	if (auto drive = parent_entity_arg->c_jump_drive_ptr) drive->destination = nullptr;
 }
 
 void order_data::jump_intrasystem::execute(Entity* parent_entity_arg)
 {
-	parent_entity_arg->c_jump_drive_ptr->destination = destination;
+	auto drive = parent_entity_arg->c_jump_drive_ptr;
+	if (!drive || !drive->can_charge() || !can_move_to(*parent_entity_arg, destination) ||
+		find_system_at(destination) != parent_entity_arg->c_drawable_ptr->in_system_ptr)
+		return fail_move(parent_entity_arg);
+	drive->destination = destination;
 }
 
 bool order_data::jump_intrasystem::is_finished(Entity* ship) const
 {
+	if (!ship->c_jump_drive_ptr)
+	{
+		fail_move(ship);
+		return false;
+	}
 	auto& drive = *ship->c_jump_drive_ptr;
 	if (!holds_alternative<std::nullptr_t>(drive.destination)) return false;
 
 	const auto start = ship->c_drawable_ptr->sprite.getPosition();
-	if (point_distance(destination, start) < 10.0) return true;
+	if (has_arrived(*ship, destination)) return true;
+	if (!can_move_sublight(*ship) || find_system_at(destination) != ship->c_drawable_ptr->in_system_ptr)
+	{
+		fail_move(ship);
+		return false;
+	}
 
 	auto& children = ship->c_spacecraft_ptr->current_order->Suborders;
 	Entity* field = inhibiting_field_at(*ship, destination);
@@ -300,22 +242,31 @@ bool order_data::jump_intrasystem::is_finished(Entity* ship) const
 
 string order_data::jump_intersystem::get_string() const
 {
+	if (!destination_system || !destination_system->c_selectable_ptr) return "Destination system unavailable";
 	return "Destination system: " + destination_system->c_selectable_ptr->name;
 }
 
 void order_data::jump_intersystem::clear(Entity* parent_entity_arg)
 {
-	parent_entity_arg->c_jump_drive_ptr->destination = std::nullptr_t();
+	if (auto drive = parent_entity_arg->c_jump_drive_ptr) drive->destination = nullptr;
 }
 
-void order_data::jump_intersystem::execute(Entity* parent_entity_arg)
+void order_data::jump_intersystem::execute(Entity* ship)
 {
-	parent_entity_arg->c_jump_drive_ptr->destination = destination_system;
+	auto drive = ship->c_jump_drive_ptr;
+	if (!drive || !drive->intersystem || !drive->can_charge() ||
+		!find_jump_node(ship->c_drawable_ptr->in_system_ptr, destination_system))
+		return fail_move(ship);
+	drive->destination = destination_system;
 }
 
-bool order_data::jump_intersystem::is_finished(Entity* parent_entity_arg) const
+bool order_data::jump_intersystem::is_finished(Entity* ship) const
 {
-	return (holds_alternative<std::nullptr_t>(parent_entity_arg->c_jump_drive_ptr->destination) and parent_entity_arg->c_drawable_ptr->in_system_ptr == destination_system);
+	auto drive = ship->c_jump_drive_ptr;
+	if (drive && !holds_alternative<std::nullptr_t>(drive->destination)) return false;
+	if (ship->c_drawable_ptr->in_system_ptr == destination_system) return true;
+	fail_move(ship);
+	return false;
 }
 
 	// colonize order
@@ -381,20 +332,25 @@ string order_data::move_sublight::get_string() const
 	return "Destination: " + format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y);
 }
 
-void order_data::move_sublight::clear(Entity* parent_entity_arg)
+void order_data::move_sublight::clear(Entity* ship)
 {
-	parent_entity_arg->c_engines_ptr->Stop();
+	if (ship->c_engines_ptr && ship->c_dynamic_ptr) ship->c_engines_ptr->Stop();
 }
 
-void order_data::move_sublight::execute(Entity* parent_entity_arg)
+void order_data::move_sublight::execute(Entity* ship)
 {
-	parent_entity_arg->c_engines_ptr->destination = destination;
+	if (!can_move_sublight(*ship) || !ship->c_drawable_ptr->in_system_ptr ||
+		find_system_at(destination) != ship->c_drawable_ptr->in_system_ptr)
+		return fail_move(ship);
+	ship->c_engines_ptr->destination = destination;
 }
 
-bool order_data::move_sublight::is_finished(Entity* parent_entity_arg) const
+bool order_data::move_sublight::is_finished(Entity* ship) const
 {
-	return (parent_entity_arg->c_engines_ptr->destination.has_value() == false and
-			point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition()) < 10.0);
+	if (can_move_sublight(*ship) && ship->c_engines_ptr->destination) return false;
+	if (has_arrived(*ship, destination)) return true;
+	fail_move(ship);
+	return false;
 }
 
 	// attack order
@@ -1101,14 +1057,7 @@ void DrawGUI()
 							ImGui::Begin("Context_Menu");
 							if (ImGui::Button("Move Here"))
 							{
-								if (keyboard.Key_LSHIFT.pressed_down == false) // if left SHIFT not pressed down, first clear all orders from the selected spacecraft
-								{
-									selected_entity_ptr->c_spacecraft_ptr->Clear_Orders();
-								}
-
-								selected_entity_ptr->c_spacecraft_ptr->Orders.emplace_back(Order_Type::move,
-																						   order_data::move{ScreenPixelToWorld(Context_Menu::screen_px_position)});
-
+								issue_move(*selected_entity_ptr, context_world_position, keyboard.Key_LSHIFT.pressed_down);
 								Context_Menu::open = false;
 							}
 							ImGui::End();
@@ -1184,6 +1133,7 @@ void DrawGUI()
 							case Order_Type::jump_intersystem:
 							{
 								auto& jump_intersystem_data = get<order_data::jump_intersystem>(order.data);
+								if (!jump_intersystem_data.destination_system) break;
 								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 1.0f, 1.0f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
 								jump_intersystem_data.destination_system->c_drawable_ptr->sprite.getPosition(), 0.0, {system_radius/5.0, system_radius / 5.0}}.Enqueue();
 
@@ -1355,17 +1305,6 @@ void Process_Mouse_Buttons()
 	{
 		if (imgui_io.WantCaptureMouse == false)
 		{
-			if (keyboard.Key_LSHIFT.pressed_down == false) // if left SHIFT not pressed down, first clear all orders from selected entities
-			{
-				for (Entity* selected_entity : selection.selected_entities_ptrs)
-				{
-					if (selected_entity->c_spacecraft_ptr != nullptr)
-					{
-						selected_entity->c_spacecraft_ptr->Clear_Orders();
-					}
-				}
-			}
-
 			Entity* spacecraft_clicked_on = nullptr; // find if player right-clicked on any spacecraft
 
 			for (Entity& entity : Entity::Colony)
@@ -1385,19 +1324,16 @@ void Process_Mouse_Buttons()
 			{
 				for (Entity* selected_entity : selection.selected_entities_ptrs)
 				{
-					if (selected_entity->c_spacecraft_ptr != nullptr)
-					{
-						selected_entity->c_spacecraft_ptr->Orders.emplace_back(Order_Type::move,
-																			   order_data::move{mouse.world_position});
-					}
+					issue_move(*selected_entity, mouse.world_position, keyboard.Key_LSHIFT.pressed_down);
 				}
 			}
 			else // spacecraft clicked on, give attack order to selected entities
 			{
 				for (Entity* selected_entity : selection.selected_entities_ptrs)
 				{
-					if (selected_entity->c_weapons_ptr != nullptr)
+					if (selected_entity->c_spacecraft_ptr && selected_entity->c_weapons_ptr)
 					{
+						if (!keyboard.Key_LSHIFT.pressed_down) selected_entity->c_spacecraft_ptr->Clear_Orders();
 						selected_entity->c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack,
 																			   order_data::attack{spacecraft_clicked_on->get_reference()});
 					}
