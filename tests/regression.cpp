@@ -152,13 +152,13 @@ void bounded_jump_plan()
 	builder->Step();
 	CHECK(ship->c_spacecraft_ptr->operational());
 	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(Order_Type::move, order_data::move{{100000, 0}});
+	orders.emplace_back(order_data::move{{100000, 0}});
 	ship->c_spacecraft_ptr->Process_orders();
 	CHECK(orders.front().Suborders.size() == 1);
 	ship->c_spacecraft_ptr->Clear_Orders();
 
 	Vector2d goal{AU * 0.55, 0};
-	orders.emplace_back(Order_Type::move, order_data::move{goal});
+	orders.emplace_back(order_data::move{goal});
 	for (int i = 0; i < 30 && !orders.empty(); ++i)
 	{
 		ship->c_spacecraft_ptr->Process_orders();
@@ -208,10 +208,10 @@ void inhibited_approach()
 	{
 		auto ship = make_traveler({start, 0});
 		auto& orders = ship->c_spacecraft_ptr->Orders;
-		orders.emplace_back(Order_Type::move, order_data::move{{0, 0}});
+		orders.emplace_back(order_data::move{{0, 0}});
 		for (int i = 0; i < 3; ++i) travel_tick(ship);
 		auto leaf = orders.front().get_current_order();
-		if (start == 5050.) CHECK(leaf->type == Order_Type::move_sublight);
+		if (start == 5050.) CHECK(leaf->type() == Order_Type::move_sublight);
 		else CHECK(get<order_data::jump_intrasystem>(leaf->data).destination.x == 5100.);
 		for (int i = 0; i < 3000 && !orders.empty(); ++i) travel_tick(ship);
 		CHECK(orders.empty());
@@ -220,7 +220,7 @@ void inhibited_approach()
 	auto overlap = add_field({5100, 0}, 250.);
 	auto ship = make_traveler({8000, 0});
 	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(Order_Type::move, order_data::move{{0, 0}});
+	orders.emplace_back(order_data::move{{0, 0}});
 	for (int i = 0; i < 4500 && !orders.empty(); ++i) travel_tick(ship);
 	CHECK(orders.empty());
 	field->c_jump_inhibition_field_ptr->Destroy();
@@ -233,7 +233,7 @@ void mobile_inhibitors()
 	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 1500., true);
 	Vector2d goal{30000, 10000};
 	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(Order_Type::move, order_data::move{goal});
+	orders.emplace_back(order_data::move{goal});
 	for (int i = 0; i < 10 && !orders.empty(); ++i) travel_tick(ship);
 	CHECK(orders.empty());
 	CHECK(ship->c_drawable_ptr->sprite.getPosition() == goal);
@@ -267,7 +267,7 @@ void movement_failures()
 	CHECK(issue_move(*ship, valid, false));
 	CHECK(!issue_move(*ship, gap, false));
 	CHECK(orders.size() == 1 && get<order_data::move>(orders.front().data).destination == valid);
-	orders.emplace_front(Order_Type::move, order_data::move{gap});
+	orders.emplace_front(order_data::move{gap});
 	auto drive = ship->c_jump_drive_ptr;
 	ship->c_jump_drive_ptr = nullptr;
 	for (int i = 0; i < 150 && !orders.empty(); ++i)
@@ -971,7 +971,7 @@ void construction_lifecycle()
 	design.Turrets.push_back({"beam", Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, {0, 0}});
 	entityTemplateMap["fixture"] = design;
 	auto start = [](Entity* builder) {
-		builder->c_spacecraft_ptr->Orders.emplace_back(Order_Type::construct, order_data::construct{"fixture", {0, 0}});
+		builder->c_spacecraft_ptr->Orders.emplace_back(order_data::construct{"fixture", {0, 0}});
 		Process_ECS();
 		auto hull = builder->c_constructor_ptr->build_target.resolve();
 		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
@@ -1227,6 +1227,16 @@ void system_membership()
 	CHECK(system.jump_inhibition_entity_ptrs.empty() && system.drawable_entity_ptrs.empty());
 }
 
+void order_kinds()
+{
+	static_assert(!std::is_constructible_v<Order, Order_Type, order_data::move>);
+	Order order{order_data::move{{0, 0}}};
+	CHECK(order.type() == Order_Type::move);
+	order.data = order_data::move_sublight{{10, 0}};
+	CHECK(order.type() == Order_Type::move_sublight);
+	CHECK(get_order_state_string(static_cast<Order_Status>(99)) == "Unknown");
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1272,6 +1282,7 @@ int main() try
 	effect_lighting();
 	sprite_precision();
 	system_membership();
+	order_kinds();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

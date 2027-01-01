@@ -624,7 +624,7 @@ void draw_order_treenode(Order& order)
 
 	ImVec4 color;
 
-	switch (order.type)
+	switch (order.type())
 	{
 		case Order_Type::move:
 		{

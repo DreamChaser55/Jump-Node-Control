@@ -88,7 +88,7 @@ bool issue_move(Entity& ship, Vector2d goal, bool append)
 {
 	if (!can_move_to(ship, goal)) return false;
 	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
-	ship.c_spacecraft_ptr->Orders.emplace_back(Order_Type::move, order_data::move{goal});
+	ship.c_spacecraft_ptr->Orders.emplace_back(order_data::move{goal});
 	return true;
 }
 
@@ -128,11 +128,11 @@ void order_data::move::execute(Entity* ship)
 		{
 			auto node = find_jump_node(system, next);
 			if (!node) return fail_move(ship);
-			children.emplace_back(Order_Type::move, move{node->c_drawable_ptr->sprite.getPosition()});
-			children.emplace_back(Order_Type::jump_intersystem, jump_intersystem{next});
+			children.emplace_back(move{node->c_drawable_ptr->sprite.getPosition()});
+			children.emplace_back(jump_intersystem{next});
 			system = next;
 		}
-		children.emplace_back(Order_Type::move, move{destination});
+		children.emplace_back(move{destination});
 		return;
 	}
 
@@ -143,7 +143,7 @@ void order_data::move::execute(Entity* ship)
 	if (!drive || !drive->can_charge() || !drive->valid_range(drive->min_range, drive->max_range) ||
 		distance < drive->min_range)
 	{
-		children.emplace_back(Order_Type::move_sublight, move_sublight{destination});
+		children.emplace_back(move_sublight{destination});
 	}
 	else if (distance > drive->max_range)
 	{
@@ -152,7 +152,7 @@ void order_data::move::execute(Entity* ship)
 		if (point_distance(waypoint, destination) >= distance || point_distance(start, waypoint) > drive->max_range)
 			return fail_move(ship);
 		distance_before_leg = distance;
-		children.emplace_back(Order_Type::move, move{waypoint});
+		children.emplace_back(move{waypoint});
 	}
 	else if (Entity* field = inhibiting_field_at(*ship, start))
 	{
@@ -162,13 +162,13 @@ void order_data::move::execute(Entity* ship)
 		if (escape && point_distance(*escape, destination) > drive->min_range)
 		{
 			distance_before_leg = distance;
-			children.emplace_back(Order_Type::move_sublight, move_sublight{*escape});
+			children.emplace_back(move_sublight{*escape});
 		}
 		else
-			children.emplace_back(Order_Type::move_sublight, move_sublight{destination});
+			children.emplace_back(move_sublight{destination});
 	}
 	else
-		children.emplace_back(Order_Type::jump_intrasystem, jump_intrasystem{destination});
+		children.emplace_back(jump_intrasystem{destination});
 }
 
 bool order_data::move::is_finished(Entity* ship)
@@ -231,10 +231,10 @@ bool order_data::jump_intrasystem::is_finished(Entity* ship) const
 		auto approach = jump_approach_point(start, destination, field->c_drawable_ptr->sprite.getPosition(),
 										   field->c_jump_inhibition_field_ptr->radius);
 		if (approach && point_distance(start, *approach) > drive.min_range)
-			children.emplace_back(Order_Type::jump_intrasystem, order_data::jump_intrasystem{*approach, false});
+			children.emplace_back(order_data::jump_intrasystem{*approach, false});
 	}
 	// A second field can block the approach. Never recursively retry that jump.
-	children.emplace_back(Order_Type::move_sublight, order_data::move_sublight{destination});
+	children.emplace_back(order_data::move_sublight{destination});
 	return false;
 }
 
@@ -359,7 +359,7 @@ bool issue_attack(Entity& ship, Entity& target, bool append)
 	if (!ship.c_weapons_ptr || !combat_target(&ship, reference)) return false;
 	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
 	auto system = ship.c_drawable_ptr->in_system_ptr->get_reference();
-	ship.c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack, order_data::attack{reference, system});
+	ship.c_spacecraft_ptr->Orders.emplace_back(order_data::attack{reference, system});
 	return true;
 }
 
@@ -1076,7 +1076,7 @@ void DrawGUI()
 
 					void operator()(Order& order)
 					{
-						switch (order.type)
+						switch (order.type())
 						{
 							case Order_Type::move:
 							{
@@ -1370,8 +1370,7 @@ void Process_Keyboard_Input()
 		{
 			if (selected_entity->c_spacecraft_ptr && selected_entity->c_spacecraft_ptr->operational() && selected_entity->c_constructor_ptr)
 			{
-				selected_entity->c_spacecraft_ptr->Orders.emplace_back(Order_Type::construct,
-																	   order_data::construct{"GTSC Faustus",
+				selected_entity->c_spacecraft_ptr->Orders.emplace_back(order_data::construct{"GTSC Faustus",
 																	   mouse.world_position});
 			}
 		}

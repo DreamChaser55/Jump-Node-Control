@@ -134,11 +134,17 @@ struct EntityTemplate
 
 unordered_map<string, EntityTemplate> entityTemplateMap;
 
+enum class Order_Type
+{
+	move, move_sublight, jump_intrasystem, jump_intersystem, construct, colonize, attack
+};
+
 namespace order_data
 {
 	class move
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::move;
 		Vector2d destination;
 		optional<double> distance_before_leg;
 
@@ -161,6 +167,7 @@ namespace order_data
 	class move_sublight
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::move_sublight;
 		Vector2d destination;
 
 		move_sublight()
@@ -182,6 +189,7 @@ namespace order_data
 	class jump_intrasystem
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::jump_intrasystem;
 		Vector2d destination;
 		bool allow_approach = true;
 
@@ -197,6 +205,7 @@ namespace order_data
 	class jump_intersystem
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::jump_intersystem;
 		Entity* destination_system;
 
 		string get_string() const;
@@ -211,6 +220,7 @@ namespace order_data
 	class construct
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::construct;
 		string entity_template; // The template of the entity to build.
 		Vector2d location;
 		bool construction_started = false; // Flag to avoid starting construction multiple times
@@ -232,6 +242,7 @@ namespace order_data
 	class colonize
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::colonize;
 		int64_t target_massive_body_offset;
 
 		string get_string() const;
@@ -246,6 +257,7 @@ namespace order_data
 	class attack
 	{
 	public:
+		static constexpr Order_Type kind = Order_Type::attack;
 		Entity_Ref target;
 		Entity_Ref system;
 		optional<Vector2d> target_position() const;
@@ -260,63 +272,19 @@ namespace order_data
 	};
 }
 
-enum class Order_Type
-{
-	move, move_sublight, jump_intrasystem, jump_intersystem, construct, colonize, attack
-};
-
-string get_order_type_string(const Order_Type type)
+string get_order_type_string(Order_Type type)
 {
 	switch (type)
 	{
-		case Order_Type::move:
-		{
-			return "move";
-		}
-		break;
-
-		case Order_Type::move_sublight:
-		{
-			return "move_sublight";
-		}
-		break;
-
-		case Order_Type::construct:
-		{
-			return "construct";
-		}
-		break;
-
-		case Order_Type::colonize:
-		{
-			return "colonize";
-		}
-		break;
-
-		case Order_Type::jump_intrasystem:
-		{
-			return "jump_intrasystem";
-		}
-		break;
-
-		case Order_Type::jump_intersystem:
-		{
-			return "jump_intersystem";
-		}
-		break;
-
-		case Order_Type::attack:
-		{
-			return "attack";
-		}
-		break;
-
-		default:
-		{
-			return "ERROR: No order type string!!!";
-		}
-		break;
+	case Order_Type::move: return "move";
+	case Order_Type::move_sublight: return "move_sublight";
+	case Order_Type::jump_intrasystem: return "jump_intrasystem";
+	case Order_Type::jump_intersystem: return "jump_intersystem";
+	case Order_Type::construct: return "construct";
+	case Order_Type::colonize: return "colonize";
+	case Order_Type::attack: return "attack";
 	}
+	return "Unknown";
 }
 
 string get_order_state_string(const Order_Status state)
@@ -331,75 +299,11 @@ string get_order_state_string(const Order_Status state)
 	return "Unknown";
 }
 
-class get_order_string
-{
-public:
-
-	template <typename T>
-	string operator()(T& order_data) const
-	{
-		return order_data.get_string();
-	}
-};
-
-class order_finish_checker
-{
-public:
-	Entity* parent_entity_ptr;
-
-	order_finish_checker(Entity* parent_entity_arg) : parent_entity_ptr(parent_entity_arg)
-	{}
-
-	template <typename T>
-	Order_Status operator()(T& order_data)
-	{
-		if (order_data.is_finished(parent_entity_ptr))
-		{
-			return Order_Status::Finished;
-		}
-		else
-		{
-			return Order_Status::In_Progress;
-		}
-	}
-};
-
-class order_cleaner
-{
-public:
-	Entity* parent_entity_ptr;
-
-	order_cleaner(Entity* parent_entity_arg) : parent_entity_ptr(parent_entity_arg)
-	{}
-
-	template <typename T>
-	void operator()(T& order_data)
-	{
-		order_data.clear(parent_entity_ptr);
-	}
-};
-
-class order_executor
-{
-public:
-	Entity* parent_entity_ptr;
-
-	order_executor(Entity* parent_entity_arg) : parent_entity_ptr(parent_entity_arg)
-	{}
-
-	template <typename T>
-	void operator()(T& order_data)
-	{
-		order_data.execute(parent_entity_ptr);
-	}
-};
-
 class Order final
 {
 public:
-	Order_Type type;
 	Order_Status state{Order_Status::Unopened};
-	variant<
+	using Payload = variant<
 		order_data::move,
 		order_data::move_sublight,
 		order_data::jump_intrasystem,
@@ -407,12 +311,16 @@ public:
 		order_data::construct,
 		order_data::colonize,
 		order_data::attack
-			> data;
+		>;
+	Payload data;
 	std::vector<Order> Suborders;
 
-	template <typename T>
-	Order(const Order_Type type_a, T variant_arg) : type(type_a), data(variant_arg)
-	{}
+	explicit Order(Payload payload) : data(std::move(payload)) {}
+
+	Order_Type type() const
+	{
+		return std::visit([](const auto& action) { return action.kind; }, data);
+	}
 
 	Order* get_current_order()
 	{
@@ -428,8 +336,8 @@ public:
 
 	string get_string()
 	{
-		return get_order_type_string(type) + NEWL +
-			visit(get_order_string(), data) + NEWL +
+		return get_order_type_string(type()) + NEWL +
+			std::visit([](const auto& action) { return action.get_string(); }, data) + NEWL +
 			"Suborders #: " + to_string(Suborders.size()) + NEWL +
 			"State: " + get_order_state_string(state);
 	}
@@ -452,23 +360,20 @@ public:
 
 	void Check_if_finished(Entity* parent_entity_ptr)
 	{
-		order_finish_checker finish_checker{parent_entity_ptr};
-		auto result = visit(finish_checker, data);
-		if (state != Order_Status::Failed) state = result;
+		const bool done = std::visit([&](auto& action) { return action.is_finished(parent_entity_ptr); }, data);
+		if (state != Order_Status::Failed) state = done ? Order_Status::Finished : Order_Status::In_Progress;
 	}
 
-	void Clear(Entity* parent_entity_ptr)
+	void Clear(Entity* owner)
 	{
-		order_cleaner cleaner{parent_entity_ptr};
-		visit(cleaner, data);
+		std::visit([&](auto& action) { action.clear(owner); }, data);
 		state = Order_Status::Finished;
 	}
 
-	void Execute(Entity* parent_entity_ptr)
+	void Execute(Entity* owner)
 	{
-		order_executor executor{parent_entity_ptr};
 		state = Order_Status::In_Progress;
-		visit(executor, data);
+		std::visit([&](auto& action) { action.execute(owner); }, data);
 	}
 };
 
