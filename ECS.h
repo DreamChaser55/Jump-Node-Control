@@ -407,8 +407,8 @@ void Component::Drawable::enqueue_sprite()
 	else if (active_sprite == Active_Sprite::Icon && icon) icon->sprite.Enqueue();
 }
 
-// Colonies own the objects. System lists are non-owning indexes, updated together on jumps
-// and before removal. Erase all matches so stale or duplicate membership is recoverable.
+// Colonies own the objects. Register a complete entity after its components are
+// attached, transfer all indexes together on jumps and detach before removal.
 void Entity::set_system(Entity* destination)
 {
 	if (!c_drawable_ptr) return;
@@ -422,7 +422,7 @@ void Entity::set_system(Entity* destination)
 		if (destination)
 		{
 			auto& entries = destination->c_star_system_ptr->*member;
-			std::erase(entries, this);
+			if (previous && previous != destination) std::erase(entries, this);
 			entries.push_back(this);
 		}
 	};
@@ -972,16 +972,9 @@ void Component::Star_System::Draw_Ordnance()
 	for (auto& bm : Beams)      bm.Enqueue();
 }
 
-Component::Spacecraft::Spacecraft(Entity* parent_entity_ptr_arg,
-												   int crew_arg) :
-	Component_Base(parent_entity_ptr_arg),
-	crew(crew_arg)
-{
-	if (parent_entity_ptr->c_drawable_ptr->in_system_ptr != nullptr)
-	{
-		parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->spacecraft_entity_ptrs.emplace_back(parent_entity_ptr);
-	}
-}
+Component::Spacecraft::Spacecraft(Entity* owner, int crew_count) :
+	Component_Base(owner), crew(crew_count)
+{}
 
 Entity* find_system_at(Vector2d position)
 {
@@ -1000,23 +993,10 @@ Entity* find_system_at(Vector2d position)
 	return closest;
 }
 
-Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
-							  Sprite sprite_arg,
-							  optional<Icon> icon_arg) :
-	Component_Base(parent_entity_ptr_arg),
-	sprite(sprite_arg),
-	icon(icon_arg)
+Component::Drawable::Drawable(Entity* owner, Sprite body, optional<Icon> marker) :
+	Component_Base(owner), sprite(std::move(body)), icon(std::move(marker))
 {
-	in_system_ptr = find_system_at(sprite.getPosition());
-	if (in_system_ptr)
-	{
-		in_system_ptr->c_star_system_ptr->drawable_entity_ptrs.emplace_back(parent_entity_ptr);
-	}
-
-	if (icon_arg)
-	{
-		icon->sprite.setPosition(sprite_arg.getPosition());
-	}
+	if (icon) icon->sprite.setPosition(sprite.getPosition());
 }
 
 // No pursuit through nodes. An in-flight weapon also belongs to its launch system.
@@ -1333,16 +1313,9 @@ void Component::Jump_Inhibition_Field::Draw()
 		GetCircleVertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius, 128)}.Enqueue();
 }
 
-Component::Jump_Inhibition_Field::Jump_Inhibition_Field(Entity* parent_entity_ptr_arg,
-														double radius_arg,
-														bool active_arg) :
-	Component_Base(parent_entity_ptr_arg),
-	radius(radius_arg),
-	active(active_arg)
-{
-	if (auto system = parent_entity_ptr->c_drawable_ptr->in_system_ptr)
-		system->c_star_system_ptr->jump_inhibition_entity_ptrs.emplace_back(parent_entity_ptr);
-}
+Component::Jump_Inhibition_Field::Jump_Inhibition_Field(Entity* owner, double field_radius, bool enabled) :
+	Component_Base(owner), radius(field_radius), active(enabled)
+{}
 
 void Component::Jump_Inhibition_Field::Destroy()
 {
@@ -1411,6 +1384,7 @@ Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d locati
 		entity_it->c_builder_ptr->construction_speed_multiplier = entity_template.builder->construction_speed_multiplier;
 	}
 
+	entity_it->set_system(find_system_at(location));
 	return &*entity_it;
 }
 

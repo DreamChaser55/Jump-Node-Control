@@ -1205,80 +1205,35 @@ string name_system(bool unique)
 	throw std::runtime_error("All unique system names in stars.json are in use");
 }
 
-void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_system_entity_ptr)
+Entity* create_jump_node(Entity& system)
 {
-	auto is_leading_to_dest_system = [=](Entity* jump_node_entity)
-	{
-		return jump_node_entity->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr == destination_system_entity_ptr;
-	};
+	const double radius = system.c_star_system_ptr->radius;
+	const auto position = random_point_inside_circle(system.c_drawable_ptr->sprite.getPosition(), radius, radius / 20);
+	auto* node = &*Entity::Colony.emplace();
+	node->c_drawable_ptr = &*Component::Drawable::Colony.emplace(node,
+		Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe,
+			*name_animation_map.at("warpmap"), Blend_Mode::Additive, position, 0, Vector2d(jump_node_radius, jump_node_radius)},
+		Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive,
+			name_texture_atlas_subrect_map.at("icon_node"), Vector2d(20, 20)});
+	node->c_collidable_ptr = &*Component::Collidable::Colony.emplace(node, jump_node_radius);
+	node->c_selectable_ptr = &*Component::Selectable::Colony.emplace(node, "Jump Node");
+	node->c_jump_node_ptr = &*Component::Jump_Node::Colony.emplace(node, 100);
+	node->c_jump_inhibition_field_ptr = &*Component::Jump_Inhibition_Field::Colony.emplace(node, 5000.0, true);
+	node->set_system(&system);
+	return node;
+}
 
-	bool already_exists = any_of(origin_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.begin(),
-								 origin_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.end(),
-								 is_leading_to_dest_system);
+void create_jump_lane(Entity* origin, Entity* destination)
+{
+	if (!origin || !destination || !origin->c_star_system_ptr || !destination->c_star_system_ptr ||
+		origin == destination || find_jump_node(origin, destination)) return;
 
-	if (already_exists == false)
-	{
-		auto position_origin_node = random_point_inside_circle(origin_system_entity_ptr->c_drawable_ptr->sprite.getPosition(),
-													origin_system_entity_ptr->c_star_system_ptr->radius,
-													origin_system_entity_ptr->c_star_system_ptr->radius / 20);
-
-		auto position_destination_node = random_point_inside_circle(destination_system_entity_ptr->c_drawable_ptr->sprite.getPosition(),
-													destination_system_entity_ptr->c_star_system_ptr->radius,
-													destination_system_entity_ptr->c_star_system_ptr->radius / 20);
-
-		auto origin_jump_node_entity_it = Entity::Colony.emplace();
-		origin_jump_node_entity_it->c_drawable_ptr =
-			&*Component::Drawable::Colony.emplace(&*origin_jump_node_entity_it,
-												  Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map.at("warpmap"), Blend_Mode::Additive,
-													position_origin_node, 0, Vector2d(jump_node_radius, jump_node_radius)},
-												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_node"), Vector2d(20, 20)});
-		origin_jump_node_entity_it->c_collidable_ptr =
-			&*Component::Collidable::Colony.emplace(&*origin_jump_node_entity_it,
-													jump_node_radius);
-		origin_jump_node_entity_it->c_selectable_ptr =
-			&*Component::Selectable::Colony.emplace(&*origin_jump_node_entity_it,
-													"Jump Node");
-		origin_jump_node_entity_it->c_jump_node_ptr =
-			&*Component::Jump_Node::Colony.emplace(&*origin_jump_node_entity_it,
-													100);
-		origin_jump_node_entity_it->c_jump_inhibition_field_ptr =
-			&*Component::Jump_Inhibition_Field::Colony.emplace(&*origin_jump_node_entity_it,
-															   5000.0, true
-			);
-
-		origin_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.emplace_back(&*origin_jump_node_entity_it);
-
-		
-
-		auto destination_jump_node_entity_it = Entity::Colony.emplace();
-		destination_jump_node_entity_it->c_drawable_ptr =
-			&*Component::Drawable::Colony.emplace(&*destination_jump_node_entity_it,
-													Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map.at("warpmap"), Blend_Mode::Additive,
-													position_destination_node, 0, Vector2d(jump_node_radius, jump_node_radius)},
-												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_node"), Vector2d(20, 20)});
-		destination_jump_node_entity_it->c_collidable_ptr =
-			&*Component::Collidable::Colony.emplace(&*destination_jump_node_entity_it,
-													jump_node_radius);
-		destination_jump_node_entity_it->c_selectable_ptr =
-			&*Component::Selectable::Colony.emplace(&*destination_jump_node_entity_it,
-													"Jump Node");
-		destination_jump_node_entity_it->c_jump_node_ptr =
-			&*Component::Jump_Node::Colony.emplace(&*destination_jump_node_entity_it,
-													100);
-		destination_jump_node_entity_it->c_jump_inhibition_field_ptr =
-			&*Component::Jump_Inhibition_Field::Colony.emplace(&*destination_jump_node_entity_it,
-															   5000.0, true
-			);
-
-		destination_system_entity_ptr->c_star_system_ptr->jump_node_entity_ptrs.emplace_back(&*destination_jump_node_entity_it);
-		
-
-		origin_jump_node_entity_it->c_jump_node_ptr->destination_node_ptr = &*destination_jump_node_entity_it;
-		destination_jump_node_entity_it->c_jump_node_ptr->destination_node_ptr = &*origin_jump_node_entity_it;
-
-		jump_node_lines.vertices.emplace_back(origin_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
-		jump_node_lines.vertices.emplace_back(destination_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
-	}
+	auto* from = create_jump_node(*origin);
+	auto* to = create_jump_node(*destination);
+	from->c_jump_node_ptr->destination_node_ptr = to;
+	to->c_jump_node_ptr->destination_node_ptr = from;
+	jump_node_lines.vertices.push_back(from->c_drawable_ptr->sprite.getPosition());
+	jump_node_lines.vertices.push_back(to->c_drawable_ptr->sprite.getPosition());
 }
 
 constexpr double min_system_spacing = 2.5 * meters_per_au;
@@ -1364,7 +1319,7 @@ void spawn_celestial_bodies()
 																					"Star");
 			star_entity->c_star_ptr = &*Component::Star::Colony.emplace(&*star_entity,
 																		Light{false,  Color(1.0f, 1.0f, 1.0f), meters_per_au * 80'000.0f, 1.5f, system_center_pos});
-			system_entity_ptr->c_star_system_ptr->star_entity_ptrs.emplace_back(&*star_entity);
+			star_entity->set_system(system_entity_ptr);
 		}
 
 		int num_planets = get_random_int_in_range(world_random, 0, 10);
@@ -1385,7 +1340,7 @@ void spawn_celestial_bodies()
 																					"Planet");
 			planet_entity->c_planet_ptr = &*Component::Planet::Colony.emplace(&*planet_entity, 0);
 
-			system_entity_ptr->c_star_system_ptr->planet_entity_ptrs.emplace_back(&*planet_entity);
+			planet_entity->set_system(system_entity_ptr);
 		}
 	}
 }

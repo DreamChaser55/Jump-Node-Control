@@ -10,6 +10,7 @@ Entity* make_body(Vector2d position)
 	Sprite sprite{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Spacecrafts,
 				  static_cast<Texture_Atlas_Subrect*>(nullptr), Blend_Mode::Alpha, position, 0.0, {20, 20}};
 	entity->c_drawable_ptr = &*Drawable::Colony.emplace(entity, sprite);
+	entity->set_system(find_system_at(position));
 	return entity;
 }
 
@@ -18,6 +19,7 @@ Entity* make_ship(Vector2d position)
 	auto ship = make_body(position);
 	ship->c_spacecraft_ptr = &*Spacecraft::Colony.emplace(ship, 10);
 	ship->c_collidable_ptr = &*Collidable::Colony.emplace(ship, 10.0);
+	ship->set_system(find_system_at(position));
 	return ship;
 }
 
@@ -193,6 +195,7 @@ Entity* add_field(Vector2d position, double radius)
 {
 	auto field = make_body(position);
 	field->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(field, radius, true);
+	field->set_system(find_system_at(position));
 	return field;
 }
 
@@ -228,6 +231,7 @@ void mobile_inhibitors()
 {
 	auto ship = make_traveler({30000, 0});
 	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 1500., true);
+	ship->set_system(Systems.front());
 	Vector2d goal{30000, 10000};
 	auto& orders = ship->c_spacecraft_ptr->orders();
 	ship->c_spacecraft_ptr->enqueue(order_data::move{goal});
@@ -301,7 +305,7 @@ void movement_failures()
 	auto exit = make_body(remote);
 	node->c_collidable_ptr = &*Collidable::Colony.emplace(node, 25.0);
 	node->c_jump_node_ptr = &*Jump_Node::Colony.emplace(node, 100.f);
-	home->c_star_system_ptr->jump_node_entity_ptrs.push_back(node);
+	node->set_system(home);
 	CHECK(!find_route(home, system));
 	node->c_jump_node_ptr->destination_node_ptr = exit;
 	CHECK(find_route(home, system)->size() == 1);
@@ -919,7 +923,7 @@ void local_combat()
 		entry->c_collidable_ptr = &*Collidable::Colony.emplace(entry, 50.0);
 		entry->c_jump_node_ptr = &*Jump_Node::Colony.emplace(entry, 100.f);
 		entry->c_jump_node_ptr->destination_node_ptr = make_body({4 * meters_per_au, 0});
-		system->jump_node_entity_ptrs.push_back(entry);
+		entry->set_system(Systems.front());
 		traveler->c_jump_drive_ptr->charge = 100;
 		traveler->c_jump_drive_ptr->destination = remote;
 		traveler->c_jump_drive_ptr->Step();
@@ -1220,6 +1224,7 @@ void system_membership()
 	auto home = Systems.front();
 	auto ship = make_ship({0, 0});
 	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 10., true);
+	ship->set_system(home);
 	auto& system = *home->c_star_system_ptr;
 	system.spacecraft_entity_ptrs.clear();
 	system.drawable_entity_ptrs.push_back(ship);
@@ -1602,6 +1607,32 @@ void selection_batches()
 	CHECK(selection.selected_entities_ptrs.empty());
 }
 
+void generated_membership()
+{
+	reset_test_world();
+	name_animation_map["warpmap"] = &Animations.front();
+	auto* home = Systems.front();
+	auto* remote = make_body({4 * meters_per_au, 0});
+	remote->c_star_system_ptr = &*Star_System::Colony.emplace(remote, meters_per_au);
+	jump_node_lines.vertices.clear();
+	create_jump_lane(home, home);
+	create_jump_lane(home, remote);
+	create_jump_lane(remote, home);
+	CHECK(jump_node_lines.vertices.size() == 2);
+	spawn_celestial_bodies();
+	for (auto* system : Systems)
+	{
+		auto& index = *system->c_star_system_ptr;
+		CHECK(index.jump_node_entity_ptrs.size() == 1);
+		CHECK(index.jump_inhibition_entity_ptrs == index.jump_node_entity_ptrs);
+		CHECK(index.star_entity_ptrs.size() == 1);
+		CHECK(index.drawable_entity_ptrs.size() == 2 + index.planet_entity_ptrs.size());
+		for (auto* member : index.drawable_entity_ptrs)
+			CHECK(member->c_drawable_ptr->in_system_ptr == system);
+	}
+	jump_node_lines.vertices.clear();
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1664,6 +1695,7 @@ int main() try
 	desktop_bounds();
 	ui_font_fallback();
 	selection_batches();
+	generated_membership();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
