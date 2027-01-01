@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — The 12 high-priority defects, 7 gameplay and rendering issues and 2 build and launch issues are fixed. The remaining review findings, refactorings and regression work are recorded as R1 through R44 on `fix/high-priority-defects`. Each R entry corresponds to one commit. Interactive hardware checks remain manual.
+**Progress** — The 12 high-priority defects, 7 gameplay and rendering issues and 2 build and launch issues are fixed. The remaining review findings, refactorings and regression work are recorded as R1 through R45 on `fix/high-priority-defects`. Each R entry corresponds to one commit. Interactive hardware checks remain manual.
 
 ## Verification after the fixes
 
@@ -10,7 +10,7 @@ The original review covered all 22 tracked files at `34343f4` on `main`, includi
 - Each configuration passed the hidden WARP launch from an unrelated directory, the missing-texture check and the malformed-settings check. The tests also read back shader pixels and compare the compiled shader interface against C++ offsets.
 - `seeded_fleet_combat` compared a 100-ship fight over 600 simulation ticks. Ten one-second snapshots of hull points, world positions and beam aim were identical for zoom 1 and 10 at simulated frame rates of 30 and 144 FPS. The test updates visual state without presenting frames.
 - At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 169 damage in both views after R14 aligned the collision polygon. It originally dealt 162 in each view after G2. The scene test checked queued vertex positions and lights before GPU submission.
-- The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
+- The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. R45 also exercises hidden hardware rendering and initializes DirectInput. A visible playthrough is still needed to evaluate physical input, focus changes and fullscreen presentation.
 - The earlier H and G Release suite also passed under MSVC AddressSanitizer with the prebuilt dependencies. The B1 build was verified separately using MSBuild with the checked-in sources.
 - A clean copy of the B1 Git index in a path containing spaces built both shaders, the game and the regression executable with Visual Studio 2022 and the Windows 10.0.26100 SDK. All 19 groups passed in x64 Debug, Profile and Release without external project paths, extra include settings, debugger visualizers or the texture pack.
 - The clean B2 build includes the texture pack. Each x64 configuration passed the 20 C++ groups and three launches from outside its output folder. The game rendered a hidden frame with WARP, exited with code 1 and the exact missing texture path in a second run, and reported the byte offset of malformed settings in a third. The launcher skips DirectInput in this test mode.
@@ -163,7 +163,7 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 ### H10 · Failed initialization is treated as success, and cleanup misses resources
 
-**Fixed in H10.** Startup reports the failing Win32 or COM operation and error code. It uses the swap-chain buffer directly, checks shader and asset loads, and handles presentation failures and device loss. Scoped cleanup shuts down initialized ImGui backends before releasing input and graphics resources, including partial startup. `startup_failures` injects device creation failure, tries missing atlas metadata and shader files, and checks repeated cleanup. A headless Direct3D WARP test bound real resources and verified a zero final device reference count after unwinding. Windowed hardware presentation remains untested.
+**Fixed in H10.** Startup reports the failing Win32 or COM operation and error code. It uses the swap-chain buffer directly, checks shader and asset loads, and handles presentation failures and device loss. Scoped cleanup shuts down initialized ImGui backends before releasing input and graphics resources, including partial startup. `startup_failures` injects device creation failure, tries missing atlas metadata and shader files, and checks repeated cleanup. A headless Direct3D WARP test bound real resources and verified a zero final device reference count after unwinding. R45 verified the hidden hardware launch and the call to `Present`. Visible display output still needs an interactive check.
 
 **Source and compiler diagnostics.** `InitializeWindow` returns `1` on both failure paths (`Engine.h:1885–1889,1915–1919`). For a `bool` this signals success to `Main.cpp:26–42`. DirectInput and Direct3D initialization repeatedly overwrite or ignore results and return true (`Engine.h:1929–1947,1981–2002,2067–2083,2179–2184`). A missing shader can lead directly to dereferencing a null blob. With the warning exclusions removed, analysis reported C6387 at `Engine.h:2002,2181`.
 
@@ -397,4 +397,6 @@ Original recommendations follow.
 
 **R44 fixed.** `seeded_fleet_combat` covers the longer seeded combat trial with two weapon cycles and different exhaust loads. The table above records the acceptance criteria. The fixed-size window prevents unsupported resizing. Message-only and synthetic input tests cover focus, pause, picking and exit behavior.
 
-**Manual checks remaining.** Exercise physical mouse and keyboard capture, focus switching, fullscreen and presentation on a hardware GPU. Hidden WARP frames and injected messages cover the automated paths only.
+**R45 fixed.** The optional `-Hardware` regression run passed in x64 Debug, Profile and Release. Each configuration created the Direct3D 11 hardware device, initialized the DirectInput mouse and keyboard and called `Present` on a hidden window with the actual assets. The standard WARP launch and negative cases still run. To include this probe, run `.\tests\run.ps1 -Configuration Debug,Profile,Release -Hardware`.
+
+**Manual checks remaining.** Exercise physical mouse and keyboard capture, focus switching, and visible windowed and fullscreen presentation. Neither hidden launch acquires the input devices.

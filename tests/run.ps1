@@ -2,7 +2,8 @@
 param(
     [ValidateSet('Debug', 'Profile', 'Release')]
     [string[]]$Configuration = @('Release'),
-    [switch]$Rebuild
+    [switch]$Rebuild,
+    [switch]$Hardware
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,8 +22,8 @@ function Build-Jnc([string]$Config, [bool]$Regression) {
     if ($LASTEXITCODE -ne 0) { throw "$Config build failed (JncRegression=$Regression)" }
 }
 
-function Test-JncLaunch([string]$Game, [string]$WorkingDirectory, [string]$Log, [string]$ExpectedError) {
-    $process = Start-Process -FilePath $Game -ArgumentList '--smoke-test' -WorkingDirectory $WorkingDirectory `
+function Test-JncLaunch([string]$Game, [string]$WorkingDirectory, [string]$Log, [string]$ExpectedError, [string]$Option = '--smoke-test') {
+    $process = Start-Process -FilePath $Game -ArgumentList $Option -WorkingDirectory $WorkingDirectory `
         -WindowStyle Hidden -PassThru -RedirectStandardError $Log
     if (!$process.WaitForExit(60000)) {
         $process.Kill()
@@ -55,6 +56,10 @@ foreach ($config in $Configuration) {
     try {
         $scratch = $work.FullName
         Test-JncLaunch $game $scratch "$scratch\startup.log"
+        if ($Hardware) {
+            Test-JncLaunch $game $scratch "$scratch\hardware.log" -Option '--smoke-test-hardware'
+            Write-Host "Hardware smoke test passed for $config"
+        }
         & "$root\Bin\Tests\$config\JNC_Regression.exe"
         if ($LASTEXITCODE -ne 0) { throw "$config regression tests failed with exit code $LASTEXITCODE" }
 

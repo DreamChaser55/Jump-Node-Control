@@ -80,6 +80,8 @@ From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\
 
 The script also launches the game with `--smoke-test` from an unrelated directory. This mode requests a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
 
+On a Windows machine with a Direct3D 11 GPU, add `-Hardware` to the test command. The additional `--smoke-test-hardware` launch uses the hardware driver and initializes the DirectInput keyboard and mouse. It renders one hidden frame without acquiring either device. Physical input, focus switching and visible fullscreen output still need an interactive check.
+
 For a standalone math and navigation check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-tests.exe Navigation.cpp tests\math\*.cpp` from an x64 Developer PowerShell in the repository root, then run `.\math-tests.exe`. These tests use only the standard library.
 
 ## Project Structure

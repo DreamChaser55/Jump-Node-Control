@@ -15,7 +15,8 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 				   _In_ int nShowCmd)
 {
 	const std::string_view option(lpCmdLine);
-	const bool smoke_test = option == "--smoke-test";
+	const bool software_test = option == "--smoke-test";
+	const bool smoke_test = software_test || option == "--smoke-test-hardware";
 	if (!smoke_test && option != "--no-console") open_console();
 	try
 	{
@@ -29,8 +30,9 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 			frame_pacing = {};
 		}
 		InitializeWindow(hInstance, smoke_test ? SW_HIDE : nShowCmd);
-		if (!smoke_test) InitDirectInput(hInstance);
-		InitializeDirect3d11App(smoke_test ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE);
+		// Hardware smoke tests create both devices. Only the interactive loop acquires them.
+		if (!software_test) InitDirectInput(hInstance);
+		InitializeDirect3d11App(software_test ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE);
 		Initialize_game();
 		if (smoke_test)
 		{
