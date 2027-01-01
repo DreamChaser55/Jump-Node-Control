@@ -287,7 +287,7 @@ The R entries track follow-up changes, one per commit. Earlier fixes are identif
 - **Spawning.** **R14 fixed.** Grid and constructed ships share one factory and one cached polygon. The atlas has opaque hull pixels on rows 0 and 421, confirming a 556 × 422 source with no Y shift. World size stays 556 × 442. Only grid cell (5, 5) starts with an inhibitor. `ship_parity` compares hitboxes, hulls, drives, weapons and field activation.
 - **Generation.** **R15 fixed.** One pass finds the two nearest systems. After 256 rejected samples the region expands with a guaranteed reachable placement. Unique naming checks each combination at most once and reports exhaustion. `system_generation` covers the blocked five-system example, finite names and shortest multi-hop routes. The `magnitudes` JSON key stays compatible.
 - **UI and debug paths.** **R16 fixed.** F1 toggles the opt-in ImGui demo and closing it persists. E and R share one nearest-system effect handler. Removed redundant beam color writes while preserving the drawn width. Menu and mouse commands already pass through `issue_move` and `issue_attack`. `debug_shortcuts` exercises all three keys.
-- **Feature status.** `colonize` at lines 372–393 only logs and always returns false. If enqueued, it would occupy the active slot forever. Keep it unavailable until implemented or return an explicit unsupported result. Replace `"attack order string"` at lines 466–469 with a safe target description.
+- **Feature status.** **R17 fixed.** A colonization payload fails immediately and leaves later commands intact. The UI offers no colonization command. `unsupported_order` also verifies the attack label keeps a safe target ID after deletion.
 
 ### `Vector2.h`, `Matrix.h`, `Rect.h` and `Utilities.h`
 

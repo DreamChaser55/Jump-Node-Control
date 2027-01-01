@@ -1430,6 +1430,23 @@ void debug_shortcuts()
 	CHECK(!get<Animation>(effects.back().sprite.graphics).looping);
 }
 
+void unsupported_order()
+{
+	reset_test_world();
+	auto ship = make_traveler({0, 0});
+	ship->c_spacecraft_ptr->enqueue(order_data::colonize{});
+	CHECK(issue_move(*ship, {10, 0}, true));
+	ship->c_spacecraft_ptr->Process_orders();
+	const auto& orders = ship->c_spacecraft_ptr->orders();
+	CHECK(orders.size() == 1 && orders.front().type() == Order_Type::move);
+	auto target = make_ship({200, 0});
+	order_data::attack attack{target->get_reference()};
+	const auto label = attack.get_string();
+	target->c_spacecraft_ptr->hull_points = 0;
+	Process_ECS();
+	CHECK(!attack.target.resolve() && attack.get_string() == label);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1484,6 +1501,7 @@ int main() try
 	ship_parity();
 	system_generation();
 	debug_shortcuts();
+	unsupported_order();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

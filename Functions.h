@@ -269,30 +269,10 @@ bool order_data::jump_intersystem::poll(Entity* ship, Order& order) const
 	return false;
 }
 
-	// colonize order
-
-string order_data::colonize::get_string() const
+void order_data::colonize::execute(Entity*, Order& order)
 {
-	return "colonize order string";
+	order.state = Order_Status::Failed;
 }
-
-void order_data::colonize::clear(Entity* parent_entity_arg)
-{
-	std::cout << "order_data::colonize::clear" + NEWL;
-}
-
-void order_data::colonize::execute(Entity* parent_entity_arg, Order& order)
-{
-	std::cout << "order_data::colonize::execute" + NEWL;
-}
-
-bool order_data::colonize::poll(Entity* parent_entity_arg, Order& order) const
-{
-	std::cout << "order_data::colonize::poll" + NEWL;
-	return false;
-}
-
-	// construct order
 
 string order_data::construct::get_string() const
 {

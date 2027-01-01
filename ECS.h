@@ -651,6 +651,7 @@ void draw_order_treenode(const Order& order)
 		}
 		break;
 
+		case Order_Type::colonize:
 		case Order_Type::construct:
 		{
 			color = {0.0, 1.0, 0.0, 1.0};

@@ -265,15 +265,10 @@ namespace order_data
 	{
 	public:
 		static constexpr Order_Type kind = Order_Type::colonize;
-		int64_t target_massive_body_offset;
-
-		string get_string() const;
-
-		void clear(Entity* parent_entity_arg);
-
-		void execute(Entity* owner, Order& order);
-
-		bool poll(Entity* owner, Order& order) const;
+		string get_string() const { return "Colonization is unavailable"; }
+		void clear(Entity*) {}
+		void execute(Entity*, Order& order);
+		bool poll(Entity*, Order&) const { return true; }
 	};
 
 	class attack
