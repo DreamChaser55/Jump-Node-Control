@@ -90,8 +90,10 @@ For a standalone math and navigation check, run `cl /nologo /std:c++20 /EHsc /ut
 | `Engine.h`, `Engine.cpp` | Engine types, shared state, window, input and frame timing. |
 | `Renderer.cpp` | Direct3D resources, texture loading, drawing and presentation. |
 | `RuntimeFiles.h` | Executable folder and JSON loading with path diagnostics.        |
-| `ECS.h`          | Entity-Component-System core and component definitions.          |
-| `Classes.h`      | Orders, templates, and supporting gameplay classes.              |
+| `ECS.h`, `ECS.cpp` | Entity and component storage, lifetime and simulation phases. |
+| `Classes.h`, `Classes.cpp` | Orders, templates and shared selection state. |
+| `Spacecraft.cpp`, `Weapons.cpp` | Ship construction, movement, order progression and weapon targeting. |
+| `Systems.cpp`, `Selection.cpp` | Star systems, jumps, selection and sidebar display. |
 | `Functions.h`    | Order execution, input handlers and entity logic.                |
 | `Navigation.h`, `Navigation.cpp` | Shortest routes and jump planning without graphics dependencies. |
 | `Vector2.h`      | 2D vector math and geometry utilities.                           |

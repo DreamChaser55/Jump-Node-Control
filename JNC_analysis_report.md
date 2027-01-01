@@ -373,6 +373,8 @@ Original recommendations follow.
 
    **R40 fixed.** `Engine.cpp` owns shared runtime storage and the window and input implementation. `Renderer.cpp` owns rendering code. Both include `Engine.h` first and link alongside the game or regression harness. The shader, timing, input and hidden launch checks exercise those boundaries.
 
+   **R41 fixed.** `ECS.h` has an include guard. Each colony, template registry, selection and live entity index has a single definition. Separate source files compile the public headers first and exercise the shared state through the existing lifetime, construction, travel, combat and selection regressions.
+
    **Original recommendations.** `Main.cpp` currently includes `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacks an include guard. Many headers define non-inline free functions, globals and static data members. A second game translation unit can produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
 4. **Separate simulation and presentation.** Introduce explicit tick, destruction and draw phases with separate random streams. Keep camera-relative conversion in the renderer. Measure before replacing containers or rewriting the ECS.
 
