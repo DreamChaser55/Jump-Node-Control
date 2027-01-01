@@ -37,7 +37,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 			ImGui_ImplDX11_NewFrame();
 			ImGui_ImplWin32_NewFrame();
 			ImGui::NewFrame();
-			Process_ECS();
+			simulate_tick();
 			Draw_Frame();
 			size_t peak = 0;
 			for (const auto& layer : Drawing_Layers)
@@ -78,7 +78,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 			Process_Keyboard_Input();
 
 			const int ticks = simulation.advance(elapsed);
-			for (int tick = 0; tick < ticks; ++tick) Process_ECS();
+			for (int tick = 0; tick < ticks; ++tick) simulate_tick();
 			// Pick against the positions that this frame will display. Commands apply on the next tick.
 			if (mouse.sample_valid) Process_Mouse_Buttons();
 			Draw_Frame();

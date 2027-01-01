@@ -378,7 +378,9 @@ Original recommendations follow.
    **R42 fixed.** `Functions.h` now declares the gameplay entry points. Implementation lives in `Orders.cpp`, `Weapons.cpp`, `World.cpp`, `Game.cpp` and `Input.cpp`. `shared_headers` includes the headers repeatedly in a second test source and verifies that the camera, selection, system and colony refer to the same objects as in the main harness.
 
    **Original recommendations.** `Main.cpp` currently includes `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacks an include guard. Many headers define non-inline free functions, globals and static data members. A second game translation unit can produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
-4. **Separate simulation and presentation.** Introduce explicit tick, destruction and draw phases with separate random streams. Keep camera-relative conversion in the renderer. Measure before replacing containers or rewriting the ECS.
+4. **R43 fixed.** `simulate_tick` finishes all damage and construction updates before private removal of destroyed ships. Only surviving entities reach `enqueue_scene`. `destruction_phase` checks consecutive casualties, handles and selection. G1 through G3 separated frame submission, camera-relative rendering and gameplay randomness. R3 and R29 record buffer and lighting measurements.
+
+   **Original recommendations.** Introduce explicit tick, destruction and draw phases with separate random streams. Keep camera-relative conversion in the renderer. Measure before replacing containers or rewriting the ECS.
 
 ## Regression plan
 

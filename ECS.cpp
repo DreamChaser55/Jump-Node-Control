@@ -229,7 +229,7 @@ void Entity::Draw()
 	}
 }
 
-void Entity::Destroy_Components()
+void Entity::detach_components()
 {
 	if (c_builder_ptr) c_builder_ptr->cancel();
 	if (c_selectable_ptr) c_selectable_ptr->Destroy();
@@ -238,84 +238,52 @@ void Entity::Destroy_Components()
 	set_system(nullptr);
 }
 
-void Entity::Erase_Components()
+void Entity::erase_components()
 {
-	if (c_drawable_ptr != nullptr)
-	{
-		Component::Drawable::Colony.erase(Component::Drawable::Colony.get_iterator(c_drawable_ptr));
-	}
+	auto erase = []<class T>(T*& component) {
+		if (!component) return;
+		auto& pool = T::Colony;
+		pool.erase(pool.get_iterator(component));
+		component = nullptr;
+	};
+	erase(c_drawable_ptr);
+	erase(c_collidable_ptr);
+	erase(c_dynamic_ptr);
+	erase(c_engines_ptr);
+	erase(c_selectable_ptr);
+	erase(c_star_system_ptr);
+	erase(c_jump_node_ptr);
+	erase(c_star_ptr);
+	erase(c_planet_ptr);
+	erase(c_spacecraft_ptr);
+	erase(c_weapons_ptr);
+	erase(c_jump_drive_ptr);
+	erase(c_jump_inhibition_field_ptr);
+	erase(c_builder_ptr);
+}
 
-	if (c_collidable_ptr != nullptr)
+void Entity::remove_destroyed()
+{
+	auto it = Colony.begin();
+	while (it != Colony.end())
 	{
-		Component::Collidable::Colony.erase(Component::Collidable::Colony.get_iterator(c_collidable_ptr));
-	}
+		if (!it->c_spacecraft_ptr || !it->c_spacecraft_ptr->is_destroyed())
+		{
+			++it;
+			continue;
+		}
 
-	if (c_dynamic_ptr != nullptr)
-	{
-		Component::Dynamic::Colony.erase(Component::Dynamic::Colony.get_iterator(c_dynamic_ptr));
+		// Unlink while the components are usable. Retire the handle before freeing storage.
+		it->detach_components();
+		live_entities_by_id.erase(it->id);
+		it->erase_components();
+		it = Colony.erase(it);
 	}
-
-	if (c_engines_ptr != nullptr)
-	{
-		Component::Engines::Colony.erase(Component::Engines::Colony.get_iterator(c_engines_ptr));
-	}
-
-	if (c_selectable_ptr != nullptr)
-	{
-		Component::Selectable::Colony.erase(Component::Selectable::Colony.get_iterator(c_selectable_ptr));
-	}
-
-	if (c_star_system_ptr != nullptr)
-	{
-		Component::Star_System::Colony.erase(Component::Star_System::Colony.get_iterator(c_star_system_ptr));
-	}
-
-	if (c_jump_node_ptr != nullptr)
-	{
-		Component::Jump_Node::Colony.erase(Component::Jump_Node::Colony.get_iterator(c_jump_node_ptr));
-	}
-
-	if (c_star_ptr != nullptr)
-	{
-		Component::Star::Colony.erase(Component::Star::Colony.get_iterator(c_star_ptr));
-	}
-
-	if (c_planet_ptr != nullptr)
-	{
-		Component::Planet::Colony.erase(Component::Planet::Colony.get_iterator(c_planet_ptr));
-	}
-
-	if (c_spacecraft_ptr != nullptr)
-	{
-		Component::Spacecraft::Colony.erase(Component::Spacecraft::Colony.get_iterator(c_spacecraft_ptr));
-	}
-
-	if (c_weapons_ptr != nullptr)
-	{
-		Component::Weapons::Colony.erase(Component::Weapons::Colony.get_iterator(c_weapons_ptr));
-	}
-
-	if (c_jump_drive_ptr != nullptr)
-	{
-		Component::Jump_Drive::Colony.erase(Component::Jump_Drive::Colony.get_iterator(c_jump_drive_ptr));
-	}
-
-	if (c_jump_inhibition_field_ptr != nullptr)
-	{
-		Component::Jump_Inhibition_Field::Colony.erase(Component::Jump_Inhibition_Field::Colony.get_iterator(c_jump_inhibition_field_ptr));
-	}
-
-	if (c_builder_ptr != nullptr)
-	{
-		Component::ShipBuilder::Colony.erase(Component::ShipBuilder::Colony.get_iterator(c_builder_ptr));
-	}
-
-	// Component pointers now dangle. Remove this entity from the live index and colony immediately.
 }
 
 // Run one simulation tick through destruction. Draw submission reads the surviving
 // state only after the last tick of a frame, including frames that needed no tick.
-void Process_ECS()
+void simulate_tick()
 {
 	// Move every entity before resolving impacts and mounts. Camera visibility only affects submission.
 	for (auto& system : Component::Star_System::Colony)
@@ -332,21 +300,7 @@ void Process_ECS()
 	// Resolve builder loss before erasure, even if a partial hull occupies an earlier colony slot.
 	for (auto& builder : Component::ShipBuilder::Colony) builder.Step();
 
-	auto it = Entity::Colony.begin();
-	while (it != Entity::Colony.end())
-	{
-		if (it->c_spacecraft_ptr && it->c_spacecraft_ptr->is_destroyed())
-		{
-			it->Destroy_Components();
-			it->Erase_Components();
-			Entity::live_entities_by_id.erase(it->id);
-			it = Entity::Colony.erase(it);
-		}
-		else
-		{
-			++it;
-		}
-	}
+	Entity::remove_destroyed();
 }
 
 void enqueue_scene()

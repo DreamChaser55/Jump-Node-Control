@@ -35,7 +35,7 @@ void beam_lifetime()
 	auto ref = target->get_reference();
 	weapons.Attack_Entity(ref);
 	shooter->c_spacecraft_ptr->hull_points = 0;
-	Process_ECS();
+	simulate_tick();
 	CHECK(beams.empty());
 
 	shooter = make_ship({0, 0});
@@ -46,7 +46,7 @@ void beam_lifetime()
 	CHECK(target->c_spacecraft_ptr->hull_points == 999.f);
 	auto orphan = beams.front();
 	shooter->c_spacecraft_ptr->hull_points = 0;
-	Process_ECS();
+	simulate_tick();
 	CHECK(beams.empty());
 	CHECK(!source.is_valid());
 	CHECK(orphan.Step());
@@ -71,7 +71,7 @@ void idle_turret()
 	CHECK(!turret.target_entity.is_valid() && turret.target_entity.id == 0);
 	weapons.Attack_Entity(ref);
 	target->c_spacecraft_ptr->hull_points = 0;
-	Process_ECS();
+	simulate_tick();
 	CHECK(turret.target_entity.id == 0);
 	CHECK(!ref.is_valid());
 }
@@ -96,7 +96,7 @@ void lost_build_target()
 	CHECK(queued.target_position().has_value());
 	CHECK(resolve_menu_target() == hull);
 	hull->c_spacecraft_ptr->hull_points = 0;
-	Process_ECS();
+	simulate_tick();
 	auto replacement = make_ship({600, 0});
 	replacement->c_spacecraft_ptr->hull_points = 25.f;
 	CHECK(!ref.resolve());
@@ -761,7 +761,7 @@ void fixed_tick_timing()
 		{
 			const int64_t now = 1'000'000'000LL * frame / fps;
 			const int due = clock.advance(nanoseconds{now - previous});
-			for (int tick = 0; tick < due; ++tick) Process_ECS();
+			for (int tick = 0; tick < due; ++tick) simulate_tick();
 			previous = now;
 		}
 		CHECK(ship->c_drawable_ptr->sprite.getPosition().x == 120);
@@ -865,7 +865,7 @@ void scene_snapshot()
 		system->Beams.emplace_back(*ship, Vector2d{0, 0}, *target, Vector2f{0, 0}, Vector2f{0, 0},
 			1.f, 300.f, Colors::Red, 1000.f, Colors::Red, system);
 		clear_scene_queues();
-		Process_ECS();
+		simulate_tick();
 		CHECK(layer.trianglelist_alpha.empty() && number_of_active_lights == 0);
 		enqueue_scene();
 		CHECK(animation.current_frame == 0);
@@ -886,7 +886,7 @@ void scene_snapshot()
 		}
 		else CHECK(layer.trianglelist_alpha.empty() && number_of_active_lights == 0);
 		clear_scene_queues();
-		Process_ECS();
+		simulate_tick();
 		CHECK(animation.current_frame == 1);
 		CHECK(ship->c_drawable_ptr->sprite.getPosition().x == 20);
 		return target->c_spacecraft_ptr->hull_points;
@@ -984,7 +984,7 @@ void construction_lifecycle()
 	entityTemplateMap["fixture"] = design;
 	auto start = [](Entity* builder) {
 		builder->c_spacecraft_ptr->enqueue(order_data::construct{"fixture", {0, 0}});
-		Process_ECS();
+		simulate_tick();
 		auto hull = builder->c_builder_ptr->build_target.resolve();
 		CHECK(hull && hull->c_weapons_ptr->Turrets.front().reload_timer == 480);
 		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
@@ -1009,25 +1009,25 @@ void construction_lifecycle()
 	auto& turret = hull->c_weapons_ptr->Turrets.front();
 	turret.target_entity = builder->get_reference();
 	turret.reload_timer = 0;
-	Process_ECS();
+	simulate_tick();
 	CHECK(hull->c_drawable_ptr->sprite.getPosition().x == 0 && hull->c_jump_drive_ptr->charge == 0);
 	CHECK(system->Beams.empty() && system->Particles.empty());
 	builder->c_spacecraft_ptr->Clear_Orders();
 	CHECK(!ref.resolve() && !builder->c_builder_ptr->build_target.resolve());
-	Process_ECS();
+	simulate_tick();
 	CHECK(!Entity::live_entities_by_id.contains(ref.id) && selection.selected_entities_ptrs.empty());
 	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->jump_inhibition_entity_ptrs.empty());
 
 	hull = start(builder);
 	ref = hull->get_reference();
-	Process_ECS();
-	Process_ECS();
+	simulate_tick();
+	simulate_tick();
 	CHECK(hull->c_spacecraft_ptr->construction_progress == 4);
 	// A lethal hit on the last construction tick must win over completion.
 	auto attacker = make_ship({600, 0});
 	system->Beams.emplace_back(*attacker, Vector2d{0, 0}, *builder, Vector2f{0, 0}, Vector2f{0, 0},
 		1000.f, 2.f, Colors::Red, 1000.f, Colors::Red, system);
-	Process_ECS();
+	simulate_tick();
 	CHECK(!Entity::live_entities_by_id.contains(ref.id));
 	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->spacecraft_entity_ptrs.front() == attacker);
 	CHECK(system->jump_inhibition_entity_ptrs.empty());
@@ -1035,10 +1035,10 @@ void construction_lifecycle()
 	builder = make_builder();
 	hull = start(builder);
 	hull->c_spacecraft_ptr->hull_points -= 1;
-	Process_ECS();
-	Process_ECS();
+	simulate_tick();
+	simulate_tick();
 	CHECK(hull->c_spacecraft_ptr->under_construction);
-	Process_ECS();
+	simulate_tick();
 	CHECK(hull->c_spacecraft_ptr->operational());
 	CHECK(hull->c_spacecraft_ptr->construction_progress == 5 && hull->c_spacecraft_ptr->hull_points == 4);
 	CHECK(inhibiting_field_at(*builder, {0, 0}) == hull);
@@ -1447,7 +1447,7 @@ void unsupported_order()
 	order_data::attack attack{target->get_reference()};
 	const auto label = attack.get_string();
 	target->c_spacecraft_ptr->hull_points = 0;
-	Process_ECS();
+	simulate_tick();
 	CHECK(!attack.target.resolve() && attack.get_string() == label);
 }
 
@@ -1661,6 +1661,30 @@ void shared_headers()
 	verify_shared_state(camera, selection, ship);
 }
 
+void destruction_phase()
+{
+	reset_test_world();
+	spawn_spacecraft_grid({0, 0}, 2);
+	auto& system = *Systems.front()->c_star_system_ptr;
+	const auto ships = system.spacecraft_entity_ptrs;
+	selection.select(ships);
+	vector<EntityHandle> lost;
+	for (size_t i : {0, 1, 3})
+	{
+		lost.push_back(ships[i]->get_reference());
+		ships[i]->c_spacecraft_ptr->hull_points = 0;
+	}
+	simulate_tick();
+	for (auto handle : lost) CHECK(!handle.resolve() && !Entity::live_entities_by_id.contains(handle.id));
+	CHECK(system.spacecraft_entity_ptrs == vector<Entity*>{ships[2]});
+	CHECK(system.drawable_entity_ptrs == system.spacecraft_entity_ptrs);
+	CHECK(ShipBuilder::Colony.size() == 1 && Weapons::Colony.size() == 1);
+	CHECK(selection.selected_entities_ptrs.size() == 1 && selection.is_selected(ships[2]));
+	CHECK(system.Effects.size() == 3);
+	simulate_tick();
+	CHECK(system.spacecraft_entity_ptrs.size() == 1);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1726,6 +1750,7 @@ int main() try
 	generated_membership();
 	system_search();
 	shared_headers();
+	destruction_phase();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

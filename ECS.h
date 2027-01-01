@@ -362,11 +362,15 @@ public:
 	void Draw();
 
 	void set_system(Entity* destination);
-	void Destroy_Components();
-	void Erase_Components();
 
 	static colony<Entity> Colony;
 	static unordered_map<int64_t, Entity*> live_entities_by_id;
+
+private:
+	friend void simulate_tick();
+	static void remove_destroyed();
+	void detach_components();
+	void erase_components();
 };
 
 struct SystemPlacement
@@ -390,5 +394,5 @@ Entity* inhibiting_field_at(const Entity& ship, Vector2d position);
 Entity* linked_system(Entity* node);
 Entity* find_jump_node(Entity* origin, Entity* target);
 Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d location, ShipStart start, const string& name = {});
-void Process_ECS();
+void simulate_tick();
 void enqueue_scene();
