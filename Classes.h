@@ -41,7 +41,7 @@ public:
 		selected_entities_ptrs.erase(entity_ptr);
 	}
 
-	inline void deselect(vector<Entity*> entity_ptrs)
+	inline void deselect(const vector<Entity*>& entity_ptrs)
 	{
 		for (Entity* entity_ptr : entity_ptrs)
 		{
@@ -54,14 +54,14 @@ public:
 		selected_entities_ptrs.emplace(entity_ptr);
 	}
 
-	inline void select(vector<Entity*> entity_ptrs)
+	inline void select(const vector<Entity*>& entity_ptrs)
 	{
 		selected_entities_ptrs.insert(entity_ptrs.begin(), entity_ptrs.end());
 	}
 
 	inline bool is_selected(Entity* entity_ptr) const
 	{
-		return selected_entities_ptrs.count(entity_ptr) == 1;
+		return selected_entities_ptrs.contains(entity_ptr);
 	}
 };
 Selection selection;

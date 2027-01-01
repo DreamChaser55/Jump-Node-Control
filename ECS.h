@@ -50,10 +50,10 @@ namespace Component
 		Collidable(Entity* parent_entity_ptr_arg,
 				   variant<double, vector<Vector2d>> radius_or_polygon_arg) :
 			Component_Base(parent_entity_ptr_arg),
-			radius_or_polygon(radius_or_polygon_arg)
+			radius_or_polygon(std::move(radius_or_polygon_arg))
 		{}
 
-		bool point_collides(Vector2d point);
+		bool point_collides(Vector2d point) const;
 		optional<Vector2d> first_hit(Vector2d start, Vector2d end) const;
 
 		static colony<Collidable> Colony;
@@ -436,21 +436,12 @@ void Entity::set_system(Entity* destination)
 	c_drawable_ptr->in_system_ptr = destination;
 }
 
-bool Component::Collidable::point_collides(Vector2d point) 
+bool Component::Collidable::point_collides(Vector2d point) const
 {
-	Sprite& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
-
-	if (holds_alternative<vector<Vector2d>>(radius_or_polygon))
-	{
-		bool is_collision_valid = point_in_polygon(get<vector<Vector2d>>(radius_or_polygon),
-												   WorldToSpriteCoords(point, sprite));
-		return is_collision_valid;
-	}
-	else
-	{
-		bool is_collision_valid = point_distance(sprite.getPosition(), point) < get<double>(radius_or_polygon);
-		return is_collision_valid;
-	}
+	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
+	if (const auto* polygon = std::get_if<vector<Vector2d>>(&radius_or_polygon))
+		return point_in_polygon(*polygon, WorldToSpriteCoords(point, sprite));
+	return point_distance(sprite.getPosition(), point) < get<double>(radius_or_polygon);
 }
 
 optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end) const
@@ -1535,7 +1526,7 @@ void Entity::Draw()
 			vector<Vector2d> worldspace_polygon;
 			worldspace_polygon.reserve(polygon.size());
 
-			for (auto& point : polygon)
+			for (const auto& point : polygon)
 			{
 				worldspace_polygon.emplace_back(SpriteToWorldCoords(point, c_drawable_ptr->sprite));
 			}

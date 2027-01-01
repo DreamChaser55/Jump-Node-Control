@@ -1588,6 +1588,20 @@ void ui_font_fallback()
 	CHECK(font->FindGlyphNoFallback(0x00f6)); // Boötis
 }
 
+void selection_batches()
+{
+	reset_test_world();
+	auto* first = make_ship({0, 0});
+	auto* second = make_ship({1, 0});
+	const vector<Entity*> batch{first, second, first};
+	selection.select(batch);
+	CHECK(selection.selected_entities_ptrs.size() == 2);
+	selection.deselect(first);
+	CHECK(!selection.is_selected(first) && selection.is_selected(second));
+	selection.deselect(batch);
+	CHECK(selection.selected_entities_ptrs.empty());
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1649,6 +1663,7 @@ int main() try
 	light_budget();
 	desktop_bounds();
 	ui_font_fallback();
+	selection_batches();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
