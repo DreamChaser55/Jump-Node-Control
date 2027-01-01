@@ -79,8 +79,10 @@
     <ClCompile Include="imgui-master\imgui_impl_win32.cpp" />
     <ClCompile Include="imgui-master\imgui_tables.cpp" />
     <ClCompile Include="imgui-master\imgui_widgets.cpp" />
+    <ClCompile Include="Navigation.cpp" />
     <ClCompile Include="Main.cpp" Condition="'$(JncRegression)'!='true'" />
     <ClCompile Include="tests\regression.cpp" Condition="'$(JncRegression)'=='true'" />
+    <ClCompile Include="tests\math\NavigationTests.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\math\Vector2.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\math\Matrix.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\math\Rect.cpp" Condition="'$(JncRegression)'=='true'" />
@@ -89,6 +91,7 @@
   <ItemGroup>
     <ClInclude Include="Classes.h" />
     <ClInclude Include="ECS.h" />
+    <ClInclude Include="Navigation.h" />
     <ClInclude Include="Functions.h" />
     <ClInclude Include="imgui-master\imconfig.h" />
     <ClInclude Include="imgui-master\imgui.h" />

@@ -369,7 +369,9 @@ Original recommendations follow.
    **R38 fixed.** Generation, debug effects, movement and construction share one nearest-system query. `system_search` checks unequal radii, inclusive boundaries and rejection before allocation. A build resolves its destination system once.
 
    **Original recommendations.** Share ship creation, system membership updates, command validation, closest-system search, key transitions and sprite submission. Give each operation a single place to enforce its invariants.
-3. **Make the headers safe to reuse.** `Main.cpp` currently includes `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacks an include guard. Many headers define non-inline free functions, globals and static data members. A second game translation unit can produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
+3. **R39 fixed.** Navigation now builds independently of DirectX, ImGui and the ECS. `route_planning` exercises cycles and shortest paths. `jump_planning` checks safety margins, range and progress at large coordinates. Both run in the standalone suite and the regression executable.
+
+   **Original recommendations.** `Main.cpp` currently includes `Functions.h → ECS.h → Classes.h → Engine.h → Rect.h → Matrix.h → Vector2.h → Utilities.h`. `ECS.h` lacks an include guard. Many headers define non-inline free functions, globals and static data members. A second game translation unit can produce multiple definitions even with include guards. Move implementation and storage to small source files, keep templates in headers, and use direct includes. Start with math and order planning so tests can run without DirectX or ImGui.
 4. **Separate simulation and presentation.** Introduce explicit tick, destruction and draw phases with separate random streams. Keep camera-relative conversion in the renderer. Measure before replacing containers or rewriting the ECS.
 
 ## Regression plan

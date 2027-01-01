@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "ECS.h"
+#include "Navigation.h"
 
 string order_data::move::get_string() const
 {
@@ -14,34 +15,15 @@ void order_data::move::clear(Entity*)
 	// Only leaf orders own engine or drive destinations.
 }
 
-// Every edge costs one jump. A successful path excludes the origin and includes the destination.
 optional<vector<Entity*>> find_route(Entity* origin, Entity* destination)
 {
 	if (!origin || !destination || !origin->c_star_system_ptr || !destination->c_star_system_ptr)
 		return std::nullopt;
 
-	unordered_map<Entity*, Entity*> previous{{origin, nullptr}};
-	vector<Entity*> pending{origin};
-	for (size_t i = 0; i < pending.size(); ++i)
-	{
-		auto system = pending[i];
-		if (system == destination)
-		{
-			vector<Entity*> route;
-			for (auto step = destination; step != origin; step = previous.at(step))
-				route.push_back(step);
-			std::reverse(route.begin(), route.end());
-			return route;
-		}
-
+	return shortest_route(origin, destination, [](Entity* system, auto visit) {
 		for (Entity* node : system->c_star_system_ptr->jump_node_entity_ptrs)
-		{
-			Entity* next = linked_system(node);
-			if (next && next->c_star_system_ptr && previous.emplace(next, system).second)
-				pending.push_back(next);
-		}
-	}
-	return std::nullopt;
+			if (auto next = linked_system(node); next && next->c_star_system_ptr) visit(next);
+	});
 }
 
 bool can_move_sublight(const Entity& ship)
@@ -95,27 +77,6 @@ void fail_move(Order& order)
 	order.state = Order_Status::Failed;
 }
 
-// Ranges are in meters. Aim beyond the inclusive field boundary so rounding at
-// astronomical coordinates cannot place the ship back inside the same field.
-constexpr double jump_clearance = 100.0;
-
-optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d center, double radius)
-{
-	// Trace backwards from the inhibited goal to the near edge of the safety margin.
-	const double safe_radius = radius + jump_clearance;
-	if (!point_in_circle(goal, center, radius) || point_in_circle(start, center, safe_radius))
-		return std::nullopt;
-
-	const auto direction = (start - goal).get_normalized();
-	const auto offset = center - goal;
-	const double perpendicular = vector_cross_product(offset, direction);
-	const double half_chord = std::sqrt(std::max(0.0, safe_radius * safe_radius - perpendicular * perpendicular));
-	const auto approach = goal + direction * (vector_dot_product(offset, direction) + half_chord);
-	if (point_distance(approach, goal) >= point_distance(start, goal) || approach == goal)
-		return std::nullopt;
-	return approach;
-}
-
 void order_data::move::execute(Entity* ship, Order& order)
 {
 	vector<Entity*> route;
@@ -147,13 +108,10 @@ void order_data::move::execute(Entity* ship, Order& order)
 	}
 	else if (distance > drive->max_range)
 	{
-		// Leave 2% range for rounding. Replan only after this leg actually reduces the
-		// remaining distance, so a rounded or blocked waypoint cannot loop forever.
-		const auto waypoint = start + (destination - start) * (drive->max_range * 0.98 / distance);
-		if (point_distance(waypoint, destination) >= distance || point_distance(start, waypoint) > drive->max_range)
-			return fail_move(order);
+		auto waypoint = next_jump_waypoint(start, destination, drive->max_range);
+		if (!waypoint) return fail_move(order);
 		distance_before_leg = distance;
-		children.emplace_back(move{waypoint});
+		children.emplace_back(move{*waypoint});
 	}
 	else if (Entity* field = inhibiting_field_at(*ship, start))
 	{

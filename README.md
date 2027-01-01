@@ -80,7 +80,7 @@ From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\
 
 The script also launches the game with `--smoke-test` from an unrelated directory. This mode requests a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
 
-For a standalone math check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-tests.exe tests\math\*.cpp` from an x64 Developer PowerShell in the repository root, then run `.\math-tests.exe`. These tests use only the standard library.
+For a standalone math and navigation check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-tests.exe Navigation.cpp tests\math\*.cpp` from an x64 Developer PowerShell in the repository root, then run `.\math-tests.exe`. These tests use only the standard library.
 
 ## Project Structure
 
@@ -91,7 +91,8 @@ For a standalone math check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-te
 | `RuntimeFiles.h` | Executable folder and JSON loading with path diagnostics.        |
 | `ECS.h`          | Entity-Component-System core and component definitions.          |
 | `Classes.h`      | Orders, templates, and supporting gameplay classes.              |
-| `Functions.h`    | Order execution, pathfinding, and entity logic.                  |
+| `Functions.h`    | Order execution, input handlers and entity logic.                |
+| `Navigation.h`, `Navigation.cpp` | Shortest routes and jump planning without graphics dependencies. |
 | `Vector2.h`      | 2D vector math and geometry utilities.                           |
 | `Matrix.h`       | 3x3 matrix math for transformations.                             |
 | `Rect.h`         | Rectangle and bounding box utilities.                            |

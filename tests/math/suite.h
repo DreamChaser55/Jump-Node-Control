@@ -13,6 +13,8 @@ void rectangle_intersection();
 void rectangle_bounds();
 void average_timer();
 void random_choice();
+void route_planning();
+void jump_planning();
 
 inline void run_math_tests()
 {
@@ -25,4 +27,6 @@ inline void run_math_tests()
 	rectangle_bounds();
 	average_timer();
 	random_choice();
+	route_planning();
+	jump_planning();
 }
