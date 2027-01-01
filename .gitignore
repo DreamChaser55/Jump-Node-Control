@@ -5,6 +5,8 @@ Intermediate/
 Shaders/
 *.VC.db
 *.vcxproj.user
+*.vspscc
+*.vssscc
 *.pdb
 *.pch
 *.obj
