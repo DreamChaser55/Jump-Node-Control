@@ -1139,14 +1139,8 @@ public:
 
 	Texture_Animated(const std::string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
 					 Vector2i frame_dimensions_arg) :
-		id(texture_id_counter),
-		name(name_arg),
-		dimensions(dimensions_arg),
-		animation_speed(animation_speed_arg),
-		frame_dimensions(frame_dimensions_arg)
+		Texture_Animated(name_arg, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg)
 	{
-		++texture_id_counter;
-
 		// Load texture from file using DirectX::CreateWICTextureFromFile
 		HRESULT hresult = DirectX::CreateWICTextureFromFile(D3D11_Device, D3D11_Device_Context, path_arg, nullptr, &resource_view);
 		if (FAILED(hresult))
@@ -1154,6 +1148,18 @@ public:
 			// Handle the error
 			print(runtime("ERROR: Texture loading failed. (HRESULT:{}) path:{}" + NEWL), int(hresult), wstring_to_string(path_arg));
 		}
+	}
+
+	// Frame metadata can be used without a graphics device in simulation tests.
+	Texture_Animated(const string& name_arg, Vector2i dimensions_arg, int last_frame_index_arg,
+					 float animation_speed_arg, Vector2i frame_dimensions_arg) :
+		id(texture_id_counter),
+		name(name_arg),
+		dimensions(dimensions_arg),
+		animation_speed(animation_speed_arg),
+		frame_dimensions(frame_dimensions_arg)
+	{
+		++texture_id_counter;
 
 		// compute animation frames
 		const int number_of_frames = last_frame_index_arg + 1;

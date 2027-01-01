@@ -579,7 +579,7 @@ class Beam
 public:
 	Sprite sprite;
 	Entity_Ref origin_entity;
-	Turret* origin_turret;
+	Vector2d mount_offset_local;
 	Entity_Ref target_entity;
 	Vector2f endpoint1_offset;
 	Vector2f endpoint2_offset;
@@ -592,7 +592,7 @@ public:
 	Component::Star_System* owning_system = nullptr;
 
 	Beam(Entity_Ref origin_entity_arg,
-		 Turret* origin_turret_arg,
+		 Vector2d mount_offset_arg,
 		 Entity_Ref target_entity_arg,
 		 Vector2f endpoint1_offset_arg,
 		 Vector2f endpoint2_offset_arg,

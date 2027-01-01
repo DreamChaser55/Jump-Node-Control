@@ -245,7 +245,7 @@ namespace Component // add new component here
 
 		void Process_orders();
 
-		bool Step() const;
+		bool is_destroyed() const;
 
 		void Destroy();
 
@@ -351,7 +351,7 @@ public:
 		return Entity_Ref{this, id};
 	}
 
-	bool Step();
+	void Step();
 
 	void Destroy_Components();
 	void Erase_Components();
@@ -1109,7 +1109,7 @@ void Component::Weapons::Step()
 									Vector2f endpoint2{get_random_real_in_range(-0.5f, 0.5f), get_random_real_in_range(-0.5f, 0.5f)};
 
 									beams_vect.emplace_back(
-										Beam{parent_entity_ptr->get_reference(), &turret, turret.target_entity, endpoint1, endpoint2, 1.0f, 60.0f * 5,
+										Beam{parent_entity_ptr->get_reference(), turret.position_offset_local, turret.target_entity, endpoint1, endpoint2, 1.0f, 60.0f * 5,
 										Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
 										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
@@ -1332,9 +1332,9 @@ void Component::Jump_Drive::Step()
 	}
 }
 
-bool Component::Spacecraft::Step() const // optimize
+bool Component::Spacecraft::is_destroyed() const
 {
-	return hull_points <= 0.0f; // if destroyed, return true
+	return hull_points <= 0.0f;
 }
 
 void Component::Spacecraft::Destroy()
@@ -1564,9 +1564,12 @@ void Component::Constructor::Step()
 	}
 }
 
-bool Entity::Step() // add new component here
+void Entity::Step()
 {
-	bool to_be_erased = false;
+	if (c_spacecraft_ptr && c_spacecraft_ptr->is_destroyed())
+	{
+		return;
+	}
 
 	if (c_drawable_ptr != nullptr)
 	{
@@ -1594,7 +1597,6 @@ bool Entity::Step() // add new component here
 
 	if (c_spacecraft_ptr != nullptr)
 	{
-		to_be_erased = c_spacecraft_ptr->Step();
 		c_spacecraft_ptr->Process_orders();
 	}
 
@@ -1641,8 +1643,6 @@ bool Entity::Step() // add new component here
 	{
 		c_constructor_ptr->Step();
 	}
-
-	return to_be_erased;
 }
 
 void Entity::Destroy_Components() // add new component here
@@ -1746,10 +1746,16 @@ void Entity::Erase_Components() // add new component here
 
 void Process_ECS()
 {
+	for (auto it = Entity::Colony.begin(); it != Entity::Colony.end(); ++it)
+	{
+		it->Step();
+	}
+
+	// Ordnance can kill a ship after its turn. Retire all casualties together.
 	auto it = Entity::Colony.begin();
 	while (it != Entity::Colony.end())
 	{
-		if (it->Step()) //returns true - to be erased
+		if (it->c_spacecraft_ptr && it->c_spacecraft_ptr->is_destroyed())
 		{
 			it->Destroy_Components();
 			it->Erase_Components();

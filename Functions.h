@@ -593,7 +593,7 @@ bool Missile::Step()
 }
 
 Beam::Beam(Entity_Ref origin_entity_arg,
-		   Turret* origin_turret_arg,
+		   Vector2d mount_offset_arg,
 		   Entity_Ref target_entity_arg,
 		   Vector2f endpoint1_offset_arg,
 		   Vector2f endpoint2_offset_arg,
@@ -604,7 +604,7 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 		   Color color_arg,
 		   Component::Star_System* owning_system_arg) :
 	origin_entity(origin_entity_arg),
-	origin_turret(origin_turret_arg),
+	mount_offset_local(mount_offset_arg),
 	target_entity(target_entity_arg),
 	endpoint1_offset(endpoint1_offset_arg),
 	endpoint2_offset(endpoint2_offset_arg),
@@ -613,7 +613,7 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 	lifetime(lifetime_arg),
 	remaining_lifetime(lifetime_arg)
 {
-	auto origin = SpriteToWorldCoords(origin_turret_arg->position_offset_local, origin_entity_arg.ptr->c_drawable_ptr->sprite);
+	auto origin = SpriteToWorldCoords(mount_offset_local, origin_entity_arg.ptr->c_drawable_ptr->sprite);
 	auto endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target_entity_arg.ptr->c_drawable_ptr->sprite);
 	auto long_dimension = endpoint - origin;
 	auto position = origin + long_dimension / 2.0;
@@ -634,7 +634,8 @@ bool Beam::Step()
 {
 	remaining_lifetime--;
 
-	if (remaining_lifetime <= 0 or target_entity.is_valid() == false)
+	if (remaining_lifetime <= 0 || !origin_entity.is_valid() || !target_entity.is_valid() ||
+		origin_entity.ptr->c_spacecraft_ptr->is_destroyed() || target_entity.ptr->c_spacecraft_ptr->is_destroyed())
 	{
 		return true;
 	}
@@ -642,7 +643,7 @@ bool Beam::Step()
 	float beam_progress = 1.0f - (remaining_lifetime / lifetime);
 	current_endpoint_offset = lerp_vectors(endpoint1_offset, endpoint2_offset, beam_progress);
 
-	Vector2d origin = SpriteToWorldCoords(origin_turret->position_offset_local, origin_entity.ptr->c_drawable_ptr->sprite);
+	Vector2d origin = SpriteToWorldCoords(mount_offset_local, origin_entity.ptr->c_drawable_ptr->sprite);
 
 	muzzle_glow.setPosition(origin);
 
