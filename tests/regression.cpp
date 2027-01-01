@@ -30,8 +30,7 @@ void beam_lifetime()
 	auto shooter = make_ship({0, 0});
 	auto& weapons = *Weapons::Colony.emplace(shooter);
 	shooter->c_weapons_ptr = &weapons;
-	weapons.Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, 1.0f,
-								 shooter, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
+	weapons.Turrets.emplace_back(Weapon_Name::Winter_King_Beam, shooter, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
 	auto ref = target->get_reference();
 	weapons.Attack_Entity(ref);
 	shooter->c_spacecraft_ptr->hull_points = 0;
@@ -58,8 +57,7 @@ void idle_turret()
 	auto ship = make_ship({300, 0});
 	auto& weapons = *Weapons::Colony.emplace(ship);
 	ship->c_weapons_ptr = &weapons;
-	auto& turret = weapons.Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam,
-											  1.f, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
+	auto& turret = weapons.Turrets.emplace_back(Weapon_Name::Winter_King_Beam, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
 	CHECK(turret.target_entity.id == 0);
 	weapons.Step();
 	CHECK(Systems.front()->c_star_system_ptr->Beams.empty());
@@ -834,8 +832,7 @@ void scene_snapshot()
 		ship->c_drawable_ptr->sprite.graphics = region;
 		ship->c_dynamic_ptr = &*Dynamic::Colony.emplace(ship, Vector2d{10, 0}, 0.);
 		ship->c_weapons_ptr = &*Weapons::Colony.emplace(ship);
-		ship->c_weapons_ptr->Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam,
-			100.f, ship, Vector2d{0, 0}, region, Vector2d{2, 2});
+		ship->c_weapons_ptr->Turrets.emplace_back(Weapon_Name::Winter_King_Beam, ship, Vector2d{0, 0}, region, Vector2d{2, 2});
 		auto node = make_body({100, 0});
 		node->c_jump_node_ptr = &*Jump_Node::Colony.emplace(node, 100.f);
 		node->c_drawable_ptr->sprite.graphics = Animations.front();
@@ -907,6 +904,10 @@ void local_combat()
 		for (auto& mount : weapons->Turrets) mount.reload_timer = 0;
 		weapons->Step();
 		CHECK(system->Beams.size() == 1 && system->Missiles.size() == 1 && system->Projectiles.size() == 2);
+		CHECK(system->Beams.front().damage == 1 && system->Missiles.front().damage == 10);
+		CHECK(system->Projectiles.front().damage == 10);
+		for (const auto& mount : weapons->Turrets)
+			CHECK(mount.reload_timer == (mount.weapon_id == Weapon_Name::Winter_King_Beam ? 480 : 30));
 
 		auto traveler = move_target ? target : source;
 		auto remote = make_body({4 * AU, 0});
@@ -971,12 +972,13 @@ void construction_lifecycle()
 	design.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 1.f, 1000., AU / 5, true};
 	design.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500.};
 	design.constructor = Spacecraft_Component_Definition::Constructor{1.f};
-	design.Turrets.push_back({"beam", Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, {0, 0}});
+	design.Turrets.push_back({"beam", Weapon_Name::Winter_King_Beam, {0, 0}});
 	entityTemplateMap["fixture"] = design;
 	auto start = [](Entity* builder) {
 		builder->c_spacecraft_ptr->enqueue(order_data::construct{"fixture", {0, 0}});
 		Process_ECS();
 		auto hull = builder->c_constructor_ptr->build_target.resolve();
+		CHECK(hull && hull->c_weapons_ptr->Turrets.front().reload_timer == 480);
 		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
 		CHECK(hull->c_spacecraft_ptr->construction_progress == 2);
 		return hull;

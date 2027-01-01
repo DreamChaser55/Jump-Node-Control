@@ -1099,9 +1099,8 @@ void Component::Weapons::Step()
 
 		turret.sprite.setPosition(turret_position);
 
-		--turret.reload_timer;
-		turret.reload_timer = clamp(turret.reload_timer, 0.0f, turret.reload_time);
-		
+		const auto weapon = weapon_definition(turret.weapon_id);
+		if (turret.reload_timer > 0) --turret.reload_timer;
 
 		if (turret.target_entity.id != 0)
 		{
@@ -1113,90 +1112,61 @@ void Component::Weapons::Step()
 
 				if (turret.reload_timer == 0)
 				{
-					switch (turret.weapon_type)
+					switch (turret.weapon_id)
 					{
-						case Weapon_Type::Mass_driver:
-						{
-							turret.sprite.setRotation(angle_to_target);
+					case Weapon_Name::Ravager_Cannon:
+					{
+						turret.sprite.setRotation(angle_to_target);
 
-							auto& projectiles_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Projectiles;
+						auto& projectiles_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Projectiles;
+						parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
+							Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map.at("muzzle_flash"),
+							Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{0.2f, 0.2f, 1.0f}, 800.0f}
+						);
 
-							switch (turret.weapon_name)
-							{
-								case Weapon_Name::Ravager_Cannon:
-								{
-									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map.at("muzzle_flash"),
-										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{0.2f, 0.2f, 1.0f}, 800.0f}
-									);
-
-									Vector2d velocity = vector_to_target == Vector2d{0, 0} ? vector_to_target : vector_to_target.get_resized(8.0);
-									double direction = vector_to_angle_rad(velocity);
-									projectiles_vect.emplace_back(
-										Projectile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("mass_driver"),
-										Blend_Mode::Additive, turret_position, direction, Vector2d{50.0, 50.0}, Color{0.2f, 0.2f, 1.0f}, 1000.0f,
-										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
-									);
-								}
-								break;
-							}
-						}
-						break;
-
-
-						case Weapon_Type::Missile_launcher:
-						{
-							turret.sprite.setRotation(parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
-
-							auto& missiles_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Missiles;
-
-							switch (turret.weapon_name)
-							{
-								case Weapon_Name::Stinger_Missile:
-								{
-									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map.at("muzzle_flash"),
-										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.9f, 0.5f}, 800.0f}
-									);
-
-									missiles_vect.emplace_back(
-										Missile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, 8.0, deg_to_rad(2.0), 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("missile"),
-										Blend_Mode::Alpha, turret_position, parent_entity_ptr->c_drawable_ptr->sprite.getRotation(), Vector2d{330, 63}/8.0, Color{1.0f, 1.0f, 0.8f}, 800.0f,
-										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
-									);
-								
-								}
-								break;
-							}
-						}
-						break;
-
-						case Weapon_Type::Beam_emitter:
-						{
-							turret.sprite.setRotation(angle_to_target);
-
-							auto& beams_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Beams;
-
-							switch (turret.weapon_name)
-							{
-								case Weapon_Name::Winter_King_Beam:
-								{
-									Vector2f endpoint1{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
-									Vector2f endpoint2{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
-
-									beams_vect.emplace_back(
-										Beam{*parent_entity_ptr, turret.position_offset_local, *target, endpoint1, endpoint2, 1.0f, 60.0f * 5,
-										Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
-										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
-									);
-								}
-								break;
-							}
-						}
+						Vector2d velocity = vector_to_target == Vector2d{0, 0} ? vector_to_target : vector_to_target.get_resized(8.0);
+						double direction = vector_to_angle_rad(velocity);
+						projectiles_vect.emplace_back(
+							Projectile{parent_entity_ptr->get_reference(), turret.target_entity, weapon.damage, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("mass_driver"),
+							Blend_Mode::Additive, turret_position, direction, Vector2d{50.0, 50.0}, Color{0.2f, 0.2f, 1.0f}, 1000.0f,
+							parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
+						);
 						break;
 					}
+					case Weapon_Name::Stinger_Missile:
+					{
+						turret.sprite.setRotation(parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
 
-					turret.reload_timer = turret.reload_time;
+						auto& missiles_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Missiles;
+						parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
+							Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map.at("muzzle_flash"),
+							Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.9f, 0.5f}, 800.0f}
+						);
+
+						missiles_vect.emplace_back(
+							Missile{parent_entity_ptr->get_reference(), turret.target_entity, weapon.damage, 8.0, deg_to_rad(2.0), 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("missile"),
+							Blend_Mode::Alpha, turret_position, parent_entity_ptr->c_drawable_ptr->sprite.getRotation(), Vector2d{330, 63}/8.0, Color{1.0f, 1.0f, 0.8f}, 800.0f,
+							parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
+						);
+						break;
+					}
+					case Weapon_Name::Winter_King_Beam:
+					{
+						turret.sprite.setRotation(angle_to_target);
+
+						auto& beams_vect = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Beams;
+						Vector2f endpoint1{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
+						Vector2f endpoint2{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
+
+						beams_vect.emplace_back(
+							Beam{*parent_entity_ptr, turret.position_offset_local, *target, endpoint1, endpoint2, weapon.damage, 60.0f * 5,
+							Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
+							parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
+						);
+						break;
+					}
+					}
+					turret.reload_timer = weapon.reload_ticks;
 				}
 			}
 			else
@@ -1488,31 +1458,8 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 		entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
 
 		for (const auto& turret : entity_template.Turrets)
-		{
-			float damage = 10.0f;
-			switch (turret.weapon_name_arg)
-			{
-				case Weapon_Name::Ravager_Cannon:
-				{
-					damage = 25.0f;
-				}
-				break;
-
-				case Weapon_Name::Stinger_Missile:
-				{
-					damage = 30.0f;
-				}
-				break;
-
-				case Weapon_Name::Winter_King_Beam:
-				{
-					damage = 400.0f;
-				}
-			}
-
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{turret.weapon_type_arg, turret.weapon_name_arg, damage,
-												   &*entity_it, turret.position_offset_local_arg, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
-		}
+			entity_it->c_weapons_ptr->Turrets.emplace_back(turret.weapon_id, &*entity_it,
+				turret.mount_offset_local, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50, 50});
 	}
 
 	if (drive)

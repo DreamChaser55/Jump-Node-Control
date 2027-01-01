@@ -64,22 +64,33 @@ public:
 };
 Selection selection;
 
-enum class Weapon_Type
-{
-	Mass_driver, Missile_launcher, Beam_emitter
-};
-
 enum class Weapon_Name
 {
 	Ravager_Cannon, Stinger_Missile, Winter_King_Beam
 };
 
+struct WeaponDefinition
+{
+	int reload_ticks;
+	float damage; // Per impact, or per tick while a beam hits.
+};
+
+constexpr WeaponDefinition weapon_definition(Weapon_Name id)
+{
+	switch (id)
+	{
+	case Weapon_Name::Ravager_Cannon: return {30, 10.f};
+	case Weapon_Name::Stinger_Missile: return {30, 10.f};
+	case Weapon_Name::Winter_King_Beam: return {480, 1.f};
+	}
+	throw std::invalid_argument("Unknown weapon");
+}
+
 struct TurretTemplate
 {
 	string name;
-	Weapon_Type weapon_type_arg;
-	Weapon_Name weapon_name_arg;
-	Vector2d position_offset_local_arg;
+	Weapon_Name weapon_id;
+	Vector2d mount_offset_local;
 };
 
 namespace Spacecraft_Component_Definition
@@ -521,19 +532,14 @@ class Turret
 {
 public:
 	
-	Weapon_Type weapon_type;
-	Weapon_Name weapon_name;
-	float reload_timer;
-	float reload_time;
+	Weapon_Name weapon_id;
+	int reload_timer;
 	float hit_points{100};
 	Entity* parent_spacecraft_ptr = nullptr;
 	Vector2d position_offset_local;
 	Entity_Ref target_entity;
 	Sprite sprite;
 
-	Turret()
-	{}
-
-	Turret(Weapon_Type weapon_type_arg, Weapon_Name weapon_name_arg, float reload_time_arg, Entity* parent_spacecraft_ptr_arg,
+	Turret(Weapon_Name id, Entity* parent_spacecraft_ptr_arg,
 		   Vector2d offset_arg, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg);
 };

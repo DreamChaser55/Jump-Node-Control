@@ -399,12 +399,10 @@ bool order_data::attack::poll(Entity* ship, Order& order) const
 	return true;
 }
 
-Turret::Turret(Weapon_Type weapon_type_arg, Weapon_Name weapon_name_arg, float reload_time_arg, Entity* parent_spacecraft_ptr_arg,
+Turret::Turret(Weapon_Name id, Entity* parent_spacecraft_ptr_arg,
 			   Vector2d position_offset_local_arg, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg) :
-	weapon_type(weapon_type_arg),
-	weapon_name(weapon_name_arg),
-	reload_timer(reload_time_arg),
-	reload_time(reload_time_arg),
+	weapon_id(id),
+	reload_timer(weapon_definition(id).reload_ticks),
 	parent_spacecraft_ptr(parent_spacecraft_ptr_arg),
 	position_offset_local(position_offset_local_arg),
 	sprite(Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Effects_Higher, sprite_texture_subrect_arg, Blend_Mode::Alpha,
@@ -658,17 +656,13 @@ void spawn_spacecraft_grid(Vector2d position, int spawn_num)
 																				  300);
 			entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
 
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Mass_driver, Weapon_Name::Ravager_Cannon, 30.0f,
-														   &*entity_it, Vector2d{0.3, 0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
+			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Ravager_Cannon, &*entity_it, Vector2d{0.3, 0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Mass_driver, Weapon_Name::Ravager_Cannon, 30.0f,
-											   &*entity_it, Vector2d{0.3, -0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
+			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Ravager_Cannon, &*entity_it, Vector2d{0.3, -0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Missile_launcher, Weapon_Name::Stinger_Missile, 30.0f,
-								   &*entity_it, Vector2d{0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
+			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Stinger_Missile, &*entity_it, Vector2d{0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, 60.0f*8,
-					   &*entity_it, Vector2d{-0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
+			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Winter_King_Beam, &*entity_it, Vector2d{-0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
 			entity_it->c_jump_drive_ptr = &*Component::Jump_Drive::Colony.emplace(&*entity_it,
 																				  0.0f, 20.0f / 60.0f, 1000.0, system_radius / 5.0, true);
@@ -869,27 +863,23 @@ void Initialize_game()
 
 	TurretTemplate turret1;
 	turret1.name = "turret1MD";
-	turret1.weapon_name_arg = Weapon_Name::Ravager_Cannon;
-	turret1.weapon_type_arg = Weapon_Type::Mass_driver;
-	turret1.position_offset_local_arg = Vector2d{0.3, 0.05};
+	turret1.weapon_id = Weapon_Name::Ravager_Cannon;
+	turret1.mount_offset_local = Vector2d{0.3, 0.05};
 
 	TurretTemplate turret2;
 	turret2.name = "turret2MD";
-	turret2.weapon_name_arg = Weapon_Name::Ravager_Cannon;
-	turret2.weapon_type_arg = Weapon_Type::Mass_driver;
-	turret2.position_offset_local_arg = Vector2d{0.3, -0.05};
+	turret2.weapon_id = Weapon_Name::Ravager_Cannon;
+	turret2.mount_offset_local = Vector2d{0.3, -0.05};
 
 	TurretTemplate turret3;
 	turret3.name = "turret3ML";
-	turret3.weapon_name_arg = Weapon_Name::Stinger_Missile;
-	turret3.weapon_type_arg = Weapon_Type::Missile_launcher;
-	turret3.position_offset_local_arg = Vector2d{0.2, 0.0};
+	turret3.weapon_id = Weapon_Name::Stinger_Missile;
+	turret3.mount_offset_local = Vector2d{0.2, 0.0};
 
 	TurretTemplate turret4;
 	turret4.name = "turret4BE";
-	turret4.weapon_name_arg = Weapon_Name::Winter_King_Beam;
-	turret4.weapon_type_arg = Weapon_Type::Beam_emitter;
-	turret4.position_offset_local_arg = Vector2d{-0.2, 0.0};
+	turret4.weapon_id = Weapon_Name::Winter_King_Beam;
+	turret4.mount_offset_local = Vector2d{-0.2, 0.0};
 
 	faustus.Turrets.emplace_back(turret1);
 	faustus.Turrets.emplace_back(turret2);
