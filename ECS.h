@@ -57,6 +57,7 @@ namespace Component // add new component here
 		{}
 
 		bool point_collides(Vector2d point);
+		optional<Vector2d> first_hit(Vector2d start, Vector2d end) const;
 
 		static colony<Collidable> Colony;
 	};
@@ -444,6 +445,55 @@ bool Component::Collidable::point_collides(Vector2d point)
 		bool is_collision_valid = point_distance(sprite.getPosition(), point) < get<double>(radius_or_polygon);
 		return is_collision_valid;
 	}
+}
+
+optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end) const
+{
+	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
+	const auto travel = end - start;
+	if (auto radius = std::get_if<double>(&radius_or_polygon))
+	{
+		const auto offset = start - sprite.getPosition();
+		const double outside = offset.get_squared_length() - *radius * *radius;
+		if (outside <= 0) return start;
+		const double length_sq = travel.get_squared_length();
+		const double projection = -vector_dot_product(offset, travel);
+		if (length_sq == 0 || projection <= 0) return std::nullopt;
+		const double discriminant = projection * projection - length_sq * outside;
+		if (discriminant < 0) return std::nullopt;
+		const double t = outside / (projection + std::sqrt(discriminant));
+		if (t <= 1) return start + travel * t;
+		return std::nullopt;
+	}
+
+	// Intersect in hull-local coordinates. The segment parameter is unchanged by the transform.
+	const auto& polygon = get<vector<Vector2d>>(radius_or_polygon);
+	if (polygon.size() < 3) return std::nullopt;
+	const auto p = WorldToSpriteCoords(start, sprite);
+	if (point_in_polygon(polygon, p)) return start;
+	const auto delta = WorldToSpriteCoords(end, sprite) - p;
+	const double length_sq = delta.get_squared_length();
+	if (length_sq == 0) return std::nullopt;
+	double first = std::numeric_limits<double>::infinity();
+	for (size_t i = 0; i < polygon.size(); ++i)
+	{
+		const auto edge = polygon[(i + 1) % polygon.size()] - polygon[i];
+		const auto offset = polygon[i] - p;
+		const double denom = vector_cross_product(delta, edge);
+		if (denom == 0)
+		{
+			if (vector_cross_product(offset, delta) != 0) continue;
+			const double a = vector_dot_product(offset, delta) / length_sq;
+			const double b = vector_dot_product(offset + edge, delta) / length_sq;
+			if (max(a, b) >= 0) first = min(first, max(0., min(a, b)));
+			continue;
+		}
+		const double t = vector_cross_product(offset, edge) / denom;
+		const double u = vector_cross_product(offset, delta) / denom;
+		if (t >= 0 && u >= 0 && u <= 1) first = min(first, t);
+	}
+	if (first <= 1) return start + travel * first;
+	return std::nullopt;
 }
 
 void Component::Dynamic::Step()
@@ -1010,6 +1060,20 @@ Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
 	}
 }
 
+// No pursuit through nodes. An in-flight weapon also belongs to its launch system.
+Entity* combat_target(Entity* source, Entity_Ref reference, const Component::Star_System* launch_system = nullptr)
+{
+	Entity* target = reference.resolve();
+	if (!source || !source->c_spacecraft_ptr || source->c_spacecraft_ptr->is_destroyed() ||
+		!source->c_drawable_ptr || !target || target == source || !target->c_spacecraft_ptr ||
+		!target->c_drawable_ptr || !target->c_collidable_ptr) return nullptr;
+
+	auto system = source->c_drawable_ptr->in_system_ptr;
+	if (!system || !system->c_star_system_ptr || system != target->c_drawable_ptr->in_system_ptr) return nullptr;
+	if (launch_system && launch_system != system->c_star_system_ptr) return nullptr;
+	return target;
+}
+
 void Component::Weapons::Step()
 {
 	for (Turret& turret : Turrets)
@@ -1024,7 +1088,7 @@ void Component::Weapons::Step()
 
 		if (turret.target_entity.id != 0)
 		{
-			if (Entity* target = turret.target_entity.resolve())
+			if (Entity* target = combat_target(parent_entity_ptr, turret.target_entity))
 			{
 				Vector2d target_position = target->c_drawable_ptr->sprite.getPosition();
 				Vector2d vector_to_target = target_position - turret_position;
@@ -1049,7 +1113,7 @@ void Component::Weapons::Step()
 										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{0.2f, 0.2f, 1.0f}, 800.0f}
 									);
 
-									Vector2d velocity = vector_to_target.get_resized(8.0);
+									Vector2d velocity = vector_to_target == Vector2d{0, 0} ? vector_to_target : vector_to_target.get_resized(8.0);
 									double direction = vector_to_angle_rad(velocity);
 									projectiles_vect.emplace_back(
 										Projectile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map["mass_driver"],
@@ -1134,6 +1198,7 @@ void Component::Weapons::Step()
 
 void Component::Weapons::Attack_Entity(Entity_Ref& entity_ref)
 {
+	if (!combat_target(parent_entity_ptr, entity_ref)) return Stop();
 	for (Turret& turret : Turrets)
 	{
 		turret.target_entity = entity_ref;
@@ -1291,6 +1356,7 @@ void Component::Jump_Drive::Step()
 			if (parent_entity_ptr->c_jump_inhibition_field_ptr)
 				transfer(from.jump_inhibition_entity_ptrs, to.jump_inhibition_entity_ptrs);
 			parent_entity_ptr->c_drawable_ptr->in_system_ptr = destination_system;
+			if (parent_entity_ptr->c_weapons_ptr) parent_entity_ptr->c_weapons_ptr->Stop();
 		}
 	}
 }

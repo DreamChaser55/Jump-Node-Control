@@ -822,6 +822,78 @@ void scene_snapshot()
 	CHECK(trial(false) == 998);
 }
 
+void local_combat()
+{
+	for (bool move_target : {true, false})
+	{
+		reset_test_world();
+		spawn_spacecraft_grid({0, 0}, 2);
+		auto system = Systems.front()->c_star_system_ptr;
+		auto source = system->spacecraft_entity_ptrs[0];
+		auto target = system->spacecraft_entity_ptrs[1];
+		auto weapons = source->c_weapons_ptr;
+		auto& orders = source->c_spacecraft_ptr->Orders;
+		CHECK(issue_attack(*source, *target, false));
+		CHECK(!issue_attack(*source, *source, false) && orders.size() == 1);
+		source->c_spacecraft_ptr->Process_orders();
+		for (auto& mount : weapons->Turrets) mount.reload_timer = 0;
+		weapons->Step();
+		CHECK(system->Beams.size() == 1 && system->Missiles.size() == 1 && system->Projectiles.size() == 2);
+
+		auto traveler = move_target ? target : source;
+		auto remote = make_body({4 * AU, 0});
+		remote->c_star_system_ptr = &*Star_System::Colony.emplace(remote, AU);
+		auto entry = make_body(traveler->c_drawable_ptr->sprite.getPosition());
+		entry->c_collidable_ptr = &*Collidable::Colony.emplace(entry, 50.0);
+		entry->c_jump_node_ptr = &*Jump_Node::Colony.emplace(entry, 100.f);
+		entry->c_jump_node_ptr->destination_node_ptr = make_body({4 * AU, 0});
+		system->jump_node_entity_ptrs.push_back(entry);
+		traveler->c_jump_drive_ptr->charge = 100;
+		traveler->c_jump_drive_ptr->destination = remote;
+		traveler->c_jump_drive_ptr->Step();
+		CHECK(traveler->c_drawable_ptr->in_system_ptr == remote);
+		CHECK(!issue_attack(*source, *target, false) && orders.size() == 1);
+		system->Step_Ordnance();
+		CHECK(system->Beams.empty() && system->Missiles.empty() && system->Projectiles.empty());
+		CHECK(target->c_spacecraft_ptr->hull_points == 1000);
+		for (auto& mount : weapons->Turrets)
+		{
+			mount.target_entity = target->get_reference();
+			mount.reload_timer = 0;
+		}
+		weapons->Step();
+		for (auto& mount : weapons->Turrets) CHECK(!mount.target_entity.is_valid());
+		for (auto& s : Star_System::Colony) CHECK(s.Beams.empty() && s.Missiles.empty() && s.Projectiles.empty());
+		source->c_spacecraft_ptr->Process_orders();
+		CHECK(orders.empty());
+	}
+
+	reset_test_world();
+	auto system = Systems.front()->c_star_system_ptr;
+	auto source = make_ship({-30, 0});
+	auto target = make_ship({0, 0});
+	auto hull = target->c_collidable_ptr;
+	auto impact = hull->first_hit({-30, 0}, {30, 0});
+	CHECK(impact && impact->x == -10);
+	CHECK(hull->first_hit({-30, 10}, {30, 10}).has_value());
+	CHECK(!hull->first_hit({-30, 11}, {30, 11}));
+	CHECK(!hull->first_hit({-30, 0}, {-30, 0}));
+	CHECK(hull->first_hit({0, 0}, {0, 0}).has_value());
+	Vector2d velocity{60, 0};
+	Projectile shot{source->get_reference(), target->get_reference(), 10, velocity, 1, Colors::White, nullptr,
+		Blend_Mode::Alpha, {-30, 0}, 0, {1, 1}, Colors::White, 100, system};
+	CHECK(shot.Step() && target->c_spacecraft_ptr->hull_points == 990);
+	CHECK(system->Effects.back().sprite.getPosition().x == -10);
+	hull->radius_or_polygon = collision_square;
+	target->c_drawable_ptr->sprite.setRotation(PI / 4);
+	CHECK(hull->first_hit({-30, 0}, {30, 0}).has_value());
+	CHECK(!hull->first_hit({-30, 20}, {30, 20}));
+	Missile missile{source->get_reference(), target->get_reference(), 8, 60., 0.1, 1, Colors::White, nullptr,
+		Blend_Mode::Alpha, {-30, 0}, 0, {1, 1}, Colors::White, 100, system};
+	CHECK(missile.Step() && target->c_spacecraft_ptr->hull_points == 982);
+	CHECK(missile.Step() && target->c_spacecraft_ptr->hull_points == 982);
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -852,6 +924,8 @@ int main() try
 	zoom_independent_combat();
 	reset_test_world();
 	scene_snapshot();
+	reset_test_world();
+	local_combat();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

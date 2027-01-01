@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 3 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 4 of 7. The dependency and asset issues in B1 and B2 remain open.
 
 ## Verification of H1 through H12
 
@@ -214,9 +214,11 @@ There is also a first-frame hazard. `Engine.h:1504–1509` initializes animation
 
 ### G4 · Combat crosses system boundaries
 
+**Fixed in G4.** Combat requires two distinct live ships in the same system. Orders do not pursue through nodes. Weapon speed and lifetime still limit travel, with no new distance cap within a system. Shots, missiles and beams expire if either endpoint leaves the launch system or dies. Projectiles and missiles test the full segment against the current hull pose before expiring, including the last tick. `local_combat` covers both transfer directions, all weapon types, self-target rejection, circular and rotated polygonal collisions, and misses.
+
 **Reproduced.** `Functions.h:1112–1123,1434–1443` and `ECS.h:1030–1046` accept the target without checking for self-targeting or system membership. `Functions.h:481–483,530–545,633–675` treats continued existence as sufficient. After transferring the target through a node, I could fire all three weapon types from the old system. With both beam offsets set to the target center, the first update reduced the remote hull from 1,000 to 999.
 
-**Fix.** Define the range and pursuit rules explicitly. For system-local combat, check at command issue, firing and each guided or sustained update. Cancel or replan when either participant jumps. Reject self-targets unless deliberately supported. For fast projectiles and missiles, test the swept path against the target, since `Functions.h:501–520,557–585` tests only the final point and expires the last tick before collision.
+**Original recommendation.** Define the range and pursuit rules explicitly. For system-local combat, check at command issue, firing and each guided or sustained update. Cancel or replan when either participant jumps. Reject self-targets unless deliberately supported. For fast projectiles and missiles, test the swept path against the target, since `Functions.h:501–520,557–585` tests only the final point and expires the last tick before collision.
 
 ### G5 · Cancellation leaves an unfinished, usable ship
 

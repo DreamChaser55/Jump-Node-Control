@@ -247,6 +247,7 @@ namespace order_data
 	{
 	public:
 		Entity_Ref target;
+		Entity_Ref system;
 		optional<Vector2d> target_position() const;
 
 		string get_string() const;

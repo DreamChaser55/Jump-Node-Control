@@ -353,34 +353,51 @@ bool order_data::move_sublight::is_finished(Entity* ship) const
 	return false;
 }
 
-	// attack order
+bool issue_attack(Entity& ship, Entity& target, bool append)
+{
+	auto reference = target.get_reference();
+	if (!ship.c_weapons_ptr || !combat_target(&ship, reference)) return false;
+	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
+	auto system = ship.c_drawable_ptr->in_system_ptr->get_reference();
+	ship.c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack, order_data::attack{reference, system});
+	return true;
+}
 
 optional<Vector2d> order_data::attack::target_position() const
 {
-	if (Entity* entity = target.resolve()) return entity->c_drawable_ptr->sprite.getPosition();
-	return std::nullopt;
+	auto entity = target.resolve();
+	if (!entity || !entity->c_drawable_ptr) return std::nullopt;
+	if (system.id && entity->c_drawable_ptr->in_system_ptr != system.resolve()) return std::nullopt;
+	return entity->c_drawable_ptr->sprite.getPosition();
 }
 
 string order_data::attack::get_string() const
 {
-	return "attack order string";
+	return "Attack ship " + to_string(target.id);
 }
 
-void order_data::attack::clear(Entity* parent_entity_arg)
+void order_data::attack::clear(Entity* ship)
 {
-	parent_entity_arg->c_weapons_ptr->Stop();
+	if (ship->c_weapons_ptr) ship->c_weapons_ptr->Stop();
 }
 
-void order_data::attack::execute(Entity* parent_entity_arg)
+void order_data::attack::execute(Entity* ship)
 {
-	parent_entity_arg->c_weapons_ptr->Attack_Entity(target);
+	if (is_finished(ship))
+	{
+		if (auto order = ship->c_spacecraft_ptr->current_order) order->state = Order_Status::Failed;
+		return;
+	}
+	ship->c_weapons_ptr->Attack_Entity(target);
 }
 
-bool order_data::attack::is_finished(Entity* parent_entity_arg) const
+bool order_data::attack::is_finished(Entity* ship) const
 {
-	return not target.is_valid();
+	if (ship->c_weapons_ptr && combat_target(ship, target) &&
+		(!system.id || system.resolve() == ship->c_drawable_ptr->in_system_ptr)) return false;
+	if (ship->c_weapons_ptr) ship->c_weapons_ptr->Stop();
+	return true;
 }
-
 
 Turret::Turret(Weapon_Type weapon_type_arg, Weapon_Name weapon_name_arg, float reload_time_arg, Entity* parent_spacecraft_ptr_arg,
 			   Vector2d position_offset_local_arg, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg) :
@@ -394,47 +411,32 @@ Turret::Turret(Weapon_Type weapon_type_arg, Weapon_Name weapon_name_arg, float r
 		   SpriteToWorldCoords(position_offset_local_arg, parent_spacecraft_ptr_arg->c_drawable_ptr->sprite), parent_spacecraft_ptr_arg->c_drawable_ptr->sprite.getRotation(), sprite_scaling_arg)
 {}
 
+bool hit_along_path(Entity& target, Component::Star_System& system, Vector2d start, Vector2d end, float damage)
+{
+	auto hit = target.c_collidable_ptr->first_hit(start, end);
+	if (!hit) return false;
+	system.Effects.emplace_back(Effect{*hit, get_random_real_in_range(cosmetic_random, 0.0, 3.0),
+		{130.0, 130.0}, Colors::White, name_animation_map["exp_1"], Blend_Mode::Additive,
+		Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
+	target.c_spacecraft_ptr->hull_points -= damage;
+	return true;
+}
+
 bool Projectile::Step()
 {
+	Entity* target = combat_target(origin_entity.resolve(), target_entity, owning_system);
+	if (!target || !owning_system || lifetime <= 0) return true;
+	const auto start = sprite.getPosition();
 	sprite.translate(velocity);
 	light.position1 = sprite.getPosition();
-
 	--lifetime;
-
-	if (lifetime <= 0)
-	{
-		return true;
-	}
-
-	if (Entity* target = target_entity.resolve())
-	{
-		const bool target_hit = target->c_collidable_ptr->point_collides(sprite.getPosition());
-
-		if (target_hit)
-		{
-			owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
-															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
-
-			target->c_spacecraft_ptr->hull_points -= damage;
-
-			return true;
-		}
-	}
-
-
-	return false;
+	return hit_along_path(*target, *owning_system, start, sprite.getPosition(), damage) || lifetime <= 0;
 }
 
 bool Missile::Step()
 {
-	Entity* target = target_entity.resolve();
-	if (!target)
-	{
-		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
-												Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
-
-		return true;
-	}
+	Entity* target = combat_target(origin_entity.resolve(), target_entity, owning_system);
+	if (!target || !owning_system || lifetime <= 0) return true;
 
 	Vector2d current_pos = sprite.getPosition();
 	Vector2d direction_to_target = target->c_drawable_ptr->sprite.getPosition() - current_pos;
@@ -456,7 +458,7 @@ bool Missile::Step()
 	Vector2d velocity = angle_rad_to_vector(sprite.getRotation()).get_resized(speed);
 	sprite.setPosition(current_pos + velocity);
 
-	Vector2d engine_pos = SpriteToWorldCoords({-0.5, 0.0}, sprite);;
+	Vector2d engine_pos = SpriteToWorldCoords({-0.5, 0.0}, sprite);
 	light.position1 = engine_pos;
 
 	int modulus = int(lifetime) % 2;
@@ -467,28 +469,7 @@ bool Missile::Step()
 	}
 
 	--lifetime;
-
-	if (lifetime <= 0)
-	{
-		return true;
-	}
-
-
-	const bool target_hit = target->c_collidable_ptr->point_collides(sprite.getPosition());
-
-	if (target_hit)
-	{
-		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
-														Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
-
-		target->c_spacecraft_ptr->hull_points -= damage;
-
-		return true;
-	}
-	
-
-
-	return false;
+	return hit_along_path(*target, *owning_system, current_pos, sprite.getPosition(), damage) || lifetime <= 0;
 }
 
 Beam::Beam(Entity& source,
@@ -534,8 +515,8 @@ bool Beam::Step()
 	remaining_lifetime--;
 
 	Entity* source = origin_entity.resolve();
-	Entity* target = target_entity.resolve();
-	if (remaining_lifetime <= 0 || !source || !target)
+	Entity* target = combat_target(source, target_entity, owning_system);
+	if (remaining_lifetime <= 0 || !owning_system || !target)
 	{
 		return true;
 	}
@@ -1024,25 +1005,12 @@ void DrawGUI()
 						ImGui::TextUnformatted(menu_target->c_selectable_ptr->name.c_str());
 						ImGui::End();
 
-						if (menu_target->c_spacecraft_ptr) // if the context menu entity is a spacecraft
+						if (selected_entity_ptr->c_weapons_ptr && combat_target(selected_entity_ptr, menu_target->get_reference()))
 						{
-							if (selected_entity_ptr->c_weapons_ptr)
-							{
-								ImGui::Begin("Context_Menu");
-								if (ImGui::Button("Attack"))
-								{
-									if (keyboard.Key_LSHIFT.pressed_down == false) // if left SHIFT not pressed down, first clear all orders from the selected spacecraft
-									{
-										selected_entity_ptr->c_spacecraft_ptr->Clear_Orders();
-									}
-
-									selected_entity_ptr->c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack,
-																							   order_data::attack{Context_Menu::entity_clicked_on.value()});
-
-									Context_Menu::open = false;
-								}
-								ImGui::End();
-							}
+							ImGui::Begin("Context_Menu");
+							if (ImGui::Button("Attack") && issue_attack(*selected_entity_ptr, *menu_target, keyboard.Key_LSHIFT.pressed_down))
+								Context_Menu::open = false;
+							ImGui::End();
 						}
 					}
 					else // context menu on empty space
@@ -1331,20 +1299,11 @@ void Process_Mouse_Buttons()
 					issue_move(*selected_entity, mouse.world_position, keyboard.Key_LSHIFT.pressed_down);
 				}
 			}
-			else // spacecraft clicked on, give attack order to selected entities
+			else
 			{
 				for (Entity* selected_entity : selection.selected_entities_ptrs)
-				{
-					if (selected_entity->c_spacecraft_ptr && selected_entity->c_weapons_ptr)
-					{
-						if (!keyboard.Key_LSHIFT.pressed_down) selected_entity->c_spacecraft_ptr->Clear_Orders();
-						selected_entity->c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack,
-																			   order_data::attack{spacecraft_clicked_on->get_reference()});
-					}
-				}
+					issue_attack(*selected_entity, *spacecraft_clicked_on, keyboard.Key_LSHIFT.pressed_down);
 			}
-
-
 		}
 	}
 
@@ -1515,12 +1474,8 @@ void Process_Keyboard_Input()
 	{
 		auto& spacecraft_entities = Systems[0]->c_star_system_ptr->spacecraft_entity_ptrs;
 
-		for (int i = 0; i < spacecraft_entities.size() - 1; ++i)
-		{
-			spacecraft_entities[i]->c_spacecraft_ptr->Orders.emplace_back(Order_Type::attack,
-																  order_data::attack{spacecraft_entities[i + 1]->get_reference()});
-		}
-
+		for (size_t i = 1; i < spacecraft_entities.size(); ++i)
+			issue_attack(*spacecraft_entities[i - 1], *spacecraft_entities[i], true);
 	}
 
 	if (keyboard.Key_S.key_event == Key_Event::Pressed)	// stop
