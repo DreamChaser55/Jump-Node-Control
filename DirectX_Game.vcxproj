@@ -88,7 +88,12 @@
     <ClCompile Include="Systems.cpp" />
     <ClCompile Include="Spacecraft.cpp" />
     <ClCompile Include="Weapons.cpp" />
+    <ClCompile Include="Orders.cpp" />
+    <ClCompile Include="World.cpp" />
+    <ClCompile Include="Input.cpp" />
+    <ClCompile Include="Game.cpp" />
     <ClCompile Include="Main.cpp" Condition="'$(JncRegression)'!='true'" />
+    <ClCompile Include="tests\header_link.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\regression.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\math\NavigationTests.cpp" Condition="'$(JncRegression)'=='true'" />
     <ClCompile Include="tests\math\Vector2.cpp" Condition="'$(JncRegression)'=='true'" />

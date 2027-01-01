@@ -94,7 +94,9 @@ For a standalone math and navigation check, run `cl /nologo /std:c++20 /EHsc /ut
 | `Classes.h`, `Classes.cpp` | Orders, templates and shared selection state. |
 | `Spacecraft.cpp`, `Weapons.cpp` | Ship construction, movement, order progression and weapon targeting. |
 | `Systems.cpp`, `Selection.cpp` | Star systems, jumps, selection and sidebar display. |
-| `Functions.h`    | Order execution, input handlers and entity logic.                |
+| `Functions.h`, `Orders.cpp` | Gameplay entry points and order execution. |
+| `World.cpp` | Ship templates, star systems, lanes and world generation. |
+| `Game.cpp`, `Input.cpp` | Game initialization, interface and input handling. |
 | `Navigation.h`, `Navigation.cpp` | Shortest routes and jump planning without graphics dependencies. |
 | `Vector2.h`      | 2D vector math and geometry utilities.                           |
 | `Matrix.h`       | 3x3 matrix math for transformations.                             |

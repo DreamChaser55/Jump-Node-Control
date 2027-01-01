@@ -1,4 +1,5 @@
 #include "../Functions.h"
+#include "../Navigation.h"
 #include "math/suite.h"
 
 using namespace Component;
@@ -1650,6 +1651,16 @@ void system_search()
 	CHECK(Entity::Colony.size() == count);
 }
 
+void verify_shared_state(const Camera& view, const Selection& expected, Entity* ship);
+
+void shared_headers()
+{
+	reset_test_world();
+	auto* ship = make_ship({0, 0});
+	selection.select(ship);
+	verify_shared_state(camera, selection, ship);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1714,6 +1725,7 @@ int main() try
 	selection_batches();
 	generated_membership();
 	system_search();
+	shared_headers();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

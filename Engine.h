@@ -174,8 +174,6 @@ void InitDirectInput(HINSTANCE instance);
 void InitializeDirect3d11App(D3D_DRIVER_TYPE driver,
 							decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
 void initialize_render_pipeline();
-void Initialize_game();
-void Draw_Frame();
 void Render();
 void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
@@ -184,9 +182,6 @@ Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
 Vector2f WorldToScreenCoords(Vector2d point);
 Vector2d ScreenToWorldCoords(Vector2f point);
 vector<Vector2d> GetCircleVertices(Vector2d position_arg, double radius_arg, int resolution_arg);
-void spawn_systems();
-void spawn_celestial_bodies();
-void DrawGUI();
 
 extern Stopwatch Stopwatch_FPS_limit;
 extern Stopwatch Second;

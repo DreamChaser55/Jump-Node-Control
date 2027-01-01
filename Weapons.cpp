@@ -123,3 +123,176 @@ void Component::Weapons::Stop()
 		turret.target_entity = {};
 	}
 }
+
+Turret::Turret(WeaponId id, Entity* parent_spacecraft_ptr_arg,
+			   Vector2d mount_offset, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg) :
+	weapon_id(id),
+	reload_timer(weapon_definition(id).reload_ticks),
+	parent_spacecraft_ptr(parent_spacecraft_ptr_arg),
+	mount_offset_local(mount_offset),
+	sprite(Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Effects_Higher, sprite_texture_subrect_arg, Blend_Mode::Alpha,
+		   SpriteToWorldCoords(mount_offset, parent_spacecraft_ptr_arg->c_drawable_ptr->sprite), parent_spacecraft_ptr_arg->c_drawable_ptr->sprite.getRotation(), sprite_scaling_arg)
+{}
+
+bool hit_along_path(Entity& target, Component::Star_System& system, Vector2d start, Vector2d end, float damage)
+{
+	auto hit = target.c_collidable_ptr->first_hit(start, end);
+	if (!hit) return false;
+	system.Effects.emplace_back(Effect{*hit, get_random_real_in_range(cosmetic_random, 0.0, 3.0),
+		{130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"), Blend_Mode::Additive,
+		Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
+	target.c_spacecraft_ptr->hull_points -= damage;
+	return true;
+}
+
+bool Projectile::Step()
+{
+	Entity* target = combat_target(origin_entity.resolve(), target_entity, owning_system);
+	if (!target || !owning_system || lifetime <= 0) return true;
+	const auto start = sprite.getPosition();
+	sprite.translate(velocity);
+	light.position1 = sprite.getPosition();
+	--lifetime;
+	return hit_along_path(*target, *owning_system, start, sprite.getPosition(), damage) || lifetime <= 0;
+}
+
+bool Missile::Step()
+{
+	Entity* target = combat_target(origin_entity.resolve(), target_entity, owning_system);
+	if (!target || !owning_system || lifetime <= 0) return true;
+
+	Vector2d current_pos = sprite.getPosition();
+	Vector2d direction_to_target = target->c_drawable_ptr->sprite.getPosition() - current_pos;
+
+	double angle_to_target = vector_to_angle_rad(direction_to_target);
+
+	double current_rot = sprite.getRotation();
+	double angle_difference_signed = angle_difference_rad(angle_to_target, current_rot);
+
+	if (abs(angle_difference_signed) <= turn_rate / 2) //rotation finished
+	{
+		sprite.setRotation(angle_to_target);
+	}
+	else //rotation not finished
+	{
+		sprite.setRotation(current_rot + clamp(angle_difference_signed, -turn_rate, turn_rate));
+	}
+
+	Vector2d velocity = angle_rad_to_vector(sprite.getRotation()).get_resized(speed);
+	sprite.setPosition(current_pos + velocity);
+
+	Vector2d engine_pos = SpriteToWorldCoords({-0.5, 0.0}, sprite);
+	light.position1 = engine_pos;
+
+	int modulus = int(lifetime) % 2;
+	if (modulus == 0)
+	{
+		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(cosmetic_random, 0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map.at("missile_trail_1"),
+														Blend_Mode::Alpha, Draw_Layer::Effects_Higher, velocity.get_negated() / 2.0, true, 0.0, Color{0.0f, 0.0f, 0.0f}, 0.0f});
+	}
+
+	--lifetime;
+	return hit_along_path(*target, *owning_system, current_pos, sprite.getPosition(), damage) || lifetime <= 0;
+}
+
+Beam::Beam(Entity& source,
+		   Vector2d mount_offset_arg,
+		   Entity& target,
+		   Vector2f endpoint1_offset_arg,
+		   Vector2f endpoint2_offset_arg,
+		   float damage_arg,
+		   float lifetime_arg,
+		   Color light_diffuse_arg,
+		   float light_intensity_arg,
+		   Color color_arg,
+		   Component::Star_System* owning_system_arg) :
+	origin_entity(source.get_reference()),
+	mount_offset_local(mount_offset_arg),
+	target_entity(target.get_reference()),
+	endpoint1_offset(endpoint1_offset_arg),
+	endpoint2_offset(endpoint2_offset_arg),
+	current_endpoint_offset(endpoint1_offset_arg),
+	damage(damage_arg),
+	lifetime(lifetime_arg),
+	remaining_lifetime(lifetime_arg)
+{
+	auto origin = SpriteToWorldCoords(mount_offset_local, source.c_drawable_ptr->sprite);
+	auto endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target.c_drawable_ptr->sprite);
+	auto long_dimension = endpoint - origin;
+	auto position = origin + long_dimension / 2.0;
+	auto rotation = vector_to_angle_rad(long_dimension);
+	auto scaling = Vector2d(long_dimension.get_length(), 5.0);
+
+	sprite = Sprite{Shader_Lighting_Mode::no_lighting, color_arg, Draw_Layer::Effects_Higher, name_texture_atlas_subrect_map.at("beam"), Blend_Mode::Additive,
+	position, rotation, scaling};
+
+	light = Light{false, light_diffuse_arg, light_intensity_arg, 1.5, origin, origin + long_dimension};
+
+	muzzle_glow = Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Effects_Higher, *name_animation_map.at("redbeamglow"), Blend_Mode::Additive,
+	origin, 0.0, {100.0, 100.0}};
+	owning_system = owning_system_arg;
+}
+
+bool Beam::Step()
+{
+	remaining_lifetime--;
+
+	Entity* source = origin_entity.resolve();
+	Entity* target = combat_target(source, target_entity, owning_system);
+	if (remaining_lifetime <= 0 || !owning_system || !target)
+	{
+		return true;
+	}
+
+	float beam_progress = 1.0f - (remaining_lifetime / lifetime);
+	current_endpoint_offset = lerp_vectors(endpoint1_offset, endpoint2_offset, beam_progress);
+
+	Vector2d origin = SpriteToWorldCoords(mount_offset_local, source->c_drawable_ptr->sprite);
+
+	muzzle_glow.setPosition(origin);
+
+	if (muzzle_glow.graphics.index() == 1)
+	{
+		Animation& animation = get<Animation>(muzzle_glow.graphics);
+		animation.advance();
+	}
+
+	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target->c_drawable_ptr->sprite);
+	const bool target_hit = target->c_collidable_ptr->point_collides(endpoint);
+
+	Vector2d long_dimension;
+	Vector2d position;
+	double rotation;
+	Vector2d scaling;
+
+	if (target_hit)
+	{
+		long_dimension = endpoint - origin;
+		position = origin + long_dimension / 2.0;
+
+		if (get_random_int_in_range(cosmetic_random, 0, 9) < 3)
+		{
+			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"),
+															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 350.0f});
+		}
+
+		target->c_spacecraft_ptr->hull_points -= damage;
+	}
+	else
+	{
+		long_dimension = (endpoint - origin)*2.0;
+		position = endpoint;
+	}
+
+	rotation = vector_to_angle_rad(long_dimension);
+	scaling = Vector2d(long_dimension.get_length(), 12.0);
+
+	sprite.setPosition(position);
+	sprite.setRotation(rotation);
+	sprite.setScaling({scaling.x, scaling.y / 2.2});
+
+	light.position1 = origin;
+	light.position2 = origin + long_dimension;
+
+	return false;
+}
