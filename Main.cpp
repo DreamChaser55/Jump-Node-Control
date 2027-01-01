@@ -1,5 +1,3 @@
-#pragma once
-
 #include "Functions.h"
 
 int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function **** //
@@ -33,43 +31,37 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 		print(runtime(NEWL + NEWL + "*** Entering main loop.. ***" + NEWL));
 		Simulation_Clock simulation;
 		auto previous = std::chrono::steady_clock::now();
-		while (running)
+		while (drain_window_messages())
 		{
-			const bool was_paused = paused;
-			if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))	// process window messages
+			if (paused || !window_focused)
 			{
-				TranslateMessage(&msg);
-				DispatchMessage(&msg);	// @ WndProc()
+				check_win32(WaitMessage(), "WaitMessage");
+				continue;
 			}
 
-			if (running && !paused)
+			const auto now = std::chrono::steady_clock::now();
+			auto elapsed = duration_cast<nanoseconds>(now - previous);
+			previous = now;
+			if (clock_interrupted)
 			{
-				ImGui_ImplDX11_NewFrame();
-				ImGui_ImplWin32_NewFrame();
-
-				Refresh_Input();
-
-				ImGui::NewFrame();
-
-				Process_Keyboard_Input();
-
-				const auto now = std::chrono::steady_clock::now();
-				if (was_paused || paused)
-				{
-					simulation.reset();
-				}
-				else
-				{
-					const int ticks = simulation.advance(duration_cast<nanoseconds>(now - previous));
-					for (int tick = 0; tick < ticks; ++tick) Process_ECS();
-				}
-				previous = now;
-				// Pick against the positions that this frame will display. Commands apply on the next tick.
-				Process_Mouse_Input();
-				Draw_Frame();
-
-				Render();
+				simulation.reset();
+				elapsed = nanoseconds{};
+				clock_interrupted = false;
+				Stopwatch_FPS_limit.restart();
 			}
+
+			ImGui_ImplDX11_NewFrame();
+			ImGui_ImplWin32_NewFrame();
+			Refresh_Input(elapsed);
+			ImGui::NewFrame();
+			Process_Keyboard_Input();
+
+			const int ticks = simulation.advance(elapsed);
+			for (int tick = 0; tick < ticks; ++tick) Process_ECS();
+			// Pick against the positions that this frame will display. Commands apply on the next tick.
+			Process_Mouse_Input();
+			Draw_Frame();
+			Render();
 		}
 		print(runtime(NEWL + "*** Main loop terminated. ***" + NEWL));
 		return EXIT_SUCCESS;

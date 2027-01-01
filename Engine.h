@@ -232,7 +232,8 @@ HWND hwnd = nullptr;
 HINSTANCE window_class_instance = nullptr;
 bool imgui_win32_ready = false;
 bool imgui_dx11_ready = false;
-MSG msg;
+bool window_focused = true;
+bool clock_interrupted = false;
 
 Vector2i screen_resolution;
 bool windowed;
@@ -1263,13 +1264,36 @@ class Key final
 public:
 	const int code;
 	bool pressed_down = false;
-	nanoseconds hold_time;
+	nanoseconds hold_time{};
+	bool wait_for_release = false;
 	Key_Event key_event = Key_Event::None;
 
 	Key(const int code_arg, vector<Key*>& key_ptrs_arg) :
 		code(code_arg)
 	{
 		key_ptrs_arg.emplace_back(this);
+	}
+
+	void invalidate()
+	{
+		pressed_down = false;
+		key_event = Key_Event::None;
+		hold_time = {};
+		wait_for_release = true;
+	}
+
+	void sample(bool down, nanoseconds elapsed)
+	{
+		// A button held across a focus loss cannot finish a click in this window.
+		key_event = Key_Event::None;
+		if (wait_for_release)
+		{
+			wait_for_release = down;
+			return;
+		}
+		if (down != pressed_down) key_event = down ? Key_Event::Pressed : Key_Event::Released;
+		hold_time = down ? hold_time + elapsed : nanoseconds{};
+		pressed_down = down;
 	}
 };
 
@@ -1286,7 +1310,8 @@ public:
 	const float sensitivity = 1.0f;
 
 	ComPtr<IDirectInputDevice8> DIMouse;
-	DIMOUSESTATE current_state;
+	DIMOUSESTATE current_state{};
+	bool sample_valid = false;
 
 	vector<Key*> Key_ptrs;
 
@@ -1299,7 +1324,8 @@ public:
 	Mouse()
 	{}
 
-	void Refresh_Key_State();
+	void invalidate();
+	void Refresh_Key_State(nanoseconds elapsed);
 	void Refresh_Movement();
 };
 
@@ -1309,11 +1335,10 @@ class Keyboard final
 {
 public:
 	ComPtr<IDirectInputDevice8> DIKeyboard;
-	BYTE current_state[256];
+	BYTE current_state[256]{};
 
 	vector<Key*> Key_ptrs;
 
-	Key Key_ESCAPE = Key(DIK_ESCAPE, Key_ptrs);
 	Key Key_BACKSPACE = Key(DIK_BACKSPACE, Key_ptrs);
 	Key Key_LCONTROL = Key(DIK_LCONTROL, Key_ptrs);
 	Key Key_LSHIFT = Key(DIK_LSHIFT, Key_ptrs);
@@ -1325,13 +1350,11 @@ public:
 	Key Key_LEFT = Key(DIK_LEFT, Key_ptrs);	
 	Key Key_UP = Key(DIK_UP, Key_ptrs);	
 	Key Key_DOWN = Key(DIK_DOWN, Key_ptrs);
-	Key Key_SPACE = Key(DIK_SPACE, Key_ptrs);
 	Key Key_RETURN = Key(DIK_RETURN, Key_ptrs);
 	Key Key_LALT = Key(DIK_LMENU, Key_ptrs);
 
 	Key Key_A = Key(DIK_A, Key_ptrs);
 	Key Key_B = Key(DIK_B, Key_ptrs);
-	Key Key_C = Key(DIK_C, Key_ptrs);
 	Key Key_D = Key(DIK_D, Key_ptrs);
 	Key Key_E = Key(DIK_E, Key_ptrs);
 	Key Key_F = Key(DIK_F, Key_ptrs);
@@ -1344,7 +1367,6 @@ public:
 	Key Key_M = Key(DIK_M, Key_ptrs);
 	Key Key_N = Key(DIK_N, Key_ptrs);
 	Key Key_O = Key(DIK_O, Key_ptrs);
-	Key Key_P = Key(DIK_P, Key_ptrs);
 	Key Key_Q = Key(DIK_Q, Key_ptrs);
 	Key Key_R = Key(DIK_R, Key_ptrs);
 	Key Key_S = Key(DIK_S, Key_ptrs);
@@ -1367,7 +1389,8 @@ public:
 	Key Key_8 = Key(DIK_NUMPAD8, Key_ptrs);
 	Key Key_9 = Key(DIK_NUMPAD9, Key_ptrs);
 
-	void Refresh_Key_State();
+	void invalidate();
+	void Refresh_Key_State(nanoseconds elapsed);
 
 	Keyboard()
 	{}
@@ -2484,36 +2507,80 @@ void Render()
 	check_hresult(presented, "Present");
 }
 
-// process window events
-LRESULT CALLBACK WndProc(const HWND hwnd_arg,
-						 const UINT msg_arg,
-						 const WPARAM wParam,
-						 const LPARAM lParam)
+// ImGui receives keyboard events from Win32. DirectInput supplies the relative mouse.
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
+void interrupt_frame_clock()
 {
-	switch (msg_arg)
+	clock_interrupted = true;
+	keyboard.invalidate();
+	mouse.invalidate();
+	if (keyboard.DIKeyboard) keyboard.DIKeyboard->Unacquire();
+	if (mouse.DIMouse) mouse.DIMouse->Unacquire();
+}
+
+bool drain_window_messages()
+{
+	MSG message{};
+	while (PeekMessage(&message, nullptr, 0, 0, PM_REMOVE))
 	{
-		case WM_CLOSE:
-			running = false;
-			return 0;
-		case WM_DESTROY:
-			hwnd = nullptr;
-			running = false;
-			return 0;
-		case WM_KEYDOWN:
-		if (wParam == VK_ESCAPE)
+		if (message.message == WM_QUIT)
 		{
 			running = false;
+			break;
 		}
-		if (wParam == VK_SPACE)
+		TranslateMessage(&message);
+		DispatchMessage(&message);
+	}
+	return running;
+}
+
+LRESULT CALLBACK WndProc(HWND window, UINT message, WPARAM key, LPARAM flags)
+{
+	if (imgui_win32_ready && ((message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
+		message == WM_KILLFOCUS || message == WM_SETFOCUS))
+		ImGui_ImplWin32_WndProcHandler(window, message, key, flags);
+
+	switch (message)
+	{
+	case WM_CLOSE:
+		// The lifetime owner releases the swap chain before destroying its window.
+		running = false;
+		return 0;
+	case WM_DESTROY:
+		hwnd = nullptr;
+		running = false;
+		PostQuitMessage(0);
+		return 0;
+	case WM_KILLFOCUS:
+		window_focused = false;
+		interrupt_frame_clock();
+		return 0;
+	case WM_SETFOCUS:
+		window_focused = true;
+		clock_interrupted = true;
+		return 0;
+	case WM_SYSKEYDOWN:
+		if (key == VK_F4 && (flags & (1L << 29))) return SendMessage(window, WM_CLOSE, 0, 0);
+		break;
+	case WM_KEYDOWN:
+		if (flags & (1L << 30)) break; // Ignore auto-repeat for one-shot window commands.
+		if (key == VK_ESCAPE) return SendMessage(window, WM_CLOSE, 0, 0);
+		if (key == VK_SPACE && paused)
 		{
 			paused = false;
+			clock_interrupted = true;
+			return 0;
 		}
-		return 0;
+		if (key == 'P' && window_focused && !paused && (!imgui_win32_ready || !ImGui::GetIO().WantCaptureKeyboard))
+		{
+			paused = true;
+			interrupt_frame_clock();
+			return 0;
+		}
+		break;
 	}
-	return DefWindowProc(hwnd_arg,
-						 msg_arg,
-						 wParam,
-						 lParam);
+	return DefWindowProc(window, message, key, flags);
 }
 
 void Camera::Step()
@@ -2536,45 +2603,30 @@ void Camera::Step()
 	}
 }
 
-void Mouse::Refresh_Key_State()
+void Mouse::invalidate()
 {
-	if (FAILED(DIMouse->Acquire()) || FAILED(DIMouse->GetDeviceState(sizeof(current_state), &current_state)))
-		current_state = {};
+	current_state = {};
+	wheel_turns = 0;
+	sample_valid = false;
+	for (Key* key : Key_ptrs) key->invalidate();
+	if (ImGui::GetCurrentContext()) ImGui::GetIO().ClearInputMouse();
+}
 
-	auto& imgui_io = ImGui::GetIO();
+void Mouse::Refresh_Key_State(nanoseconds elapsed)
+{
+	if (!DIMouse || FAILED(DIMouse->Acquire()) || FAILED(DIMouse->GetDeviceState(sizeof(current_state), &current_state)))
+		return invalidate();
 
-	for (Key* key_ptr : Key_ptrs)
+	if (!sample_valid) current_state.lX = current_state.lY = current_state.lZ = 0;
+	sample_valid = true;
+	auto& io = ImGui::GetIO();
+	for (Key* key : Key_ptrs)
 	{
-		bool currently_pressed_down = current_state.rgbButtons[key_ptr->code] & 0x80; // check current key status
-
-		if (currently_pressed_down and key_ptr->pressed_down == false) // check for key pressed event
-		{
-			key_ptr->key_event = Key_Event::Pressed;
-			key_ptr->hold_time = nanoseconds{0};
-		}
-		else if (not(currently_pressed_down) and key_ptr->pressed_down == true) // check for key released event
-		{
-			key_ptr->key_event = Key_Event::Released;
-		}
-		else // No event
-		{
-			key_ptr->key_event = Key_Event::None;
-		}
-
-		if (currently_pressed_down)
-		{
-			key_ptr->hold_time += average_frame_time;
-			imgui_io.MouseDown[key_ptr->code] = true;
-		}
-		else // NOT pressed down
-		{
-			imgui_io.MouseDown[key_ptr->code] = false;
-		}
-
-		key_ptr->pressed_down = currently_pressed_down; // set current status
+		key->sample((current_state.rgbButtons[key->code] & 0x80) != 0, elapsed);
+		io.AddMouseButtonEvent(key->code, key->pressed_down);
 	}
-
-	wheel_turns = -(float(current_state.lZ) / 120.0f); //lZ returns +-120 per one mouse wheel notch at default Windows setting. lZ returns negative if wheel turned towards the player, positive away from the player.
+	wheel_turns = -float(current_state.lZ) / WHEEL_DELTA;
+	if (wheel_turns != 0) io.AddMouseWheelEvent(0, -wheel_turns);
 }
 
 void Mouse::Refresh_Movement()
@@ -2602,36 +2654,17 @@ void Mouse::Refresh_Movement()
 	io.AddMousePosEvent(screen_position_for_imgui.x, screen_position_for_imgui.y);
 }
 
-void Keyboard::Refresh_Key_State()
+void Keyboard::invalidate()
 {
-	if (FAILED(DIKeyboard->Acquire()) || FAILED(DIKeyboard->GetDeviceState(sizeof(current_state), current_state)))
-		std::fill(std::begin(current_state), std::end(current_state), BYTE{});
+	std::fill(std::begin(current_state), std::end(current_state), BYTE{});
+	for (Key* key : Key_ptrs) key->invalidate();
+}
 
-	for (Key* key_ptr : Key_ptrs)
-	{
-		bool currently_pressed_down = current_state[key_ptr->code] & 0x80; // check current key status
-
-		if (currently_pressed_down and key_ptr->pressed_down == false) // check for key pressed event
-		{
-			key_ptr->key_event = Key_Event::Pressed;
-			key_ptr->hold_time = nanoseconds{0};
-		}
-		else if (not(currently_pressed_down) and key_ptr->pressed_down == true) // check for key released event
-		{
-			key_ptr->key_event = Key_Event::Released;
-		}
-		else // No event
-		{
-			key_ptr->key_event = Key_Event::None;
-		}
-
-		if (currently_pressed_down)
-		{
-			key_ptr->hold_time += average_frame_time;
-		}
-
-		key_ptr->pressed_down = currently_pressed_down; // set current status
-	}
+void Keyboard::Refresh_Key_State(nanoseconds elapsed)
+{
+	if (!DIKeyboard || FAILED(DIKeyboard->Acquire()) || FAILED(DIKeyboard->GetDeviceState(sizeof(current_state), current_state)))
+		return invalidate();
+	for (Key* key : Key_ptrs) key->sample((current_state[key->code] & 0x80) != 0, elapsed);
 }
 
 DoubleRect Sprite::get_sprite_bounding_box(bool world_coords)

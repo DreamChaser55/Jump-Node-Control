@@ -1389,15 +1389,7 @@ constexpr double get_stop_radius(const double turn_radius)
 
 void Process_Keyboard_Input()
 {
-	if (keyboard.Key_ESCAPE.key_event == Key_Event::Pressed)
-	{
-		running = false;
-	}
-	if (keyboard.Key_C.key_event == Key_Event::Pressed)
-	{
-		print("Crashing");
-		std::cin.ignore();
-	}
+	if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard) return;
 	if (keyboard.Key_ADD.key_event == Key_Event::Pressed)
 	{
 		camera.zoom_leading *= 0.5;
@@ -1410,11 +1402,6 @@ void Process_Keyboard_Input()
 	if (keyboard.Key_D.key_event == Key_Event::Pressed)	// debug
 	{
 		debug = not debug;
-	}
-
-	if (keyboard.Key_P.key_event == Key_Event::Pressed)	// pause
-	{
-		paused = true;
 	}
 
 	if (keyboard.Key_E.key_event == Key_Event::Pressed)	// explosion
@@ -1551,15 +1538,16 @@ void Process_Mouse_Movement()
 
 void Process_Mouse_Input()
 {
+	if (!mouse.sample_valid) return;
 	Process_Mouse_Movement();
 	Process_Mouse_Buttons();
 }
 
-void Refresh_Input()
+void Refresh_Input(nanoseconds elapsed)
 {
-	keyboard.Refresh_Key_State();
-	mouse.Refresh_Key_State();
-	mouse.Refresh_Movement();
+	keyboard.Refresh_Key_State(elapsed);
+	mouse.Refresh_Key_State(elapsed);
+	if (mouse.sample_valid) mouse.Refresh_Movement();
 }
 
 //returns random system name - you dont want unique for large number of systems

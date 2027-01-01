@@ -973,6 +973,79 @@ void construction_lifecycle()
 	CHECK(hull->get_reference().resolve() == hull);
 }
 
+void window_and_input()
+{
+	// A message-only window exercises the actual window procedure without displaying the game.
+	WNDCLASS wc{};
+	wc.lpfnWndProc = WndProc;
+	wc.hInstance = GetModuleHandle(nullptr);
+	wc.lpszClassName = L"JNC regression messages";
+	check_win32(RegisterClass(&wc) != 0, "Test RegisterClass");
+	auto window = CreateWindowEx(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+	check_win32(window != nullptr, "Test CreateWindowEx");
+
+	running = window_focused = true;
+	paused = clock_interrupted = false;
+	CHECK(PostMessage(window, WM_KEYDOWN, 'P', 0));
+	CHECK(PostMessage(window, WM_KEYDOWN, VK_SPACE, 0));
+	CHECK(drain_window_messages() && !paused && clock_interrupted);
+	SendMessage(window, WM_KEYDOWN, 'P', 0);
+	CHECK(paused && running);
+	SendMessage(window, WM_KEYDOWN, VK_SPACE, 1L << 30);
+	CHECK(paused);
+	SendMessage(window, WM_KEYDOWN, VK_SPACE, 0);
+	CHECK(!paused);
+
+	auto& button = mouse.Right_Button;
+	button.sample(false, nanoseconds{});
+	button.sample(true, nanoseconds{5});
+	CHECK(button.pressed_down && button.key_event == Key_Event::Pressed);
+	mouse.current_state.lX = 47;
+	mouse.wheel_turns = 2;
+	mouse.sample_valid = true;
+	clock_interrupted = false;
+	SendMessage(window, WM_KILLFOCUS, 0, 0);
+	CHECK(!window_focused && clock_interrupted && !mouse.sample_valid);
+	CHECK(!mouse.current_state.lX && !mouse.wheel_turns && !button.pressed_down);
+	CHECK(button.key_event == Key_Event::None);
+	SendMessage(window, WM_SETFOCUS, 0, 0);
+	CHECK(window_focused);
+	button.sample(true, nanoseconds{8});
+	CHECK(!button.pressed_down && button.key_event == Key_Event::None);
+	button.sample(false, nanoseconds{8});
+	CHECK(button.key_event == Key_Event::None);
+	button.sample(true, nanoseconds{4});
+	button.sample(true, nanoseconds{5});
+	CHECK(button.hold_time == nanoseconds{9});
+	button.sample(false, nanoseconds{1});
+	CHECK(button.key_event == Key_Event::Released);
+
+	// Failed reads must not turn a held button into a release command.
+	button.sample(true, nanoseconds{1});
+	keyboard.Key_B.sample(false, nanoseconds{});
+	keyboard.Key_B.sample(true, nanoseconds{1});
+	Refresh_Input(nanoseconds{10});
+	CHECK(button.key_event == Key_Event::None && !mouse.sample_valid);
+	CHECK(keyboard.Key_B.key_event == Key_Event::None && !keyboard.Key_B.pressed_down);
+
+	SendMessage(window, WM_KEYDOWN, 'P', 0);
+	CHECK(PostMessage(window, WM_KEYDOWN, VK_ESCAPE, 0));
+	CHECK(!drain_window_messages());
+	running = true;
+	CHECK(PostMessage(window, WM_SYSKEYDOWN, VK_F4, 1L << 29));
+	CHECK(!drain_window_messages());
+	running = true;
+	CHECK(PostMessage(window, WM_CLOSE, 0, 0));
+	CHECK(!drain_window_messages());
+	running = true;
+	CHECK(DestroyWindow(window) && !running);
+	running = true;
+	CHECK(!drain_window_messages()); // WM_QUIT posted by destruction
+	CHECK(UnregisterClass(wc.lpszClassName, wc.hInstance));
+	running = window_focused = true;
+	paused = clock_interrupted = false;
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -1007,6 +1080,8 @@ int main() try
 	local_combat();
 	reset_test_world();
 	construction_lifecycle();
+	reset_test_world();
+	window_and_input();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

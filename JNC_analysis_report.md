@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 5 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 6 of 7. The dependency and asset issues in B1 and B2 remain open.
 
 ## Verification of H1 through H12
 
@@ -230,9 +230,11 @@ There is also a first-frame hazard. `Engine.h:1504–1509` initializes animation
 
 ### G6 · Window closure, pause and focus need one consistent path
 
+**Fixed in G6.** The loop drains messages before running a frame, stops on close or quit and waits for messages during pause or focus loss. Escape and Alt+F4 use the same close path. P pauses and Space resumes. Lost or failed input clears pending edges and motion, and held buttons require a fresh press. `window_and_input` drives a message-only Win32 window through close, pause, repeated keys, focus changes and destruction. It also checks failed device reads and release suppression. Physical-device focus switching remains unverified.
+
 **Source.** `Engine.h:2457–2481` clears `running` only on Escape. Title-bar close can destroy the window while the main loop keeps going. `Main.cpp:47–75` handles at most one message per frame, ignores `WM_QUIT`, can run another frame after destruction, spins while paused and waits for console input at exit. `Functions.h:1532–1558` posts `WM_DESTROY` directly and the `C` key blocks on `std::cin.ignore()`. Pause uses `P` and resume uses Space.
 
-**Fix.** Drain messages, request closure through `WM_CLOSE`, post quit on destruction and stop before the next update. Wait for messages while paused. Remove or debug-gate both console waits. Handle failed input reads at `Engine.h:2503–2508,2570–2575` so stale motion or key states are not replayed after focus loss. Test Close, Alt+F4, Escape, pause and focus changes.
+**Original recommendation.** Drain messages, request closure through `WM_CLOSE`, post quit on destruction and stop before the next update. Wait for messages while paused. Remove or debug-gate both console waits. Handle failed input reads at `Engine.h:2503–2508,2570–2575` so stale motion or key states are not replayed after focus loss. Test Close, Alt+F4, Escape, pause and focus changes.
 
 ### G7 · Picking and UI use different camera states
 
