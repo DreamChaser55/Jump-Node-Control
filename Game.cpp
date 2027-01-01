@@ -288,10 +288,10 @@ void DrawGUI()
 				if (entity_ptr->c_jump_drive_ptr != nullptr)
 				{
 					Linelist{Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Additive,
-						GetCircleVertices(entity_ptr->c_drawable_ptr->sprite.getPosition(), entity_ptr->c_jump_drive_ptr->min_range, 256)}.Enqueue();
+						visible_circle_vertices(entity_ptr->c_drawable_ptr->sprite.getPosition(), entity_ptr->c_jump_drive_ptr->min_range)}.Enqueue();
 
 					Linelist{Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Additive,
-						GetCircleVertices(entity_ptr->c_drawable_ptr->sprite.getPosition(), entity_ptr->c_jump_drive_ptr->max_range, 256)}.Enqueue();
+						visible_circle_vertices(entity_ptr->c_drawable_ptr->sprite.getPosition(), entity_ptr->c_jump_drive_ptr->max_range)}.Enqueue();
 				}
 			}
 		}

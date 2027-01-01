@@ -257,7 +257,7 @@ void Entity::Draw()
 		else
 		{
 			double radius = get<double>(c_collidable_ptr->radius_or_polygon);
-			vector<Vector2d> vertices = GetCircleVertices(c_drawable_ptr->sprite.getPosition(), radius, 32);
+			vector<Vector2d> vertices = visible_circle_vertices(c_drawable_ptr->sprite.getPosition(), radius);
 			Linelist{Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Opaque, vertices}.Enqueue();
 		}
 	}

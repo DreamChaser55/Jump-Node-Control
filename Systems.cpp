@@ -50,11 +50,8 @@ void Component::Star_System::EnqueueVisible()
 	}
 
 	// draw star system radius circle
-	int64_t circle_resolution = int64_t(radius / camera.relative_rectangle.size.x * 128);
-	int64_t circle_resolution_clamped = clamp<int64_t>(circle_resolution, 12, 256);
-	vector<Vector2d> radius_circle_vertices = GetCircleVertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius, circle_resolution_clamped);
-	Linelist radius_circle{Colors::AliceBlue, Draw_Layer::Background_and_Universe, Blend_Mode::Opaque, radius_circle_vertices};
-	radius_circle.Enqueue();
+	Linelist{Colors::AliceBlue, Draw_Layer::Background_and_Universe, Blend_Mode::Opaque,
+		visible_circle_vertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius)}.Enqueue();
 
 	Draw_Particles();
 	Draw_Effects();
@@ -276,7 +273,7 @@ void Component::Jump_Inhibition_Field::Draw()
 {
 	if (!active) return;
 	Linelist{Colors::Orange, Draw_Layer::GUI_Lower, Blend_Mode::Additive,
-		GetCircleVertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius, 128)}.Enqueue();
+		visible_circle_vertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius)}.Enqueue();
 }
 
 Component::Jump_Inhibition_Field::Jump_Inhibition_Field(Entity* owner, double field_radius, bool enabled) :

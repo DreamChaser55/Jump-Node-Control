@@ -37,30 +37,48 @@ void bind_textures()
 	D3D11_Device_Context->PSSetShaderResources(0, TEXTURE_SLOTS, slots.data());
 }
 
-// get the vertices of a linelist representing a circle
-vector<Vector2d> GetCircleVertices(Vector2d position_arg, double radius_arg, int resolution_arg)
+// Approximate the visible part of a circle to within a quarter pixel. A fixed
+// segment count would place the apparent edge of an AU-sized circle kilometres away.
+vector<Vector2d> visible_circle_vertices(Vector2d center, double radius)
 {
-	vector<Vector2d> verts;
-	verts.reserve(resolution_arg * 2);
+	if (!(radius > 0) || !std::isfinite(radius)) return {};
+	const double zoom = camera.get_zoom();
+	const double view_radius = camera.view_size_world.get_length() / 2 + zoom;
+	const auto toward_camera = camera.position - center;
+	const double distance = toward_camera.get_length();
+	const double gap = std::abs(distance - radius);
+	if (gap > view_radius) return {};
 
-	for (int i = 0; i < resolution_arg; ++i)
+	// Bound the viewport by a disk. The half-angle identity avoids subtracting
+	// nearly equal squared radii when zoomed into a tiny part of a huge ring.
+	const bool full = distance + radius <= view_radius;
+	double half_arc = PI;
+	Vector2d axis{1, 0};
+	if (!full)
 	{
-		double angle = (TAU / resolution_arg) * i;
-
-		verts.emplace_back((Vector2d(sin(angle), cos(angle)) * radius_arg) + position_arg);
-
-		if (i != 0)
-		{
-			verts.emplace_back((Vector2d(sin(angle), cos(angle)) * radius_arg) + position_arg);
-		}
-
-		if (i == resolution_arg - 1)
-		{
-			verts.emplace_back((Vector2d(sin(0.0), cos(0.0)) * radius_arg) + position_arg);
-		}
+		axis = toward_camera / distance;
+		const double sine_sq = (view_radius - gap) * (view_radius + gap) / (4 * distance * radius);
+		half_arc = 2 * std::asin(std::sqrt(std::clamp(sine_sq, 0., 1.)));
 	}
 
-	return verts;
+	// Chord error is at most radius * step^2 / 8. Only tessellate the visible arc.
+	const double max_step = std::min(TAU / 12., std::sqrt(2 * zoom / radius));
+	const int count = std::max(1, int(std::ceil(2 * half_arc / max_step)));
+	const auto tangent = axis.get_perpendicular_left();
+	auto vertex = [&](double angle) {
+		return center + (axis * std::cos(angle) + tangent * std::sin(angle)) * radius;
+	};
+	vector<Vector2d> vertices;
+	vertices.reserve(2 * count);
+	auto previous = vertex(-half_arc);
+	for (int i = 1; i <= count; ++i)
+	{
+		const auto next = full && i == count ? vertices.front() : vertex(half_arc * (2. * i / count - 1));
+		vertices.push_back(previous);
+		vertices.push_back(next);
+		previous = next;
+	}
+	return vertices;
 }
 
 // converts collision polygon from texture coordinates (positive integers, topleft corner is (0, 0) )

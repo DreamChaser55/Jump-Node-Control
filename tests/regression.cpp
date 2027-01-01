@@ -892,6 +892,34 @@ void sprite_culling(Texture_Atlas_Subrect* region)
 	camera.set_zoom(1.);
 }
 
+void circle_precision()
+{
+	reset_test_world();
+	const auto center = camera.position;
+	const double radius = system_radius / 5.;
+	CHECK(visible_circle_vertices(center, radius).empty());
+	camera.set_zoom(1e8);
+	auto ring = visible_circle_vertices(center, radius);
+	CHECK(ring.size() >= 24 && ring.size() % 2 == 0 && ring.front() == ring.back());
+	for (size_t i = 0; i < ring.size(); i += 2)
+	{
+		const auto midpoint = (ring[i] + ring[i + 1]) / 2.;
+		CHECK(std::abs(point_distance(center, midpoint) - radius) < .25 * camera.get_zoom());
+	}
+	// Halfway between old 256-gon vertices the old edge missed by over 2,000 km.
+	camera.position = center + angle_rad_to_vector(PI / 256) * radius;
+	for (double zoom : {1000., 1., Camera::minimum_zoom})
+	{
+		camera.set_zoom(zoom);
+		const auto arc = visible_circle_vertices(center, radius);
+		CHECK(!arc.empty() && arc.size() % 2 == 0 && arc.size() < 32);
+		double closest = radius;
+		for (size_t i = 0; i < arc.size(); i += 2)
+			closest = min(closest, point_to_line_segment_distance(arc[i], arc[i + 1], camera.position));
+		CHECK(closest < .5 * zoom);
+	}
+}
+
 void rendering_geometry()
 {
 	reset_test_world();
@@ -2040,6 +2068,7 @@ int main() try
 	reset_test_world();
 	zoom_independent_combat();
 	reset_test_world();
+	circle_precision();
 	rendering_geometry();
 	scene_snapshot();
 	reset_test_world();

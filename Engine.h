@@ -181,7 +181,7 @@ Vector2d WorldToSpriteCoords(const Vector2d& point, Sprite& sprite);
 Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
 Vector2f WorldToScreenCoords(Vector2d point);
 Vector2d ScreenToWorldCoords(Vector2f point);
-vector<Vector2d> GetCircleVertices(Vector2d position_arg, double radius_arg, int resolution_arg);
+vector<Vector2d> visible_circle_vertices(Vector2d center, double radius);
 
 extern Stopwatch Stopwatch_FPS_limit;
 extern Stopwatch Second;
