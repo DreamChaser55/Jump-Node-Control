@@ -148,6 +148,9 @@ void bounded_jump_plan()
 	auto drive = ship->c_jump_drive_ptr;
 	CHECK(drive->min_range == 1000. && drive->max_range == AU / 5);
 	CHECK(drive->charge == 20.f && drive->charge_rate == 100.f && drive->intersystem);
+	builder->construction_speed_multiplier = 1000.f;
+	builder->Step();
+	CHECK(ship->c_spacecraft_ptr->operational());
 	auto& orders = ship->c_spacecraft_ptr->Orders;
 	orders.emplace_back(Order_Type::move, order_data::move{{100000, 0}});
 	ship->c_spacecraft_ptr->Process_orders();
@@ -894,6 +897,82 @@ void local_combat()
 	CHECK(missile.Step() && target->c_spacecraft_ptr->hull_points == 982);
 }
 
+void construction_lifecycle()
+{
+	EntityTemplate design{};
+	design.scaling = {20, 20};
+	design.max_hull_points = 5.f;
+	design.engines = Spacecraft_Component_Definition::Engines{2., 0.1, 0.1};
+	design.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 1.f, 1000., AU / 5, true};
+	design.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500.};
+	design.constructor = Spacecraft_Component_Definition::Constructor{1.f};
+	design.Turrets.push_back({"beam", Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, {0, 0}});
+	entityTemplateMap["fixture"] = design;
+	auto start = [](Entity* builder) {
+		builder->c_spacecraft_ptr->Orders.emplace_back(Order_Type::construct, order_data::construct{"fixture", {0, 0}});
+		Process_ECS();
+		auto hull = builder->c_constructor_ptr->build_target.resolve();
+		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
+		CHECK(hull->c_spacecraft_ptr->construction_progress == 2);
+		return hull;
+	};
+	auto system = Systems.front()->c_star_system_ptr;
+	auto builder = make_builder();
+	auto hull = start(builder);
+	auto ref = hull->get_reference();
+	selection.select(hull);
+	CHECK(!issue_move(*hull, {200, 0}, false));
+	CHECK(!issue_attack(*hull, *builder, false));
+	CHECK(!hull->c_constructor_ptr->Build("fixture", {100, 0}));
+	CHECK(!hull->c_jump_inhibition_field_ptr->active && !inhibiting_field_at(*builder, {0, 0}));
+	keyboard.Key_B.key_event = Key_Event::Pressed;
+	mouse.world_position = {0, 0};
+	Process_Keyboard_Input();
+	keyboard.Key_B.key_event = Key_Event::None;
+	CHECK(hull->c_spacecraft_ptr->Orders.empty());
+	hull->c_dynamic_ptr->velocity = {20, 0};
+	auto& turret = hull->c_weapons_ptr->Turrets.front();
+	turret.target_entity = builder->get_reference();
+	turret.reload_timer = 0;
+	Process_ECS();
+	CHECK(hull->c_drawable_ptr->sprite.getPosition().x == 0 && hull->c_jump_drive_ptr->charge == 0);
+	CHECK(system->Beams.empty() && system->Particles.empty());
+	builder->c_spacecraft_ptr->Clear_Orders();
+	CHECK(!ref.resolve() && !builder->c_constructor_ptr->build_target.resolve());
+	Process_ECS();
+	CHECK(!Entity::live_entities.contains(ref.id) && selection.selected_entities_ptrs.empty());
+	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->jump_inhibition_entity_ptrs.empty());
+
+	hull = start(builder);
+	ref = hull->get_reference();
+	Process_ECS();
+	Process_ECS();
+	CHECK(hull->c_spacecraft_ptr->construction_progress == 4);
+	// A lethal hit on the last construction tick must win over completion.
+	auto attacker = make_ship({600, 0});
+	system->Beams.emplace_back(*attacker, Vector2d{0, 0}, *builder, Vector2f{0, 0}, Vector2f{0, 0},
+		1000.f, 2.f, Colors::Red, 1000.f, Colors::Red, system);
+	Process_ECS();
+	CHECK(!Entity::live_entities.contains(ref.id));
+	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->spacecraft_entity_ptrs.front() == attacker);
+	CHECK(system->jump_inhibition_entity_ptrs.empty());
+
+	builder = make_builder();
+	hull = start(builder);
+	hull->c_spacecraft_ptr->hull_points -= 1;
+	Process_ECS();
+	Process_ECS();
+	CHECK(hull->c_spacecraft_ptr->under_construction);
+	Process_ECS();
+	CHECK(hull->c_spacecraft_ptr->operational());
+	CHECK(hull->c_spacecraft_ptr->construction_progress == 5 && hull->c_spacecraft_ptr->hull_points == 4);
+	CHECK(inhibiting_field_at(*builder, {0, 0}) == hull);
+	CHECK(issue_move(*hull, {200, 0}, false));
+	CHECK(issue_attack(*hull, *builder, false));
+	builder->c_spacecraft_ptr->Clear_Orders();
+	CHECK(hull->get_reference().resolve() == hull);
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -926,6 +1005,8 @@ int main() try
 	scene_snapshot();
 	reset_test_world();
 	local_combat();
+	reset_test_world();
+	construction_lifecycle();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

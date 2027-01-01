@@ -118,10 +118,10 @@ struct EntityTemplate
 	vector<Vector2d> collision_polygon_texture_coords;
 	Vector2d scaling;
 	variant<Texture_Atlas_Subrect*, Animation> graphics;
-	Texture_Atlas_Subrect* glowmap_subrect_ptr;
+	Texture_Atlas_Subrect* glowmap_subrect_ptr = nullptr;
 
-	int crew;
-	float max_hull_points;
+	int crew = 0;
+	float max_hull_points = 1000.f;
 
 	vector<TurretTemplate> Turrets;
 

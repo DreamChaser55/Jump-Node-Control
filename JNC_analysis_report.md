@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 4 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 5 of 7. The dependency and asset issues in B1 and B2 remain open.
 
 ## Verification of H1 through H12
 
@@ -222,9 +222,11 @@ There is also a first-frame hazard. `Engine.h:1504–1509` initializes animation
 
 ### G5 · Cancellation leaves an unfinished, usable ship
 
+**Fixed in G5.** Canceling a job or losing its builder marks the unfinished hull for normal removal. Cleanup resolves builder deaths after impacts and before removing any ship. A partial hull is visible and vulnerable, with commands, engines, weapons, jumps, construction and inhibition disabled. Construction adds structure up to the template maximum while preserving combat damage. `construction_lifecycle` tests cancellation, a lethal hit on the final construction tick, disabled capabilities, progress, damage and completion.
+
 **Reproduced.** `Functions.h:435–439` clears the builder's pointer only. After one construction tick and `Clear_Orders()` the hull was still live and under construction, with no tracking builder. Builder destruction also lacks a construction cleanup hook (`ECS.h:1648–1670`). `Entity::Step` and command handlers do not gate actions on `under_construction`. In the Faustus path, a partial hull already has engines, weapons, an active field and its own constructor.
 
-**Fix.** Choose what survives cancellation or builder loss. Either queue the partial hull for normal removal or support an explicit suspended and resumable job. Restrict its actions and field until completion. Keep construction progress separate from combat HP if damage should have an independent effect.
+**Original recommendation.** Choose what survives cancellation or builder loss. Either queue the partial hull for normal removal or support an explicit suspended and resumable job. Restrict its actions and field until completion. Keep construction progress separate from combat HP if damage should have an independent effect.
 
 ### G6 · Window closure, pause and focus need one consistent path
 

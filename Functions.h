@@ -60,7 +60,7 @@ bool has_arrived(const Entity& ship, Vector2d destination)
 
 bool can_move_to(const Entity& ship, Vector2d goal, vector<Entity*>* planned_route = nullptr)
 {
-	if (!ship.c_spacecraft_ptr || !ship.c_drawable_ptr) return false;
+	if (!ship.c_spacecraft_ptr || !ship.c_spacecraft_ptr->operational() || !ship.c_drawable_ptr) return false;
 	auto origin = ship.c_drawable_ptr->in_system_ptr;
 	auto system = find_system_at(goal);
 	if (!origin || !system) return false;
@@ -321,7 +321,7 @@ void order_data::construct::clear(Entity* parent_entity_arg)
 {
 	if (auto builder = parent_entity_arg->c_constructor_ptr; construction_started && builder)
 	{
-		builder->build_target = {};
+		builder->cancel();
 	}
 }
 
@@ -997,7 +997,7 @@ void DrawGUI()
 
 			if (Context_Menu::open)
 			{
-				if (selected_entity_ptr->c_spacecraft_ptr)
+				if (selected_entity_ptr->c_spacecraft_ptr && selected_entity_ptr->c_spacecraft_ptr->operational())
 				{
 					if (menu_target)
 					{
@@ -1508,7 +1508,7 @@ void Process_Keyboard_Input()
 		}
 		for (Entity* selected_entity : selection.selected_entities_ptrs)
 		{
-			if (selected_entity->c_spacecraft_ptr != nullptr and selected_entity->c_constructor_ptr != nullptr)
+			if (selected_entity->c_spacecraft_ptr && selected_entity->c_spacecraft_ptr->operational() && selected_entity->c_constructor_ptr)
 			{
 				selected_entity->c_spacecraft_ptr->Orders.emplace_back(Order_Type::construct,
 																	   order_data::construct{"GTSC Faustus",

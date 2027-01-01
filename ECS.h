@@ -242,6 +242,8 @@ namespace Component // add new component here
 		float hull_points = 1000.0f;
 		float max_hull_points = 1000.0f;
 		bool under_construction = false;
+		float construction_progress = 0;
+		bool operational() const { return !under_construction && !is_destroyed(); }
 		deque<Order> Orders;
 		Order* current_order = nullptr;
 
@@ -329,6 +331,7 @@ namespace Component // add new component here
 		{}
 
 		bool Build(const string& entity_template_arg, Vector2d location);
+		void cancel();
 
 		void Step();
 
@@ -406,6 +409,7 @@ void Component::Drawable::prepare_sprite()
 
 void Component::Drawable::Enqueue()
 {
+	if (parent_entity_ptr->c_spacecraft_ptr && parent_entity_ptr->c_spacecraft_ptr->is_destroyed()) return;
 	if (active_sprite == Active_Sprite::Normal) sprite.Enqueue();
 	else if (active_sprite == Active_Sprite::Icon && icon) icon->sprite.Enqueue();
 }
@@ -767,6 +771,9 @@ void Component::Selectable::Draw_Sidebar_Info()
 		ImGui::SameLine();
 		ImGui::Text(format("{:.2f}", parent_entity_ptr->c_spacecraft_ptr->hull_points).c_str());
 
+		if (auto hull = parent_entity_ptr->c_spacecraft_ptr; hull->under_construction)
+			ImGui::Text("Construction %.1f%%", 100.f * hull->construction_progress / hull->max_hull_points);
+
 		if (ImGui::CollapsingHeader("Orders"))
 		{
 			if (parent_entity_ptr->c_spacecraft_ptr->Orders.empty() == false)
@@ -1064,7 +1071,7 @@ Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
 Entity* combat_target(Entity* source, Entity_Ref reference, const Component::Star_System* launch_system = nullptr)
 {
 	Entity* target = reference.resolve();
-	if (!source || !source->c_spacecraft_ptr || source->c_spacecraft_ptr->is_destroyed() ||
+	if (!source || !source->c_spacecraft_ptr || !source->c_spacecraft_ptr->operational() ||
 		!source->c_drawable_ptr || !target || target == source || !target->c_spacecraft_ptr ||
 		!target->c_drawable_ptr || !target->c_collidable_ptr) return nullptr;
 
@@ -1076,6 +1083,7 @@ Entity* combat_target(Entity* source, Entity_Ref reference, const Component::Sta
 
 void Component::Weapons::Step()
 {
+	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational()) return;
 	for (Turret& turret : Turrets)
 	{
 		Vector2d turret_position = SpriteToWorldCoords(turret.position_offset_local, parent_entity_ptr->c_drawable_ptr->sprite);
@@ -1237,7 +1245,7 @@ Entity* inhibiting_field_at(const Entity& ship, Vector2d position)
 	{
 		auto field = emitter->c_jump_inhibition_field_ptr;
 		if (emitter == &ship || !field->active) continue;
-		if (emitter->c_spacecraft_ptr && emitter->c_spacecraft_ptr->is_destroyed()) continue;
+		if (emitter->c_spacecraft_ptr && !emitter->c_spacecraft_ptr->operational()) continue;
 		if (point_in_circle(position, emitter->c_drawable_ptr->sprite.getPosition(), field->radius))
 			return emitter;
 	}
@@ -1263,6 +1271,7 @@ Entity* find_jump_node(Entity* origin, Entity* target)
 
 void Component::Jump_Drive::Step()
 {
+	if (parent_entity_ptr->c_spacecraft_ptr && !parent_entity_ptr->c_spacecraft_ptr->operational()) return;
 	if (!can_charge() || !parent_entity_ptr->c_drawable_ptr->in_system_ptr)
 	{
 		destination = nullptr;
@@ -1397,6 +1406,7 @@ void Component::Spacecraft::Destroy()
 
 void Component::Spacecraft::Process_orders()
 {
+	if (!operational()) return;
 	current_order = get_current_order();
 	if (!current_order) return;
 
@@ -1422,6 +1432,7 @@ void Component::Spacecraft::Clear_Orders()
 {
 	// Cancel the active leaf before discarding its outstanding component requests.
 	if (auto leaf = get_current_order()) leaf->Clear(parent_entity_ptr);
+	if (parent_entity_ptr->c_constructor_ptr) parent_entity_ptr->c_constructor_ptr->cancel();
 	Orders.clear();
 	current_order = nullptr;
 }
@@ -1475,6 +1486,9 @@ void Component::Jump_Inhibition_Field::Destroy()
 
 bool Component::Constructor::Build(const string& entity_template_arg, Vector2d location)
 {
+	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational() ||
+		!std::isfinite(construction_speed_multiplier) || construction_speed_multiplier <= 0) return false;
+
 	// Queued requests can outlive the conditions under which they were issued.
 	auto entry = entityTemplateMap.find(entity_template_arg);
 	if (!find_system_at(location) || entry == entityTemplateMap.end() || build_target.is_valid())
@@ -1482,6 +1496,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 		return false;
 	}
 	const auto& entity_template = entry->second;
+	if (!std::isfinite(entity_template.max_hull_points) || entity_template.max_hull_points <= 0) return false;
 	const auto& drive = entity_template.jump_drive;
 	if (drive && !Jump_Drive::valid_range(drive->min_range, drive->max_range)) return false;
 
@@ -1506,9 +1521,11 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	entity_it->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*entity_it,
 																		  entity_template_arg + to_string(entity_it->id));
 
-	entity_it->c_spacecraft_ptr = &*Component::Spacecraft::Colony.emplace(&*entity_it, entity_template.crew); // Example: 50 crew members
-	entity_it->c_spacecraft_ptr->under_construction = true;
-	entity_it->c_spacecraft_ptr->hull_points = 1.0f;
+	entity_it->c_spacecraft_ptr = &*Spacecraft::Colony.emplace(&*entity_it, entity_template.crew);
+	auto& hull = *entity_it->c_spacecraft_ptr;
+	hull.under_construction = true;
+	hull.max_hull_points = entity_template.max_hull_points;
+	hull.hull_points = hull.construction_progress = min(1.f, hull.max_hull_points);
 
 	if (entity_template.Turrets.empty() == false)
 	{
@@ -1551,7 +1568,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	if (entity_template.ji_field)
 	{
 		entity_it->c_jump_inhibition_field_ptr = &*Component::Jump_Inhibition_Field::Colony.emplace(&*entity_it,
-																									entity_template.ji_field->radius, true);
+																									entity_template.ji_field->radius, false);
 
 	}
 
@@ -1564,24 +1581,34 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	return true;
 }
 
+void Component::Constructor::cancel()
+{
+	auto target = build_target.resolve();
+	build_target = {};
+	if (target && target->c_spacecraft_ptr && target->c_spacecraft_ptr->under_construction)
+		target->c_spacecraft_ptr->hull_points = 0;
+}
+
 void Component::Constructor::Step()
 {
+	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational())
+		return cancel();
 	Entity* target = build_target.resolve();
-	if (!target)
+	if (!target || !target->c_spacecraft_ptr || !target->c_spacecraft_ptr->under_construction)
 	{
 		build_target = {};
 		return;
 	}
 
+	// Work adds newly built structure. Damage to existing structure survives completion.
 	auto& hull = *target->c_spacecraft_ptr;
-	if (hull.hull_points < hull.max_hull_points)
+	const float next = min(hull.max_hull_points, hull.construction_progress + construction_speed_multiplier);
+	hull.hull_points += next - hull.construction_progress;
+	hull.construction_progress = next;
+	if (next >= hull.max_hull_points)
 	{
-		hull.hull_points += construction_speed_multiplier;
-	}
-	else
-	{
-		hull.hull_points = hull.max_hull_points;
 		hull.under_construction = false;
+		if (target->c_jump_inhibition_field_ptr) target->c_jump_inhibition_field_ptr->active = true;
 		build_target = {};
 	}
 }
@@ -1597,6 +1624,7 @@ void Entity::Step()
 	{
 		c_drawable_ptr->advance_animation();
 	}
+	if (c_spacecraft_ptr && c_spacecraft_ptr->under_construction) return;
 
 	if (c_dynamic_ptr != nullptr)
 	{
@@ -1618,15 +1646,12 @@ void Entity::Step()
 		c_jump_drive_ptr->Step();
 	}
 
-	if (c_constructor_ptr != nullptr)
-	{
-		c_constructor_ptr->Step();
-	}
 }
 
 void Entity::Draw()
 {
 	if (c_drawable_ptr && !c_drawable_ptr->in_system_ptr) c_drawable_ptr->Enqueue();
+	if (c_spacecraft_ptr && !c_spacecraft_ptr->operational()) return;
 	if (c_engines_ptr) c_engines_ptr->Draw();
 	if (c_star_system_ptr) c_star_system_ptr->EnqueueVisible();
 	if (c_weapons_ptr && c_drawable_ptr->active_sprite == Active_Sprite::Normal)
@@ -1665,6 +1690,7 @@ void Entity::Draw()
 
 void Entity::Destroy_Components() // add new component here
 {
+	if (c_constructor_ptr) c_constructor_ptr->cancel();
 	if (c_drawable_ptr != nullptr)
 	{
 		c_drawable_ptr->Destroy();
@@ -1774,11 +1800,10 @@ void Process_ECS()
 	for (auto& system : Component::Star_System::Colony) system.Step_Ordnance();
 
 	// Newly fired ordnance starts moving next tick. A casualty cannot fire back this tick.
-	for (auto& weapons : Component::Weapons::Colony)
-	{
-		auto ship = weapons.parent_entity_ptr->c_spacecraft_ptr;
-		if (ship && !ship->is_destroyed()) weapons.Step();
-	}
+	for (auto& weapons : Component::Weapons::Colony) weapons.Step();
+
+	// Resolve builder loss before erasure, even if a partial hull occupies an earlier colony slot.
+	for (auto& builder : Component::Constructor::Colony) builder.Step();
 
 	auto it = Entity::Colony.begin();
 	while (it != Entity::Colony.end())
