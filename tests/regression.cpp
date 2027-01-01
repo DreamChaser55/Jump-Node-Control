@@ -1459,6 +1459,72 @@ void shader_layout()
 	CHECK(count.StartOffset == offsetof(PS_Constant_Buffer, number_of_active_lights));
 }
 
+void pixel_lighting()
+{
+	// Exercise the compiled game shaders on a floating-point target, without a swap chain.
+	Application_Lifetime app;
+	create_software_device();
+	screen_resolution = {1, 1};
+	auto device = D3D11_Device.Get();
+	auto context = D3D11_Device_Context.Get();
+	D3D11_TEXTURE2D_DESC desc{};
+	desc.Width = desc.Height = desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+	desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+	desc.BindFlags = D3D11_BIND_RENDER_TARGET;
+	ComPtr<ID3D11Texture2D> target, texture, readback;
+	CHECK(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &target)));
+	CHECK(SUCCEEDED(device->CreateRenderTargetView(target.Get(), nullptr, &BackBuffer_RTV)));
+	initialize_render_pipeline();
+	const XMFLOAT4 white{1, 1, 1, 1};
+	D3D11_SUBRESOURCE_DATA data{&white, sizeof(white), 0};
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	CHECK(SUCCEEDED(device->CreateTexture2D(&desc, &data, &texture)));
+	ComPtr<ID3D11ShaderResourceView> view;
+	CHECK(SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, &view)));
+	context->PSSetShaderResources(0, 1, view.GetAddressOf());
+	desc.Usage = D3D11_USAGE_STAGING;
+	desc.BindFlags = 0;
+	desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+	CHECK(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &readback)));
+
+	const auto identity = DirectX::XMMatrixIdentity();
+	context->UpdateSubresource(D3D11_VS_Constant_Buffer.Get(), 0, nullptr, &identity, 0, 0);
+	context->VSSetConstantBuffers(0, 1, D3D11_VS_Constant_Buffer.GetAddressOf());
+	context->PSSetConstantBuffers(0, 1, D3D11_PS_Constant_Buffer.GetAddressOf());
+	PS_Constant_Buffer constants{};
+	constants.number_of_active_lights.x = 1;
+	auto& light = constants.Lights.front();
+	light.color = {1, 0, .5f};
+	light.falloff_exp = 2.f;
+	light.cone_exp = 1.5f;
+	auto render_pixel = [&](int slot) {
+		context->UpdateSubresource(D3D11_PS_Constant_Buffer.Get(), 0, nullptr, &constants, 0, 0);
+		Drawing_Layer layer;
+		for (float y : {1.f, -1.f})
+			for (float x : {-1.f, 1.f})
+				layer.trianglelist_opaque.emplace_back(slot, 0, XMFLOAT2{x, y}, Colors::White,
+					XMFLOAT2{.5f, .5f}, XMFLOAT2{-1, -1});
+		layer.Draw();
+		context->CopyResource(readback.Get(), target.Get());
+		D3D11_MAPPED_SUBRESOURCE mapped{};
+		CHECK(SUCCEEDED(context->Map(readback.Get(), 0, D3D11_MAP_READ, 0, &mapped)));
+		auto pixel = *static_cast<XMFLOAT4*>(mapped.pData);
+		context->Unmap(readback.Get(), 0);
+		return pixel;
+	};
+
+	for (auto type : {Light_Type::point, Light_Type::tube, Light_Type::spotlight})
+	{
+		light.type = float(type);
+		auto pixel = render_pixel(0);
+		CHECK(pixel.x == 1 && pixel.y == 0 && pixel.z == .5f && pixel.w == 1);
+	}
+	light.position1 = {2, 0};
+	CHECK(render_pixel(0).x == 0);
+	light.position1 = {-2, 0};
+	CHECK(std::abs(render_pixel(0).x - .25f) < 1e-5f);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1516,6 +1582,7 @@ int main() try
 	unsupported_order();
 	run_math_tests();
 	shader_layout();
+	pixel_lighting();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

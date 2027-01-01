@@ -308,7 +308,7 @@ The following probes distinguish dormant API problems from failures in the curre
 ### `VertexShader.hlsl` and `PixelShader.hlsl`
 
 - **Verified layout.** **R27 fixed.** Both shader stages use `ShaderInterface.hlsli` and share limits with C++. Static assertions check vertex and light sizes, field offsets and the D3D buffer limit. `shader_layout` reflects the compiled shader and compares the 49,168-byte buffer and 49,152-byte count offset with C++.
-- **Numerical edge cases.** `PixelShader.hlsl:245–261` computes a length and squares it despite the “avoid a sqrt” comment. Use `dot(wv, wv)` and a zero-length fallback. Lines 297–340 take reciprocals at potentially zero distance and normalize a possibly zero vector. Set a minimum attenuation distance and define the light-center case. Clamp the remapped spotlight dot product with `saturate` before `pow` at line 333. FXC flagged this expression with X3571. Its visual impact remains unverified.
+- **Numerical edge cases.** **R28 fixed.** Tube distance uses a dot product and coincident endpoints act as a point. Light attenuation has a one-meter core. Spotlight alignment is clamped and the center uses full intensity. `pixel_lighting` reads back floating-point WARP output from all three shader branches and both sides of a spotlight.
 - **Maintenance and cost.** The 32 declarations and cases at `PixelShader.hlsl:23–229` match the current CPU limit. Generate or share the mapping while retaining Shader Model 5 compatibility. The default silently samples texture 0. Prefer a diagnostic for invalid IDs. Profile the loop at lines 289–347 with many lights before changing it. It runs per lit pixel and the CPU silently drops lights after 1,024.
 
 ### Project files, settings and documentation

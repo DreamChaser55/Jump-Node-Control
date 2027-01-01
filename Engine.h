@@ -185,6 +185,7 @@ void InitializeWindow(HINSTANCE instance, int show, int width, int height);
 void InitDirectInput(HINSTANCE instance);
 void InitializeDirect3d11App(D3D_DRIVER_TYPE driver,
 							decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
+void initialize_render_pipeline();
 void Initialize_game();
 void Draw_Frame();
 void Render();
@@ -1742,7 +1743,11 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 	check_hresult(D3D11_Device->CreateRenderTargetView(back_buffer.Get(), nullptr, BackBuffer_RTV.GetAddressOf()),
 		"CreateRenderTargetView");
 
-	// create our blend states
+	initialize_render_pipeline();
+}
+
+void initialize_render_pipeline()
+{
 
 	// blend add
 	D3D11_RENDER_TARGET_BLEND_DESC additive_render_target_desc = {};

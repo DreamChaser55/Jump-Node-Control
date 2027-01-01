@@ -228,35 +228,19 @@ float4 texture_sample(int id, float2 texcoord)
 	}
 }
 
-float dist_to_segment(float2 v, float2 w, float2 p)
+float dist_to_segment(float2 start, float2 end, float2 sample_pos)
 {
-	// Return minimum distance between line segment vw and point p
-
-	float2 wv = w - v;
-	float wvlength = length(wv);
-	float length_sq = wvlength * wvlength;  // i.e. |w-v|^2 -  avoid a sqrt
-
-	// Consider the line extending the segment, parameterized as v + t (w - v).
-	// We find projection of point p onto the line. 
-	// It falls where t = [(p-v) . (w-v)] / |w-v|^2
-	// We clamp t from [0,1] to handle points outside the segment vw.
-
-	float t = clamp(dot(p - v, wv) / length_sq, 0.0, 1.0);
-
-	float2 projection = v + t * wv;  // Projection falls on the segment
-	return distance(p, projection);
+	float2 segment = end - start;
+	float squared = dot(segment, segment);
+	if (squared == 0.0) return distance(start, sample_pos);
+	float t = saturate(dot(sample_pos - start, segment) / squared);
+	return distance(sample_pos, start + t * segment);
 }
 
-//float vector_to_angle_rad(float2 V)
-//{
-//	float angle = atan2(V.y, V.x);
-//	return angle;
-//}
-
-float2 angle_rad_to_vector(float angle)
+// Treat a light as a one-meter source. Attenuation stays finite throughout its core.
+float attenuation(float distance_to_light, float exponent)
 {
-	float2 V = {cos(angle), sin(angle)};
-	return V;
+	return pow(max(1.0, distance_to_light), -exponent);
 }
 
 float4 main(VS_OUTPUT input) : SV_TARGET
@@ -281,8 +265,7 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 					float4 light_diffuse = {Lights[i].diffuse.x, Lights[i].diffuse.y, Lights[i].diffuse.z, 0.0};
 
 					float2 LightToPixelVector = Lights[i].position1 - input.position;
-					float attenuation_factor = pow(length(LightToPixelVector), Lights[i].falloff_exp);
-					float intensity_factor = rcp(attenuation_factor);
+					float intensity_factor = attenuation(length(LightToPixelVector), Lights[i].falloff_exp);
 
 					// diffuse light contribution
 					float4 light_diffuse_to_pixel = min(light_diffuse * intensity_factor, 16.0);
@@ -296,8 +279,7 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 					float4 light_diffuse = {Lights[i].diffuse.x, Lights[i].diffuse.y, Lights[i].diffuse.z, 0.0};
 
 					float distance_to_tube = dist_to_segment(Lights[i].position1, Lights[i].position2, input.position);
-					float attenuation_factor = pow(distance_to_tube, Lights[i].falloff_exp);
-					float intensity_factor = rcp(attenuation_factor);
+					float intensity_factor = attenuation(distance_to_tube, Lights[i].falloff_exp);
 
 					// diffuse light contribution
 					float4 light_diffuse_to_pixel = min(light_diffuse * intensity_factor, 16.0);
@@ -311,19 +293,17 @@ float4 main(VS_OUTPUT input) : SV_TARGET
 
 					float2 LightToPixelVector = Lights[i].position1 - input.position;
 
-					float2 light_dir = normalize(angle_rad_to_vector(Lights[i].direction));
-
-					float2 ltp_norm = -normalize(LightToPixelVector);
-
-					float dot_prod = dot(ltp_norm, light_dir);
-					float dot_prod_pos_scaled = pow((dot_prod + 1.0) * 0.5, Lights[i].cone_exp);
-
-					float4 light_diffuse = {Lights[i].diffuse.x, Lights[i].diffuse.y, Lights[i].diffuse.z, 0.0};
-					float attenuation_factor = pow(length(LightToPixelVector), Lights[i].falloff_exp);
-					float intensity_factor = rcp(attenuation_factor) * dot_prod_pos_scaled;
-
-						// diffuse light contribution
-					float4 light_diffuse_to_pixel = min(light_diffuse * intensity_factor, 16.0);
+					float range = length(LightToPixelVector);
+					float2 axis = float2(cos(Lights[i].direction), sin(Lights[i].direction));
+					// At the source there is no preferred direction. Use full cone intensity.
+					float cone = 1.0;
+					if (range > 0.0 && Lights[i].cone_exp > 0.0)
+					{
+						float cosine = dot(-LightToPixelVector / range, axis);
+						cone = pow(saturate(0.5 * (cosine + 1.0)), Lights[i].cone_exp);
+					}
+					float intensity_factor = attenuation(range, Lights[i].falloff_exp) * cone;
+					float4 light_diffuse_to_pixel = float4(min(Lights[i].diffuse * intensity_factor, 16.0), 0.0);
 
 					final_pixel_color += max(texture_diffuse * light_diffuse_to_pixel, 0.0);
 				}
