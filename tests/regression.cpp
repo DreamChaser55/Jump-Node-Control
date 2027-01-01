@@ -666,6 +666,13 @@ void draw_batch_limits()
 	CHECK(throws_runtime_error([&] { draw(too_small, quads, 4); }));
 	CHECK(!too_small.maps);
 
+	vb = buffer(4 * max_quads_per_batch * sizeof(Vertex), D3D11_BIND_VERTEX_BUFFER);
+	ib = buffer(6 * max_quads_per_batch * sizeof(DWORD), D3D11_BIND_INDEX_BUFFER);
+	vertices.resize(4 * (max_quads_per_batch + 1), vertices.front());
+	Batch_Context production;
+	draw(production, quads, vertices.size());
+	CHECK((production.indexed_counts == vector<UINT>{6 * max_quads_per_batch, 6}));
+
 	Linelist odd(Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Opaque, {{0, 0}});
 	CHECK(throws_runtime_error([&] { odd.Enqueue(); }));
 	vector<Vector2d> empty;

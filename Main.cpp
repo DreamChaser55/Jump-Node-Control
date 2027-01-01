@@ -39,6 +39,11 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,
 			ImGui::NewFrame();
 			Process_ECS();
 			Draw_Frame();
+			size_t peak = 0;
+			for (const auto& layer : Drawing_Layers)
+				peak = max({peak, layer.trianglelist_opaque.size(), layer.trianglelist_alpha.size(),
+					layer.trianglelist_additive.size(), layer.linelist_opaque.size(), layer.linelist_additive.size()});
+			std::cout << "Largest first-frame batch: " << peak << " vertices\n";
 			Render();
 			return EXIT_SUCCESS;
 		}

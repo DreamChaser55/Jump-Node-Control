@@ -5,7 +5,8 @@
 //constants
 constexpr int MAX_LIGHTS = 1024; // light limit, also change in PixelShader.hlsl;
 constexpr int TEXTURE_SLOTS = 32;
-constexpr int MAX_QUAD_INSTANCES = 1048576;
+// Larger queues are split at primitive boundaries by draw_vertex_batches.
+constexpr int max_quads_per_batch = 4096;
 constexpr double AU = 149597870700.0; // in meters;
 constexpr double NS_IN_SEC = 1000000000.0;
 
@@ -2021,7 +2022,7 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 	// describe and create vertex buffer
 	D3D11_BUFFER_DESC vertexBufferDesc = {};
 	vertexBufferDesc.Usage = D3D11_USAGE_DYNAMIC;
-	vertexBufferDesc.ByteWidth = sizeof(Vertex) * MAX_QUAD_INSTANCES * 4;
+	vertexBufferDesc.ByteWidth = sizeof(Vertex) * max_quads_per_batch * 4;
 	vertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 	vertexBufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 	vertexBufferDesc.MiscFlags = 0;
@@ -2030,9 +2031,9 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 
 	// Each group of six indices addresses a quad in the current discard upload.
 	vector<DWORD> temp_indices;
-	temp_indices.reserve(6 * MAX_QUAD_INSTANCES);
+	temp_indices.reserve(6 * max_quads_per_batch);
 
-	for (int i = 0; i < MAX_QUAD_INSTANCES; ++i)
+	for (int i = 0; i < max_quads_per_batch; ++i)
 	{
 		temp_indices.emplace_back((i * 4));
 		temp_indices.emplace_back((i * 4) + 1);
@@ -2047,7 +2048,7 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 
 	D3D11_BUFFER_DESC indexBufferDesc = {};
 	indexBufferDesc.Usage = D3D11_USAGE_IMMUTABLE;
-	indexBufferDesc.ByteWidth = sizeof(DWORD) * MAX_QUAD_INSTANCES * 6;
+	indexBufferDesc.ByteWidth = sizeof(DWORD) * max_quads_per_batch * 6;
 	indexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
 	indexBufferDesc.CPUAccessFlags = 0;
 	indexBufferDesc.MiscFlags = 0;
