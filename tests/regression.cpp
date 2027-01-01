@@ -1633,6 +1633,23 @@ void generated_membership()
 	jump_node_lines.vertices.clear();
 }
 
+void system_search()
+{
+	reset_test_world();
+	auto* home = Systems.front();
+	home->c_star_system_ptr->radius = 10;
+	auto* large = make_body({50, 0});
+	large->c_star_system_ptr = &*Star_System::Colony.emplace(large, 45);
+	const auto nearest = nearest_systems({12, 0});
+	CHECK(nearest.nearest == home && nearest.second == large);
+	CHECK(find_system_at({12, 0}) == large);
+	CHECK(find_system_at({10, 0}) == home);
+	CHECK(!find_system_at({96, 0}));
+	const auto count = Entity::Colony.size();
+	CHECK(!create_spacecraft(entityTemplateMap.at("GTSC Faustus"), {96, 0}, ShipStart::Ready));
+	CHECK(Entity::Colony.size() == count);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1696,6 +1713,7 @@ int main() try
 	ui_font_fallback();
 	selection_batches();
 	generated_membership();
+	system_search();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

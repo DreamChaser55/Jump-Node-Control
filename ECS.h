@@ -976,21 +976,47 @@ Component::Spacecraft::Spacecraft(Entity* owner, int crew_count) :
 	Component_Base(owner), crew(crew_count)
 {}
 
-Entity* find_system_at(Vector2d position)
+struct SystemPlacement
 {
-	Entity* closest = nullptr;
-	double best_distance = std::numeric_limits<double>::infinity();
-	for (Entity* system : Systems)
+	Vector2d position;
+	Entity* nearest = nullptr;
+	Entity* second = nullptr;
+	double nearest_squared = std::numeric_limits<double>::infinity();
+	double second_squared = std::numeric_limits<double>::infinity();
+};
+
+enum class SystemScope { All, ContainingPoint };
+
+SystemPlacement nearest_systems(Vector2d position, SystemScope scope = SystemScope::All)
+{
+	SystemPlacement result{position};
+	for (auto system : Systems)
 	{
-		double distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
-		double radius = system->c_star_system_ptr->radius;
-		if (distance <= radius * radius && distance < best_distance)
+		const auto distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
+		if (scope == SystemScope::ContainingPoint)
 		{
-			closest = system;
-			best_distance = distance;
+			const auto radius = system->c_star_system_ptr->radius;
+			if (!(distance <= radius * radius)) continue;
+		}
+		if (distance < result.nearest_squared)
+		{
+			result.second = result.nearest;
+			result.second_squared = result.nearest_squared;
+			result.nearest = system;
+			result.nearest_squared = distance;
+		}
+		else if (distance < result.second_squared)
+		{
+			result.second = system;
+			result.second_squared = distance;
 		}
 	}
-	return closest;
+	return result;
+}
+
+Entity* find_system_at(Vector2d position)
+{
+	return nearest_systems(position, SystemScope::ContainingPoint).nearest;
 }
 
 Component::Drawable::Drawable(Entity* owner, Sprite body, optional<Icon> marker) :
@@ -1327,6 +1353,8 @@ enum class ShipStart { UnderConstruction, Ready, ReadyWithoutInhibitor };
 
 Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d location, ShipStart start, const string& name = {})
 {
+	auto* system = find_system_at(location);
+	if (!system) return nullptr;
 	const auto& drive = entity_template.jump_drive;
 	auto entity_it = Entity::Colony.emplace();
 	optional<Icon> icon;
@@ -1384,7 +1412,7 @@ Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d locati
 		entity_it->c_builder_ptr->construction_speed_multiplier = entity_template.builder->construction_speed_multiplier;
 	}
 
-	entity_it->set_system(find_system_at(location));
+	entity_it->set_system(system);
 	return &*entity_it;
 }
 
@@ -1395,7 +1423,7 @@ bool Component::ShipBuilder::Build(const string& entity_template_arg, Vector2d l
 
 	// Queued requests can outlive the conditions under which they were issued.
 	auto entry = entityTemplateMap.find(entity_template_arg);
-	if (!find_system_at(location) || entry == entityTemplateMap.end() || build_target.is_valid())
+	if (entry == entityTemplateMap.end() || build_target.is_valid())
 	{
 		return false;
 	}
@@ -1405,6 +1433,7 @@ bool Component::ShipBuilder::Build(const string& entity_template_arg, Vector2d l
 	if (drive && !Jump_Drive::valid_range(drive->min_range, drive->max_range)) return false;
 
 	auto ship = create_spacecraft(entity_template, location, ShipStart::UnderConstruction);
+	if (!ship) return false;
 	build_target = ship->get_reference();
 	return true;
 }

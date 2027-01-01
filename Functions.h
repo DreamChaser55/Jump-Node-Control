@@ -1024,37 +1024,6 @@ constexpr double get_stop_radius(const double turn_radius)
 	return turn_radius * 0.1;
 }
 
-struct SystemPlacement
-{
-	Vector2d position;
-	Entity* nearest = nullptr;
-	Entity* second = nullptr;
-	double nearest_squared = std::numeric_limits<double>::infinity();
-	double second_squared = std::numeric_limits<double>::infinity();
-};
-
-SystemPlacement nearest_systems(Vector2d position)
-{
-	SystemPlacement result{position};
-	for (auto system : Systems)
-	{
-		auto distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
-		if (distance < result.nearest_squared)
-		{
-			result.second = result.nearest;
-			result.second_squared = result.nearest_squared;
-			result.nearest = system;
-			result.nearest_squared = distance;
-		}
-		else if (distance < result.second_squared)
-		{
-			result.second = system;
-			result.second_squared = distance;
-		}
-	}
-	return result;
-}
-
 void spawn_debug_explosion(Vector2d position, bool looping)
 {
 	auto system = nearest_systems(position).nearest;
