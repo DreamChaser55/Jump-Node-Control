@@ -195,6 +195,22 @@ bool Missile::Step()
 	return hit_along_path(*target, *owning_system, current_pos, sprite.getPosition(), damage) || lifetime <= 0;
 }
 
+struct BeamPath
+{
+	Vector2d end;
+	bool hit;
+};
+
+static BeamPath trace_beam(Vector2d origin, Entity& target, Vector2f offset)
+{
+	const auto aim = SpriteToWorldCoords(offset, target.c_drawable_ptr->sprite);
+	// A miss continues past the aim point. Test the full visible segment at the
+	// current pose, so the effect, light and damage all stop at the same surface.
+	const auto far_end = origin + (aim - origin) * 2.;
+	const auto hit = target.c_collidable_ptr->first_hit(origin, far_end);
+	return {hit.value_or(far_end), hit.has_value()};
+}
+
 Beam::Beam(Entity& source,
 		   Vector2d mount_offset_arg,
 		   Entity& target,
@@ -217,7 +233,7 @@ Beam::Beam(Entity& source,
 	remaining_lifetime(lifetime_arg)
 {
 	auto origin = SpriteToWorldCoords(mount_offset_local, source.c_drawable_ptr->sprite);
-	auto endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target.c_drawable_ptr->sprite);
+	const auto endpoint = trace_beam(origin, target, current_endpoint_offset).end;
 	auto long_dimension = endpoint - origin;
 	auto position = origin + long_dimension / 2.0;
 	auto rotation = vector_to_angle_rad(long_dimension);
@@ -226,7 +242,7 @@ Beam::Beam(Entity& source,
 	sprite = Sprite{Shader_Lighting_Mode::no_lighting, color_arg, Draw_Layer::Effects_Higher, name_texture_atlas_subrect_map.at("beam"), Blend_Mode::Additive,
 	position, rotation, scaling};
 
-	light = Light{false, light_diffuse_arg, light_intensity_arg, 1.5, origin, origin + long_dimension};
+	light = Light{false, light_diffuse_arg, light_intensity_arg, 1.5, origin, endpoint};
 
 	muzzle_glow = Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Effects_Higher, *name_animation_map.at("redbeamglow"), Blend_Mode::Additive,
 	origin, 0.0, {100.0, 100.0}};
@@ -257,19 +273,9 @@ bool Beam::Step()
 		animation.advance();
 	}
 
-	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target->c_drawable_ptr->sprite);
-	const bool target_hit = target->c_collidable_ptr->point_collides(endpoint);
-
-	Vector2d long_dimension;
-	Vector2d position;
-	double rotation;
-	Vector2d scaling;
-
-	if (target_hit)
+	const auto [endpoint, hit] = trace_beam(origin, *target, current_endpoint_offset);
+	if (hit)
 	{
-		long_dimension = endpoint - origin;
-		position = origin + long_dimension / 2.0;
-
 		if (get_random_int_in_range(cosmetic_random, 0, 9) < 3)
 		{
 			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"),
@@ -278,21 +284,13 @@ bool Beam::Step()
 
 		target->c_spacecraft_ptr->hull_points -= damage;
 	}
-	else
-	{
-		long_dimension = (endpoint - origin)*2.0;
-		position = endpoint;
-	}
-
-	rotation = vector_to_angle_rad(long_dimension);
-	scaling = Vector2d(long_dimension.get_length(), 12.0);
-
-	sprite.setPosition(position);
-	sprite.setRotation(rotation);
-	sprite.setScaling({scaling.x, scaling.y / 2.2});
+	const auto span = endpoint - origin;
+	sprite.setPosition(origin + span / 2.);
+	sprite.setRotation(vector_to_angle_rad(span));
+	sprite.setScaling({span.get_length(), 12. / 2.2});
 
 	light.position1 = origin;
-	light.position2 = origin + long_dimension;
+	light.position2 = endpoint;
 
 	return false;
 }

@@ -926,7 +926,7 @@ void scene_snapshot()
 			CHECK(!ship->c_collidable_ptr->point_collides({-1, 0}));
 			const auto& lights = pixel_shader_constants.Lights;
 			CHECK(std::any_of(lights.begin(), lights.begin() + number_of_active_lights, [](const GpuLight& light) {
-				return light.type == float(Light_Type::tube) && light.position1.x == 10 && light.position2.x == 300;
+				return light.type == float(Light_Type::tube) && light.position1.x == 10 && light.position2.x == 290;
 			}));
 		}
 		else CHECK(layer.trianglelist_alpha.empty() && number_of_active_lights == 0);
@@ -938,6 +938,26 @@ void scene_snapshot()
 	};
 	CHECK(trial(true) == 998);
 	CHECK(trial(false) == 998);
+}
+
+void beam_surface_contact()
+{
+	reset_test_world();
+	auto source = make_ship({-1000, 0});
+	auto target = create_spacecraft(entityTemplateMap.at("GTSC Faustus"), {}, ShipStart::ReadyWithoutInhibitor);
+	auto system = Systems.front()->c_star_system_ptr;
+	const Vector2f aim{.44f, .24f};
+	CHECK(!target->c_collidable_ptr->point_collides(SpriteToWorldCoords(aim, target->c_drawable_ptr->sprite)));
+	Beam beam{*source, {}, *target, aim, aim, 1.f, 300.f, Colors::Red, 1000.f, Colors::Red, system};
+	CHECK(std::abs(beam.light.position2.x + 277.) < 1e-10);
+	CHECK(!beam.Step() && target->c_spacecraft_ptr->hull_points == 999);
+	CHECK(std::abs(beam.light.position2.x + 277.) < 1e-10);
+	CHECK(point_distance(SpriteToWorldCoords({.5, 0}, beam.sprite), beam.light.position2) < 1e-10);
+	// Move the source high enough for the entire beam to miss.
+	source->c_drawable_ptr->sprite.setPosition({-1000, 500});
+	beam.endpoint1_offset = beam.endpoint2_offset = {.45f, .49f};
+	CHECK(!beam.Step() && target->c_spacecraft_ptr->hull_points == 999);
+	CHECK(beam.light.position2.x > 1000);
 }
 
 void moving_hull_impacts()
@@ -1928,6 +1948,7 @@ int main() try
 	reset_test_world();
 	scene_snapshot();
 	reset_test_world();
+	beam_surface_contact();
 	moving_hull_impacts();
 	collision_boundaries();
 	local_combat();
