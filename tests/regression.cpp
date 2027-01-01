@@ -922,7 +922,8 @@ void scene_snapshot()
 			CHECK(center(layer.trianglelist_alpha) == 10);
 			CHECK(center(Drawing_Layers[int(Draw_Layer::Effects_Higher)].trianglelist_alpha) == 10);
 			CHECK(ship->c_collidable_ptr->point_collides({10, 0}));
-			CHECK(!ship->c_collidable_ptr->point_collides({0, 0}));
+			CHECK(ship->c_collidable_ptr->point_collides({0, 0})); // exactly one radius behind
+			CHECK(!ship->c_collidable_ptr->point_collides({-1, 0}));
 			const auto& lights = pixel_shader_constants.Lights;
 			CHECK(std::any_of(lights.begin(), lights.begin() + number_of_active_lights, [](const GpuLight& light) {
 				return light.type == float(Light_Type::tube) && light.position1.x == 10 && light.position2.x == 300;
@@ -937,6 +938,27 @@ void scene_snapshot()
 	};
 	CHECK(trial(true) == 998);
 	CHECK(trial(false) == 998);
+}
+
+void collision_boundaries()
+{
+	reset_test_world();
+	auto ship = make_ship({0, 0});
+	auto hull = ship->c_collidable_ptr;
+	auto check_contact = [&](Vector2d p) {
+		CHECK(hull->point_collides(p));
+		CHECK(hull->first_hit(p, p) == p);
+		CHECK(hull->first_hit(p, p * 2.) == p);
+		CHECK(hull->first_hit(p * 2., p) == p);
+		CHECK(!hull->point_collides(p * 1.0001));
+	};
+	for (auto p : vector<Vector2d>{{10, 0}, {-10, 0}, {0, 10}, {0, -10}, {6, 8}})
+		check_contact(p);
+	hull->radius_or_polygon = collision_square;
+	for (auto p : vector<Vector2d>{{10, 0}, {-10, 0}, {0, 10}, {0, -10},
+		{10, 10}, {-10, 10}, {-10, -10}, {10, -10}})
+		check_contact(p);
+	CHECK(hull->first_hit({-20, -10}, {20, -10}) == Vector2d(-10, -10));
 }
 
 void local_combat()
@@ -1849,6 +1871,7 @@ int main() try
 	reset_test_world();
 	scene_snapshot();
 	reset_test_world();
+	collision_boundaries();
 	local_combat();
 	reset_test_world();
 	construction_lifecycle();

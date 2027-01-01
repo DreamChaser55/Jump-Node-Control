@@ -84,7 +84,7 @@ bool Component::Collidable::point_collides(Vector2d point) const
 	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
 	if (const auto* polygon = std::get_if<vector<Vector2d>>(&radius_or_polygon))
 		return point_in_polygon(*polygon, WorldToSpriteCoords(point, sprite));
-	return point_distance(sprite.getPosition(), point) < get<double>(radius_or_polygon);
+	return point_in_circle(point, sprite.getPosition(), get<double>(radius_or_polygon));
 }
 
 optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end) const
@@ -123,7 +123,9 @@ optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end
 		}
 		const double t = vector_cross_product(offset, edge) / denom;
 		const double u = vector_cross_product(offset, delta) / denom;
-		if (t >= 0 && u >= 0 && u <= 1) first = min(first, t);
+		constexpr double tolerance = 8 * std::numeric_limits<double>::epsilon();
+		if (t >= -tolerance && t <= 1 + tolerance && u >= -tolerance && u <= 1 + tolerance)
+			first = min(first, clamp(t, 0., 1.));
 	}
 	if (first <= 1) return start + travel * first;
 	return std::nullopt;

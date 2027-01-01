@@ -400,16 +400,26 @@ inline vector<Vector2d> line_segment_circle_overlap_points(Vector2d a, Vector2d 
 	return {first, exit == 1 ? b : a + exit * (b - a)};
 }
 
+// Collision polygons own their entire boundary, including horizontal edges and
+// vertices. The half-open crossing rule below only prevents counting a vertex twice.
 template <typename T>
 bool point_in_polygon(const vector<Vector2<T>>& polygon, Vector2<T> point)
 {
 	if (polygon.size() < 3) return false;
-	using V = Vector2<geometry_scalar<T>>;
+	using S = geometry_scalar<T>;
+	using V = Vector2<S>;
 	const V p = point;
 	V a = polygon.back();
 	bool inside = false;
 	for (const V b : polygon)
 	{
+		const auto edge = b - a;
+		const S scale = std::max({std::abs(a.x), std::abs(a.y), std::abs(b.x), std::abs(b.y)});
+		const S tolerance = 8 * std::numeric_limits<S>::epsilon() * scale;
+		if (p.x >= std::min(a.x, b.x) - tolerance && p.x <= std::max(a.x, b.x) + tolerance &&
+			p.y >= std::min(a.y, b.y) - tolerance && p.y <= std::max(a.y, b.y) + tolerance &&
+			std::abs(vector_cross_product(edge, p - a)) <= tolerance * (std::abs(edge.x) + std::abs(edge.y)))
+			return true;
 		if ((a.y < p.y) != (b.y < p.y) && a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) < p.x)
 			inside = !inside;
 		a = b;
