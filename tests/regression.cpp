@@ -1546,6 +1546,16 @@ void rectangle_bounds()
 	CHECK(reversed.get_intersection_with_rect({{4, 4}, {-2, -2}}) == IntRect({2, 2}, {2, 2}));
 }
 
+void average_timer()
+{
+	Moving_average_timer timer;
+	CHECK(timer.get_moving_average() == nanoseconds::zero());
+	timer.buffer = {nanoseconds{10}, nanoseconds{20}};
+	CHECK(timer.get_moving_average() == nanoseconds{15});
+	for (int i = 0; i < 110; ++i) timer.end();
+	CHECK(timer.buffer.size() == 100);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1608,6 +1618,7 @@ int main() try
 	matrix_arithmetic();
 	rectangle_intersection();
 	rectangle_bounds();
+	average_timer();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

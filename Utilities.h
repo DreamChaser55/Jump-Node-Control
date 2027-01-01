@@ -104,7 +104,7 @@ public:
 		buffer.push_back(stopwatch.restart());
 	}
 
-	nanoseconds get_moving_average()
+	nanoseconds get_moving_average() const
 	{
 		nanoseconds sum = std::accumulate(buffer.begin(), buffer.end(), nanoseconds());
 		return buffer.empty() ? nanoseconds::zero() : sum / static_cast<int64_t>(buffer.size());
@@ -226,27 +226,3 @@ constexpr double deg_to_rad(const double deg)
 {
 	return deg / (180.0 / PI);
 }
-
-// Custom assert providing more information than is typically given in C's assert function:
-#ifndef NDEBUG
-#define custom_assert(condition, message) \
-		{ \
-			if (not(condition)) \
-			{ \
-				std::cout << std::endl << "Assertion `" #condition "` failed in " << __FILE__ << ", line " << __LINE__ << ". " << std::endl << message << std::endl; \
-				std::cout.flush(); \
-			} \
-		}
-#else
-#define custom_assert(condition, message) { }
-#endif
-
-// Like a reverse-assert, but doesn't get turned off in non-debug compile modes:
-#define custom_fail_if(condition, message) \
-	{ \
-		if (condition) \
-		{ \
-			std::cout << std::endl << "Aborting because `" #condition "` in " << __FILE__ << ", line " << __LINE__ << ". " << std::endl << message << std::endl; \
-			std::cout.flush(); \
-		} \
-	}
