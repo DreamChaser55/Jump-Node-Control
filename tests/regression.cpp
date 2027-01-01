@@ -1523,6 +1523,16 @@ void matrix_arithmetic()
 	CHECK(point_distance(transform_point(transform_point(p, transform), GetInverse(transform)), p) < 1e-10);
 }
 
+void rectangle_intersection()
+{
+	const DoubleRect box{{1, 2}, {4, 6}};
+	CHECK(!box.get_intersection_with_rect({{10, 4}, {2, 2}}));
+	CHECK(!box.get_intersection_with_rect({{5, 2}, {1, 1}}));
+	const DoubleRect other{{2, 3}, {5, 4}}, overlap{{2, 3}, {3, 4}};
+	CHECK(box.get_intersection_with_rect(other) == overlap);
+	CHECK(other.get_intersection_with_rect(box) == overlap);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1583,6 +1593,7 @@ int main() try
 	segment_geometry();
 	annulus_sampling();
 	matrix_arithmetic();
+	rectangle_intersection();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

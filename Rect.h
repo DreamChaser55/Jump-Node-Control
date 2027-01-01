@@ -1,5 +1,8 @@
 #pragma once
 
+#include <algorithm>
+#include <array>
+#include <optional>
 #include "Matrix.h"
 
 // Helper return value struct for Rect<T>::compute_intersection function
@@ -132,15 +135,11 @@ std::optional<Rect<T>> Rect<T>::get_intersection_with_rect(const Rect<T>& other_
 	// If the intersection is valid (positive non-zero area), then there is an intersection
 	if ((boundaries.intersectionLeft < boundaries.intersectionRight) and (boundaries.intersectionTop < boundaries.intersectionBottom))
 	{
-		return Rect<T>(boundaries.intersectionLeft,
-					   boundaries.intersectionTop,
-					   boundaries.intersectionRight - boundaries.intersectionLeft,
-					   boundaries.intersectionBottom - boundaries.intersectionTop);
+		return Rect<T>{{boundaries.intersectionLeft, boundaries.intersectionTop},
+			{boundaries.intersectionRight - boundaries.intersectionLeft,
+			 boundaries.intersectionBottom - boundaries.intersectionTop}};
 	}
-	else
-	{
-		return std::nullopt;
-	}
+	return std::nullopt;
 }
 
 template <typename T>
