@@ -1179,6 +1179,21 @@ void camera_picking()
 	ImGui::DestroyContext();
 }
 
+void effect_lighting()
+{
+	reset_test_world();
+	Light off{true, Colors::White, 1, 0, {0, 0}};
+	Light invalid{false, Colors::White, 1, std::numeric_limits<float>::quiet_NaN(), {0, 0}};
+	CHECK(off.disabled && off.culling_threshold_distance == 0 && invalid.disabled);
+	Light tube{false, Colors::White, 1, 1, {0, 0}, {1, 1}};
+	CHECK(tube.direction == 0 && tube.cone_exp == 0);
+	Effect effect{{1, 2}, 0, {1, 1}, Colors::White, &Animations.front(), Blend_Mode::Additive,
+		Draw_Layer::Effects_Higher, {3, 4}, false, 1, Colors::White, 10};
+	CHECK(effect.light.position2 == Vector2d(0, 0) && effect.light.direction == 0 && effect.light.cone_exp == 0);
+	effect.Step();
+	CHECK(effect.light.position1 == Vector2d(4, 6) && effect.light.position1 == effect.sprite.getPosition());
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1221,6 +1236,7 @@ int main() try
 	window_and_input();
 	reset_test_world();
 	camera_picking();
+	effect_lighting();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

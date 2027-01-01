@@ -1745,8 +1745,9 @@ void Linelist::Enqueue()
 
 inline void Light::set_culling_threshold_distance()
 {
-	if (disabled || falloff_exp <= 0)
+	if (disabled || !std::isfinite(falloff_exp) || falloff_exp <= 0)
 	{
+		culling_threshold_distance = 0;
 		disabled = true;
 		return;
 	}
