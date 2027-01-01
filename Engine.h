@@ -211,7 +211,6 @@ void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
 wstring string_to_wstring(const string& input);
 string wstring_to_string(const wstring& input);
-void Process_Input();
 Vector2d WorldToSpriteCoords(const Vector2d& point, Sprite& sprite);
 Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
 Vector2f WorldToScreenCoords(Vector2d point);
@@ -500,6 +499,7 @@ class Animation
 public:
 	Texture_Animated* texture_animated;
 	float current_frame = 0.0f;
+	bool first_tick = true;
 	bool looping;
 	bool to_be_deleted = false;
 
@@ -860,20 +860,15 @@ class Light final
 {
 public:
 	Color color;
-	float intensity;
-	float falloff_exp;
-
-	Vector2d position1;
-	Vector2d position2; //for tube light
-
-	float direction; // for spotlight
-	float cone_exp;
-
-	Light_Type type;
-
-	bool disabled;
-
-	double culling_threshold_distance;
+	float intensity = 0;
+	float falloff_exp = 1;
+	Vector2d position1{0, 0};
+	Vector2d position2{0, 0};
+	float direction = 0;
+	float cone_exp = 0;
+	Light_Type type = Light_Type::point;
+	bool disabled = true;
+	double culling_threshold_distance = 0;
 
 	Light()
 	{}
@@ -1507,29 +1502,31 @@ Vector2f ScreenPixelToImguiCoords(Vector2f pixel)
 
 void Animation::advance()
 {
-	current_frame += texture_animated->animation_speed; // advance animation
-
-	int last_frame_index = texture_animated->frames.size() - 1;
-
-	if (current_frame > last_frame_index) // if animation is at the end
+	// A frame can be submitted before the first tick. Frame zero is always a valid initial pose.
+	if (first_tick)
 	{
-		if (looping) // if looping, rewind
+		first_tick = false;
+		return;
+	}
+	if (to_be_deleted) return;
+	const auto count = static_cast<float>(texture_animated->frames.size());
+	current_frame += texture_animated->animation_speed;
+	if (current_frame >= count)
+	{
+		if (looping) current_frame = std::fmod(current_frame, count);
+		else
 		{
-			current_frame = 0.0f;
-		}
-		else // not looping, to be deleted
-		{
+			current_frame = count - 1;
 			to_be_deleted = true;
 		}
 	}
-
 }
 
 Animation::Animation(Texture_Animated* texture, bool looping_arg) :
-	texture_animated(texture),
-	looping(looping_arg)
+	texture_animated(texture), looping(looping_arg)
 {
-	current_frame -= texture->animation_speed; // we run advance() before rendering the first frame, so the initial current_frame is set to "frame -1"
+	if (!texture || texture->frames.empty() || !std::isfinite(texture->animation_speed) || texture->animation_speed < 0)
+		throw std::runtime_error("Invalid animation frames or speed");
 }
 
 inline array<Vector2d, 4> get_transformed_cam_relative_verts(const Matrix3x3d& sprite_transform, const Vector2d& cam_position)
@@ -1644,8 +1641,8 @@ void Sprite::Enqueue()
 			{
 				Animation& animation = get<Animation>(graphics);
 
-				subrect_topleft = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].topleft;
-				subrect_size = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].size;
+				subrect_topleft = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].topleft;
+				subrect_size = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].size;
 
 				texture_id = animation.texture_animated->id;
 			}
@@ -1727,8 +1724,8 @@ void Sprite_Translatable_Only::Enqueue()
 			{
 				Animation& animation = get<Animation>(graphics);
 
-				subrect_topleft = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].topleft;
-				subrect_size = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].size;
+				subrect_topleft = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].topleft;
+				subrect_size = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].size;
 
 				texture_id = animation.texture_animated->id;
 			}
@@ -1827,6 +1824,11 @@ void Linelist::Enqueue()
 
 inline void Light::set_culling_threshold_distance()
 {
+	if (disabled || falloff_exp <= 0)
+	{
+		disabled = true;
+		return;
+	}
 	float intensity_r = color.getR() * intensity;
 	float intensity_g = color.getG() * intensity;
 	float intensity_b = color.getB() * intensity;
@@ -1837,6 +1839,7 @@ inline void Light::set_culling_threshold_distance()
 
 void Light::Enqueue()
 {
+	if (disabled) return;
 	const double camera_diagonal_half = Vector2d(camera.world_rectangle.size.x/2.0, camera.world_rectangle.size.y/2.0).get_length();
 
 	double distance;
@@ -1849,8 +1852,7 @@ void Light::Enqueue()
 		distance = point_distance(position1, camera.position);
 	}
 
-	if (disabled == false and
-		distance < (culling_threshold_distance + camera_diagonal_half) and
+	if (distance < (culling_threshold_distance + camera_diagonal_half) and
 		camera.get_zoom() < 100000000.0)
 	{
 		if (number_of_active_lights < MAX_LIGHTS)
@@ -1875,6 +1877,7 @@ void Light::Enqueue()
 void Effect::Step()
 {
 	sprite.translate(velocity);
+	light.position1 = sprite.getPosition();
 
 	if (sprite.graphics.index() == 1) // graphics variant contains Animation
 	{

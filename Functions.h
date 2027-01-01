@@ -1184,7 +1184,7 @@ void DrawGUI()
 
 void Draw_Frame()
 {
-	for (auto& entity : Entity::Colony) entity.Draw();
+	enqueue_scene();
 	PS_constant_buffer.number_of_active_lights.x = number_of_active_lights;
 	DrawGUI();
 
@@ -1605,12 +1605,6 @@ void Refresh_Input()
 	keyboard.Refresh_Key_State();
 	mouse.Refresh_Key_State();
 	mouse.Refresh_Movement();
-}
-
-void Process_Input()
-{
-	Process_Keyboard_Input();
-	Process_Mouse_Input();
 }
 
 //returns random system name - you dont want unique for large number of systems

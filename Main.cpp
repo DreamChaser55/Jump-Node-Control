@@ -51,7 +51,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 
 				ImGui::NewFrame();
 
-				Process_Input();
+				Process_Keyboard_Input();
 
 				const auto now = std::chrono::steady_clock::now();
 				if (was_paused || paused)
@@ -64,6 +64,8 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 					for (int tick = 0; tick < ticks; ++tick) Process_ECS();
 				}
 				previous = now;
+				// Pick against the positions that this frame will display. Commands apply on the next tick.
+				Process_Mouse_Input();
 				Draw_Frame();
 
 				Render();

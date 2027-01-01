@@ -35,7 +35,8 @@ namespace Component // add new component here
 				 optional<Icon> icon_arg = std::nullopt);
 
 		void advance_animation();
-		void Draw();
+		void prepare_sprite();
+		void Enqueue();
 
 		void Destroy();
 
@@ -392,45 +393,20 @@ void Component::Drawable::advance_animation()
 	}
 }
 
-void Component::Drawable::Draw()
+void Component::Drawable::prepare_sprite()
 {
-	if (icon)
-	{
-		if (camera.zoom_changed)
-		{
-			icon->sprite.setScaling(icon->size_on_screen * camera.get_zoom());
-		}
+	if (!icon) return;
+	icon->sprite.setPosition(sprite.getPosition());
+	icon->sprite.setScaling(icon->size_on_screen * camera.get_zoom());
+	if (camera.scaling.x >= icon_culling_view_size) active_sprite = Active_Sprite::None;
+	else active_sprite = icon->sprite.getScaling().get_length() > sprite.getScaling().get_length()
+		? Active_Sprite::Icon : Active_Sprite::Normal;
+}
 
-		if (camera.scaling.x < icon_culling_view_size)
-		{
-			if (icon->sprite.getScaling().get_length() > sprite.getScaling().get_length()) //if icon sprite is larger than drawable sprite
-			{
-				active_sprite = Active_Sprite::Icon; //draw only icon sprite
-			}
-			else //icon is smaller than drawable
-			{
-				active_sprite = Active_Sprite::Normal; //draw only drawable sprite
-			}
-		}
-		else //draw nothing
-		{
-			active_sprite = Active_Sprite::None;
-		}
-	}
-
-	if (in_system_ptr == nullptr) //system is NOT drawing this drawable
-	{
-		switch (active_sprite) //draw previously determined active sprite - normal sprite or icon (or nothing)
-		{
-			case Active_Sprite::Normal:
-				sprite.Enqueue();
-				break;
-
-			case Active_Sprite::Icon:
-				icon->sprite.Enqueue();
-				break;
-		}
-	}
+void Component::Drawable::Enqueue()
+{
+	if (active_sprite == Active_Sprite::Normal) sprite.Enqueue();
+	else if (active_sprite == Active_Sprite::Icon && icon) icon->sprite.Enqueue();
 }
 
 void Component::Drawable::Destroy()
@@ -947,16 +923,7 @@ void Component::Star_System::EnqueueVisible()
 	// draw system's drawable entities
 	for (Entity* entity_ptr : drawable_entity_ptrs)
 	{
-		switch (entity_ptr->c_drawable_ptr->active_sprite)
-		{
-			case Active_Sprite::Normal:
-				entity_ptr->c_drawable_ptr->sprite.Enqueue();
-				break;
-
-			case Active_Sprite::Icon:
-				entity_ptr->c_drawable_ptr->icon->sprite.Enqueue();
-				break;
-		}
+		entity_ptr->c_drawable_ptr->Enqueue();
 	}
 
 	// draw star system radius circle
@@ -1575,21 +1542,9 @@ void Entity::Step()
 		c_engines_ptr->Step();
 	}
 
-	if (c_star_system_ptr != nullptr)
-	{
-		c_star_system_ptr->Step_Ordnance();
-		c_star_system_ptr->Step_Effects();
-		c_star_system_ptr->Step_Particles();
-	}
-
 	if (c_spacecraft_ptr != nullptr)
 	{
 		c_spacecraft_ptr->Process_orders();
-	}
-
-	if (c_weapons_ptr != nullptr)
-	{
-		c_weapons_ptr->Step();
 	}
 
 	if (c_jump_drive_ptr != nullptr)
@@ -1605,7 +1560,7 @@ void Entity::Step()
 
 void Entity::Draw()
 {
-	if (c_drawable_ptr) c_drawable_ptr->Draw();
+	if (c_drawable_ptr && !c_drawable_ptr->in_system_ptr) c_drawable_ptr->Enqueue();
 	if (c_engines_ptr) c_engines_ptr->Draw();
 	if (c_star_system_ptr) c_star_system_ptr->EnqueueVisible();
 	if (c_weapons_ptr && c_drawable_ptr->active_sprite == Active_Sprite::Normal)
@@ -1743,12 +1698,22 @@ void Entity::Erase_Components() // add new component here
 
 void Process_ECS()
 {
-	for (auto it = Entity::Colony.begin(); it != Entity::Colony.end(); ++it)
+	// Move every entity before resolving impacts and mounts. Camera visibility only affects submission.
+	for (auto& system : Component::Star_System::Colony)
 	{
-		it->Step();
+		system.Step_Effects();
+		system.Step_Particles();
+	}
+	for (auto it = Entity::Colony.begin(); it != Entity::Colony.end(); ++it) it->Step();
+	for (auto& system : Component::Star_System::Colony) system.Step_Ordnance();
+
+	// Newly fired ordnance starts moving next tick. A casualty cannot fire back this tick.
+	for (auto& weapons : Component::Weapons::Colony)
+	{
+		auto ship = weapons.parent_entity_ptr->c_spacecraft_ptr;
+		if (ship && !ship->is_destroyed()) weapons.Step();
 	}
 
-	// Ordnance can kill a ship after its turn. Retire all casualties together.
 	auto it = Entity::Colony.begin();
 	while (it != Entity::Colony.end())
 	{
@@ -1764,4 +1729,11 @@ void Process_ECS()
 			++it;
 		}
 	}
+}
+
+void enqueue_scene()
+{
+	// Resolve icon sizes for all children before any system reads its drawable list.
+	for (auto& drawable : Component::Drawable::Colony) drawable.prepare_sprite();
+	for (auto& entity : Entity::Colony) entity.Draw();
 }

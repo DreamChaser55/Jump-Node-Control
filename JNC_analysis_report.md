@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 2 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 3 of 7. The dependency and asset issues in B1 and B2 remain open.
 
 ## Verification of H1 through H12
 
@@ -204,11 +204,13 @@ To reproduce on this MSVC build, keep the first two grid ships stationary. Resto
 
 ### G3 · Updating and drawing in colony order mixes two ticks
 
+**Fixed in G3.** Ticks finish movement and jumps before ordnance and weapons, then remove casualties. Once per frame, picking sees the resulting positions and every drawable selects its sprite before systems submit geometry. Animations start at frame zero, including when a frame is drawn before any tick. `scene_snapshot` checks a visible animated node, matching hull, turret, hit-test and beam light positions, empty draw queues during simulation and equal damage off camera.
+
 **Reproduced.** `ECS.h:911–951,1567–1614,1747–1763` processes a star system before later-created ships. It queues their hulls before the ships move, then their weapons and UI can use newer positions. In a headless pass the first hull's queued center was at camera-relative X = 0 and its updated center was X = 10. Off-camera systems already advance ordnance before the visibility check. Preserve that behavior.
 
 There is also a first-frame hazard. `Engine.h:1504–1509` initializes animations at negative speed, assuming advance always precedes rendering. A system can enqueue a visible animated child before its first `Drawable::Draw()`. At speed 1 that means indexing frame −1 at `Engine.h:1621–1624`. This depends on initial visibility.
 
-**Fix.** Separate simulation, removal and draw submission into passes. Start on a valid frame and explicitly control the first advance. Use one position snapshot for hulls, turrets, lights, outlines and picking. Test a visible animated node on its first tick and compare outcomes with the camera far away.
+**Original recommendation.** Separate simulation, removal and draw submission into passes. Start on a valid frame and explicitly control the first advance. Use one position snapshot for hulls, turrets, lights, outlines and picking. Test a visible animated node on its first tick and compare outcomes with the camera far away.
 
 ### G4 · Combat crosses system boundaries
 

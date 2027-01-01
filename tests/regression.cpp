@@ -634,6 +634,9 @@ void draw_batch_limits()
 // Each gameplay scenario owns a fresh system. No device or window is needed for simulation.
 void reset_test_world()
 {
+	world_random.seed(1);
+	combat_random.seed(2);
+	cosmetic_random.seed(3);
 	selection.clear();
 	Context_Menu::open = false;
 	Context_Menu::entity_clicked_on.reset();
@@ -718,7 +721,7 @@ void zoom_independent_combat()
 		combat_random.seed(1983275292);
 		cosmetic_random.seed(1983275292);
 		const auto world_state = world_random;
-		shooter->c_drawable_ptr->Draw();
+		shooter->c_drawable_ptr->prepare_sprite();
 		shooter->c_engines_ptr->Step();
 		auto ref = target->get_reference();
 		auto weapons = shooter->c_weapons_ptr;
@@ -738,6 +741,85 @@ void zoom_independent_combat()
 	CHECK(normal.start == icon.start && normal.end == icon.end);
 	CHECK(normal.hp < 1000 && normal.hp == icon.hp);
 	std::cout << "Seeded beam damage at both zooms: " << 1000 - normal.hp << '\n';
+}
+
+void clear_scene_queues()
+{
+	for (auto& layer : Drawing_Layers) layer = Drawing_Layer{};
+	number_of_active_lights = 0;
+}
+
+void scene_snapshot()
+{
+	auto trial = [](bool visible) {
+		reset_test_world();
+		Application_Lifetime app;
+		create_software_device();
+		write_test_atlas();
+		Load_Texture_Atlas("atlas", L"jnc-test-atlas.bmp", "jnc-test-atlas.json");
+		auto region = name_texture_atlas_subrect_map.at("region0");
+		for (auto key : {"white", "beam", "particle"}) name_texture_atlas_subrect_map[key] = region;
+		auto home = Systems.front();
+		home->c_drawable_ptr->sprite.graphics = region;
+		home->c_drawable_ptr->sprite.drawing_layer = Draw_Layer::Background_and_Universe;
+		auto ship = make_ship({0, 0});
+		ship->c_drawable_ptr->sprite.graphics = region;
+		ship->c_dynamic_ptr = &*Dynamic::Colony.emplace(ship, Vector2d{10, 0}, 0.);
+		ship->c_weapons_ptr = &*Weapons::Colony.emplace(ship);
+		ship->c_weapons_ptr->Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam,
+			100.f, ship, Vector2d{0, 0}, region, Vector2d{2, 2});
+		auto node = make_body({100, 0});
+		node->c_jump_node_ptr = &*Jump_Node::Colony.emplace(node, 100.f);
+		node->c_drawable_ptr->sprite.graphics = Animations.front();
+		node->c_drawable_ptr->sprite.blending_mode = Blend_Mode::Additive;
+		auto& animation = get<Animation>(node->c_drawable_ptr->sprite.graphics);
+		if (visible) camera.position = {0, 0};
+		camera.refresh();
+
+		clear_scene_queues();
+		enqueue_scene();
+		CHECK(animation.current_frame == 0);
+		auto& layer = Drawing_Layers[int(Draw_Layer::Spacecrafts)];
+		if (visible)
+		{
+			CHECK(layer.trianglelist_additive.size() == 4);
+			CHECK(layer.trianglelist_additive.front().uv_diffuse.x == 0.f);
+		}
+		auto target = make_ship({300, 0});
+		target->c_drawable_ptr->sprite.graphics = region;
+		target->c_drawable_ptr->sprite.drawing_layer = Draw_Layer::Background_and_Universe;
+		auto system = home->c_star_system_ptr;
+		system->Beams.emplace_back(*ship, Vector2d{0, 0}, *target, Vector2f{0, 0}, Vector2f{0, 0},
+			1.f, 300.f, Colors::Red, 1000.f, Colors::Red, system);
+		clear_scene_queues();
+		Process_ECS();
+		CHECK(layer.trianglelist_alpha.empty() && number_of_active_lights == 0);
+		enqueue_scene();
+		CHECK(animation.current_frame == 0);
+		if (visible)
+		{
+			auto center = [](const vector<Vertex>& vertices) {
+				CHECK(vertices.size() == 4);
+				return (vertices[0].position.x + vertices[3].position.x) / 2;
+			};
+			CHECK(center(layer.trianglelist_alpha) == 10);
+			CHECK(center(Drawing_Layers[int(Draw_Layer::Effects_Higher)].trianglelist_alpha) == 10);
+			CHECK(ship->c_collidable_ptr->point_collides({10, 0}));
+			CHECK(!ship->c_collidable_ptr->point_collides({0, 0}));
+			const auto& lights = PS_constant_buffer.Lights;
+			CHECK(std::any_of(lights.begin(), lights.begin() + number_of_active_lights, [](const Light_HLSL& light) {
+				return light.type == float(Light_Type::tube) && light.position1.x == 10 && light.position2.x == 300;
+			}));
+		}
+		else CHECK(layer.trianglelist_alpha.empty() && number_of_active_lights == 0);
+		clear_scene_queues();
+		Process_ECS();
+		CHECK(animation.current_frame == 1);
+		CHECK(ship->c_drawable_ptr->sprite.getPosition().x == 20);
+		return target->c_spacecraft_ptr->hull_points;
+	};
+	CHECK(trial(true) == 998);
+	CHECK(trial(false) == 998);
 }
 
 int main() try
@@ -768,6 +850,8 @@ int main() try
 	fixed_tick_timing();
 	reset_test_world();
 	zoom_independent_combat();
+	reset_test_world();
+	scene_snapshot();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
