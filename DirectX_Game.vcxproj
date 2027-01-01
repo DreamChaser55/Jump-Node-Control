@@ -61,8 +61,11 @@
     </Link>
     <FxCompile>
       <ShaderModel>5.0</ShaderModel>
-      <ObjectFileOutput>$(ProjectDir)Shaders\$(Configuration)\%(Filename)_$(Configuration).cso</ObjectFileOutput>
+      <ObjectFileOutput>$(OutDir)Shaders\%(Filename).cso</ObjectFileOutput>
     </FxCompile>
+    <CopyFileToFolders>
+      <DestinationFolders>$(OutDir)%(RelativeDir)</DestinationFolders>
+    </CopyFileToFolders>
     <Manifest>
       <EnableDpiAwareness>true</EnableDpiAwareness>
     </Manifest>
@@ -93,6 +96,7 @@
     <ClInclude Include="imgui-master\imstb_truetype.h" />
     <ClInclude Include="Rect.h" />
     <ClInclude Include="Engine.h" />
+    <ClInclude Include="RuntimeFiles.h" />
     <ClInclude Include="Utilities.h" />
     <ClInclude Include="Matrix.h" />
     <ClInclude Include="Vector2.h" />
@@ -108,12 +112,21 @@
   <ItemGroup>
     <None Include="imgui-master\imgui.natstepfilter" Condition="Exists('imgui-master\imgui.natstepfilter')" />
     <None Include="README.md" />
-    <None Include="settings.json" />
-    <None Include="stars.json" />
+    <CopyFileToFolders Include="settings.json" />
+    <CopyFileToFolders Include="stars.json" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(JncRegression)'!='true'">
+    <CopyFileToFolders Include="arial.ttf" />
+    <CopyFileToFolders Include="Textures\texture_atlas_1.png" />
+    <CopyFileToFolders Include="Textures\texture_atlas_1.json" />
+    <CopyFileToFolders Include="Textures\exp_1.png" />
+    <CopyFileToFolders Include="Textures\missile_trail_1.png" />
+    <CopyFileToFolders Include="Textures\warpmap.png" />
+    <CopyFileToFolders Include="Textures\muzzle_flash.png" />
+    <CopyFileToFolders Include="Textures\redbeamglow.png" />
   </ItemGroup>
   <ItemGroup>
     <Natvis Include="imgui-master\imgui.natvis" Condition="Exists('imgui-master\imgui.natvis')" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-  <ImportGroup Label="ExtensionTargets" />
 </Project>

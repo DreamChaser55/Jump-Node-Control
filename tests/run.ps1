@@ -21,24 +21,59 @@ function Build-Jnc([string]$Config, [bool]$Regression) {
     if ($LASTEXITCODE -ne 0) { throw "$Config build failed (JncRegression=$Regression)" }
 }
 
+function Test-JncLaunch([string]$Game, [string]$WorkingDirectory, [string]$Log, [string]$ExpectedError) {
+    $process = Start-Process -FilePath $Game -ArgumentList '--smoke-test' -WorkingDirectory $WorkingDirectory `
+        -WindowStyle Hidden -PassThru -RedirectStandardError $Log
+    if (!$process.WaitForExit(60000)) {
+        $process.Kill()
+        $process.WaitForExit()
+        throw "Timed out waiting for $Game"
+    }
+    $process.WaitForExit()
+    $diagnostic = [IO.File]::ReadAllText($Log)
+    if ($ExpectedError) {
+        if ($process.ExitCode -ne 1 -or !$diagnostic.Contains($ExpectedError)) {
+            throw "Expected a launch error containing $ExpectedError. Exit code $($process.ExitCode). $diagnostic"
+        }
+    }
+    elseif ($process.ExitCode -ne 0) {
+        throw "Game launch failed with exit code $($process.ExitCode). $diagnostic"
+    }
+}
+
 foreach ($config in $Configuration) {
     Write-Host "Building and testing x64 $config"
     Build-Jnc $config $false
-    $game = "$root\Bin\$config\DirectX_Game_$config.exe"
-    foreach ($output in $game, "$root\Shaders\$config\PixelShader_$config.cso", "$root\Shaders\$config\VertexShader_$config.cso") {
+    $bin = "$root\Bin\$config"
+    $game = "$bin\DirectX_Game_$config.exe"
+    foreach ($output in $game, "$bin\Shaders\PixelShader.cso", "$bin\Shaders\VertexShader.cso") {
         if (!(Test-Path -LiteralPath $output -PathType Leaf)) { throw "Missing build output $output" }
     }
     Build-Jnc $config $true
     $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("jnc-tests-" + [guid]::NewGuid()))
     Push-Location -LiteralPath $work.FullName
     try {
-        Copy-Item -LiteralPath "$root\settings.json", "$root\stars.json" -Destination $work.FullName
+        $scratch = $work.FullName
+        Test-JncLaunch $game $scratch "$scratch\startup.log"
         & "$root\Bin\Tests\$config\JNC_Regression.exe"
         if ($LASTEXITCODE -ne 0) { throw "$config regression tests failed with exit code $LASTEXITCODE" }
+
+        # Leave exactly one texture out of a private copy. The working directory still has a valid one.
+        Copy-Item -LiteralPath $game, "$bin\arial.ttf", "$bin\settings.json", "$bin\stars.json" -Destination $scratch
+        New-Item -ItemType Directory -Path "$scratch\Shaders", "$scratch\Textures" | Out-Null
+        Copy-Item -LiteralPath "$bin\Shaders\VertexShader.cso", "$bin\Shaders\PixelShader.cso" -Destination "$scratch\Shaders"
+        Get-ChildItem -LiteralPath "$bin\Textures" -File | Where-Object Name -ne 'warpmap.png' |
+            Copy-Item -Destination "$scratch\Textures"
+        Test-JncLaunch "$scratch\DirectX_Game_$config.exe" $bin "$scratch\missing.log" "$scratch\Textures\warpmap.png"
+        # Invalid settings must fail before loading any textures.
+        [IO.File]::WriteAllText("$scratch\settings.json", '{')
+        Test-JncLaunch "$scratch\DirectX_Game_$config.exe" $bin "$scratch\invalid.log" "$scratch\settings.json at byte 1"
+        Write-Host "Launch checks passed for $config"
     }
     finally {
         Pop-Location
-        Get-ChildItem -LiteralPath $work.FullName -File | Remove-Item
+        Get-ChildItem -LiteralPath $work.FullName -File -Recurse | Remove-Item
+        Get-ChildItem -LiteralPath $work.FullName -Directory | Remove-Item
         Remove-Item -LiteralPath $work.FullName
     }
 }

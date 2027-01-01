@@ -71,6 +71,9 @@
     <ClInclude Include="Rect.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="RuntimeFiles.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="Engine.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -107,12 +110,36 @@
     <FxCompile Include="VertexShader.hlsl" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="settings.json">
+    <CopyFileToFolders Include="settings.json">
       <Filter>Resource Files</Filter>
-    </None>
-    <None Include="stars.json">
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="stars.json">
       <Filter>Resource Files</Filter>
-    </None>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="arial.ttf">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\texture_atlas_1.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\texture_atlas_1.json">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\exp_1.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\missile_trail_1.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\warpmap.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\muzzle_flash.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="Textures\redbeamglow.png">
+      <Filter>Resource Files</Filter>
+    </CopyFileToFolders>
     <None Include="imgui-master\imgui.natstepfilter">
       <Filter>Source Files\imgui</Filter>
     </None>

@@ -33,14 +33,19 @@ Git pins the source snapshots in the checkout. The solution builds offline witho
 | `third_party/rapidjson/` | [RapidJSON](https://github.com/Tencent/rapidjson) 1.1.0 headers. |
 | `third_party/plf_colony/` | [PLF Colony](https://github.com/mattreecebentley/plf_colony) 2024 header. |
 
-### Regression tests
-
-From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild` for all configurations. The script finds MSBuild, builds the game and shaders, then builds and runs the test program in `Bin\Tests\<Configuration>`. The graphics tests use the Direct3D WARP software renderer.
-
 ### Running
 
-- Run the built executable. The game will initialize a console window for debug output and the main game window.
-- Use mouse and keyboard to interact with the game world.
+Launch `Bin\Release\DirectX_Game_Release.exe` for a Release build. Debug and Profile use their own configuration names. The game opens a console and a Direct3D 11 window. Use the mouse and keyboard to interact.
+
+The build places `settings.json`, `stars.json`, `arial.ttf`, `Shaders\` and `Textures\` beside the executable. Keep those files and directories together when moving a build. The shader compiler produces the two `.cso` files. The repository includes the font, JSON files and texture pack. You can start the game from any working directory.
+
+For persistent settings changes, edit the repository's `settings.json` and rebuild. For a standalone copy, edit `settings.json` beside its executable. Startup errors identify the affected file and, for invalid JSON, the byte offset or required field.
+
+### Regression tests
+
+From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild` for all configurations. The script finds MSBuild, builds the game and shaders, then builds and runs the test program in `Bin\Tests\<Configuration>`.
+
+The script also launches the game with `--smoke-test` from an unrelated directory. This mode uses a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
 
 ## Project Structure
 
@@ -48,6 +53,7 @@ From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\
 |------------------|------------------------------------------------------------------|
 | `Main.cpp`       | Entry point, main loop, initialization.                          |
 | `Engine.h`       | Rendering, DirectX objects, global engine settings.              |
+| `RuntimeFiles.h` | Executable folder and JSON loading with path diagnostics.        |
 | `ECS.h`          | Entity-Component-System core and component definitions.          |
 | `Classes.h`      | Orders, templates, and supporting gameplay classes.              |
 | `Functions.h`    | Order execution, pathfinding, and entity logic.                  |

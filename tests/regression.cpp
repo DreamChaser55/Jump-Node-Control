@@ -335,6 +335,11 @@ bool throws_runtime_error(Operation operation)
 
 void configuration()
 {
+	auto parse_game_data = [](const string& settings, const string& stars) {
+		std::ofstream("jnc-test-settings.json") << settings;
+		std::ofstream("jnc-test-stars.json") << stars;
+		Parse_data("jnc-test-settings.json", "jnc-test-stars.json");
+	};
 	Parse_data();
 	CHECK(num_of_systems > 0 && !magnitudes.empty() && !constellations.empty());
 	const string settings = R"({"screen_resolution.x":1280,"screen_resolution.y":720,"windowed":true,
@@ -385,7 +390,7 @@ void startup_failures()
 	try
 	{
 		Application_Lifetime app;
-		InitializeDirect3d11App(fail_device_creation);
+		InitializeDirect3d11App(D3D_DRIVER_TYPE_HARDWARE, fail_device_creation);
 		CHECK(false);
 	}
 	catch (const std::runtime_error& error)
@@ -457,6 +462,39 @@ void write_test_atlas()
 	}
 	json << "]}";
 	CHECK(json.good());
+}
+
+void invalid_assets()
+{
+	Application_Lifetime app;
+	create_software_device();
+	write_test_atlas();
+	const auto path = fs::current_path() / L"jnc-test-\u03b1.json";
+	auto reject = [&](const string& json, const string& file, const string& reason) {
+		std::ofstream(path, std::ios::binary) << json;
+		constexpr const char* required[] = {"beam"};
+		try
+		{
+			Load_Texture_Atlas("fixture", L"jnc-test-atlas.bmp", path, required);
+			CHECK(false);
+		}
+		catch (const std::runtime_error& error)
+		{
+			CHECK(string(error.what()).find(file) != string::npos);
+			CHECK(string(error.what()).find(reason) != string::npos);
+		}
+		CHECK(Texture_Atlases.empty() && Texture_Atlas_Subrects.empty() && name_texture_atlas_subrect_map.empty());
+	};
+	const string source = path_text(path);
+	const string header = R"({"meta":{"size":{"w":33,"h":1}},"frames":[)";
+	const string beam = R"({"filename":"beam","frame":{"x":0,"y":0,"w":1,"h":1}})";
+	reject(R"({"meta":})", source, "byte 8");
+	reject("{}", source, "missing atlas field meta");
+	reject(header + R"({"filename":"beam","frame":{"x":0,"y":0,"w":1}}]})", source, "missing atlas field h");
+	reject(header + R"({"filename":"beam","frame":{"x":33,"y":0,"w":1,"h":1}}]})", source, "outside atlas for beam");
+	reject(header + beam + "," + beam + "]}", source, "duplicate atlas region beam");
+	reject(header + R"({"filename":"other","frame":{"x":0,"y":0,"w":1,"h":1}}]})", source, "missing atlas region beam");
+	reject(R"({"meta":{"size":{"w":34,"h":1}},"frames":[)" + beam + "]}", "jnc-test-atlas.bmp", "33x1, expected 34x1");
 }
 
 void texture_storage()
@@ -635,6 +673,14 @@ void draw_batch_limits()
 }
 
 // Each gameplay scenario owns a fresh system. No device or window is needed for simulation.
+void install_test_regions()
+{
+	// Simulation fixtures construct sprites without loading a real atlas.
+	static Texture_Atlas_Subrect region{nullptr, {0, 0}, {1, 1}};
+	for (const char* name : required_atlas_regions)
+		name_texture_atlas_subrect_map.emplace(name, &region);
+}
+
 void reset_test_world()
 {
 	world_random.seed(1);
@@ -666,6 +712,7 @@ void reset_test_world()
 	camera.position = camera.position_leading = {-4 * AU, -4 * AU};
 	camera.set_zoom(1.);
 	camera.zoom_leading = 1.;
+	install_test_regions();
 	Animated_Textures.emplace_back(next_texture_slot(), "fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
 	Animations.emplace_back(&Animated_Textures.back(), true);
 	for (auto name : {"redbeamglow", "exp_1", "muzzle_flash", "missile_trail_1"})
@@ -1125,6 +1172,7 @@ int main() try
 	camera.position = {-4 * AU, -4 * AU};
 	camera.refresh();
 	debug = false;
+	install_test_regions();
 	Animated_Textures.emplace_back(next_texture_slot(), "fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
 	Animations.emplace_back(&Animated_Textures.back(), true);
 	name_animation_map["redbeamglow"] = name_animation_map["exp_1"] = &Animations.back();
@@ -1141,6 +1189,7 @@ int main() try
 	movement_failures();
 	configuration();
 	startup_failures();
+	invalid_assets();
 	texture_storage();
 	draw_batch_limits();
 	reset_test_world();

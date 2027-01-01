@@ -416,7 +416,7 @@ bool hit_along_path(Entity& target, Component::Star_System& system, Vector2d sta
 	auto hit = target.c_collidable_ptr->first_hit(start, end);
 	if (!hit) return false;
 	system.Effects.emplace_back(Effect{*hit, get_random_real_in_range(cosmetic_random, 0.0, 3.0),
-		{130.0, 130.0}, Colors::White, name_animation_map["exp_1"], Blend_Mode::Additive,
+		{130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"), Blend_Mode::Additive,
 		Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 	target.c_spacecraft_ptr->hull_points -= damage;
 	return true;
@@ -464,7 +464,7 @@ bool Missile::Step()
 	int modulus = int(lifetime) % 2;
 	if (modulus == 0)
 	{
-		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(cosmetic_random, 0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map["missile_trail_1"],
+		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(cosmetic_random, 0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map.at("missile_trail_1"),
 														Blend_Mode::Alpha, Draw_Layer::Effects_Higher, velocity.get_negated() / 2.0, true, 0.0, Color{0.0f, 0.0f, 0.0f}, 0.0f});
 	}
 
@@ -500,12 +500,12 @@ Beam::Beam(Entity& source,
 	auto rotation = vector_to_angle_rad(long_dimension);
 	auto scaling = Vector2d(long_dimension.get_length(), 5.0);
 
-	sprite = Sprite{Shader_Lighting_Mode::no_lighting, color_arg, Draw_Layer::Effects_Higher, name_texture_atlas_subrect_map["beam"], Blend_Mode::Additive,
+	sprite = Sprite{Shader_Lighting_Mode::no_lighting, color_arg, Draw_Layer::Effects_Higher, name_texture_atlas_subrect_map.at("beam"), Blend_Mode::Additive,
 	position, rotation, scaling};
 
 	light = Light{false, light_diffuse_arg, light_intensity_arg, 1.5, origin, origin + long_dimension};
 
-	muzzle_glow = Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Effects_Higher, *name_animation_map["redbeamglow"], Blend_Mode::Additive,
+	muzzle_glow = Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Effects_Higher, *name_animation_map.at("redbeamglow"), Blend_Mode::Additive,
 	origin, 0.0, {100.0, 100.0}};
 	owning_system = owning_system_arg;
 }
@@ -550,7 +550,7 @@ bool Beam::Step()
 
 		if (get_random_int_in_range(cosmetic_random, 0, 9) < 3)
 		{
-			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"),
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 350.0f});
 		}
 
@@ -641,10 +641,10 @@ void spawn_spacecraft_grid(Vector2d position, int spawn_num)
 
 			auto entity_it = Entity::Colony.emplace();
 			entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
-																			  Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, name_texture_atlas_subrect_map["faustus"],
-																			  Blend_Mode::Alpha, spawn_position, 0, Vector2d(556, 442), name_texture_atlas_subrect_map["faustus_glow"]},
+																			  Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, name_texture_atlas_subrect_map.at("faustus"),
+																			  Blend_Mode::Alpha, spawn_position, 0, Vector2d(556, 442), name_texture_atlas_subrect_map.at("faustus_glow")},
 																			  Icon{Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive,
-																			  name_texture_atlas_subrect_map["icon_cruiser"],
+																			  name_texture_atlas_subrect_map.at("icon_cruiser"),
 																			  Vector2d(screen_resolution.x * 0.036, screen_resolution.y * 0.032)});
 			entity_it->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*entity_it,
 																				  CollisionPolygonToSpriteCoords(collision_polygon_texture_coords, {556, 442}));
@@ -659,16 +659,16 @@ void spawn_spacecraft_grid(Vector2d position, int spawn_num)
 			entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
 
 			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Mass_driver, Weapon_Name::Ravager_Cannon, 30.0f,
-														   &*entity_it, Vector2d{0.3, 0.05}, name_texture_atlas_subrect_map["faustus"], Vector2d{50.0, 50.0}});
+														   &*entity_it, Vector2d{0.3, 0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
 			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Mass_driver, Weapon_Name::Ravager_Cannon, 30.0f,
-											   &*entity_it, Vector2d{0.3, -0.05}, name_texture_atlas_subrect_map["faustus"], Vector2d{50.0, 50.0}});
+											   &*entity_it, Vector2d{0.3, -0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
 			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Missile_launcher, Weapon_Name::Stinger_Missile, 30.0f,
-								   &*entity_it, Vector2d{0.2, 0.0}, name_texture_atlas_subrect_map["faustus"], Vector2d{50.0, 50.0}});
+								   &*entity_it, Vector2d{0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
 			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, 60.0f*8,
-					   &*entity_it, Vector2d{-0.2, 0.0}, name_texture_atlas_subrect_map["faustus"], Vector2d{50.0, 50.0}});
+					   &*entity_it, Vector2d{-0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 
 			entity_it->c_jump_drive_ptr = &*Component::Jump_Drive::Colony.emplace(&*entity_it,
 																				  0.0f, 20.0f / 60.0f, 1000.0, system_radius / 5.0, true);
@@ -765,8 +765,10 @@ void Initialize_game()
 	io.IniFilename = NULL;
 	io.MouseDrawCursor = true;
 
-	if (!ifstream("arial.ttf") || !io.Fonts->AddFontFromFileTTF("arial.ttf", float(screen_resolution.y) * 0.0156f))
-		throw std::runtime_error("Unable to load arial.ttf");
+	const auto font = runtime_root() / "arial.ttf";
+	if (!ifstream(font, std::ios::binary) ||
+		!io.Fonts->AddFontFromFileTTF(path_text(font).c_str(), float(screen_resolution.y) * 0.0156f))
+		throw std::runtime_error("Unable to load " + path_text(font));
 	if (!ImGui_ImplDX11_CreateDeviceObjects())
 		throw std::runtime_error("ImGui device object creation failed");
 
@@ -778,10 +780,10 @@ void Initialize_game()
 
 	camera.refresh();
 
-	mouse.sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::GUI_Higher, name_texture_atlas_subrect_map["marker2"], Blend_Mode::Additive,
+	mouse.sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::GUI_Higher, name_texture_atlas_subrect_map.at("marker2"), Blend_Mode::Additive,
 		mouse.world_position, 0, mouse.scaling};
 
-	background_sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe, name_texture_atlas_subrect_map["background_milkyway_4K"], Blend_Mode::Opaque,
+	background_sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe, name_texture_atlas_subrect_map.at("background_milkyway_4K"), Blend_Mode::Opaque,
 		camera.position, 0.0, camera.scaling};
 
 	/// Faustus EntityTemplate
@@ -835,8 +837,8 @@ void Initialize_game()
 	faustus.collision_polygon_texture_coords.emplace_back(61, 231);
 
 	faustus.scaling = Vector2d(556, 442);
-	faustus.graphics = name_texture_atlas_subrect_map["faustus"];
-	faustus.glowmap_subrect_ptr = name_texture_atlas_subrect_map["faustus_glow"];
+	faustus.graphics = name_texture_atlas_subrect_map.at("faustus");
+	faustus.glowmap_subrect_ptr = name_texture_atlas_subrect_map.at("faustus_glow");
 	faustus.crew = 300;
 	faustus.max_hull_points = 1000.0f;
 
@@ -1079,7 +1081,7 @@ void DrawGUI()
 							case Order_Type::move:
 							{
 								auto& move_data = get<order_data::move>(order.data);
-								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.2f, 0.2f, 0.2f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
+								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.2f, 0.2f, 0.2f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"), Blend_Mode::Alpha,
 								move_data.destination, 0.0, {35.0, 35.0}}.Enqueue();
 
 								vertices_ptr->emplace_back(move_data.destination);
@@ -1090,7 +1092,7 @@ void DrawGUI()
 							case Order_Type::move_sublight:
 							{
 								auto& move_sublight_data = get<order_data::move_sublight>(order.data);
-								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 1.0f, 0.1f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
+								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 1.0f, 0.1f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"), Blend_Mode::Alpha,
 								move_sublight_data.destination, 0.0, {35.0, 35.0}}.Enqueue();
 
 								vertices_ptr->emplace_back(move_sublight_data.destination);
@@ -1101,7 +1103,7 @@ void DrawGUI()
 							case Order_Type::jump_intrasystem:
 							{
 								auto& jump_intrasystem_data = get<order_data::jump_intrasystem>(order.data);
-								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 0.1f, 1.0f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
+								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 0.1f, 1.0f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"), Blend_Mode::Alpha,
 								jump_intrasystem_data.destination, 0.0, {35.0, 35.0}}.Enqueue();
 
 								vertices_ptr->emplace_back(jump_intrasystem_data.destination);
@@ -1113,7 +1115,7 @@ void DrawGUI()
 							{
 								auto& jump_intersystem_data = get<order_data::jump_intersystem>(order.data);
 								if (!jump_intersystem_data.destination_system) break;
-								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 1.0f, 1.0f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
+								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, {0.1f, 1.0f, 1.0f, 1.0f}, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"), Blend_Mode::Alpha,
 								jump_intersystem_data.destination_system->c_drawable_ptr->sprite.getPosition(), 0.0, {system_radius/5.0, system_radius / 5.0}}.Enqueue();
 
 								vertices_ptr->emplace_back(jump_intersystem_data.destination_system->c_drawable_ptr->sprite.getPosition());
@@ -1125,7 +1127,7 @@ void DrawGUI()
 							{
 								auto position = get<order_data::attack>(order.data).target_position();
 								if (!position) break;
-								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::Red, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
+								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::Red, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"), Blend_Mode::Alpha,
 								*position, 0.0, {40.0, 40.0}}.Enqueue();
 
 								vertices_ptr->emplace_back(*position);
@@ -1296,7 +1298,7 @@ void Process_Keyboard_Input()
 		}
 		if (sys)
 		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map.at("exp_1"),
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
 			get<Animation>(sys->c_star_system_ptr->Effects.back().sprite.graphics).looping = true;
 		}
@@ -1323,7 +1325,7 @@ void Process_Keyboard_Input()
 		}
 		if (sys)
 		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map.at("exp_1"),
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
 		}
 	}
@@ -1494,9 +1496,9 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 		auto origin_jump_node_entity_it = Entity::Colony.emplace();
 		origin_jump_node_entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*origin_jump_node_entity_it,
-												  Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map["warpmap"], Blend_Mode::Additive,
+												  Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map.at("warpmap"), Blend_Mode::Additive,
 													position_origin_node, 0, Vector2d(jump_node_radius, jump_node_radius)},
-												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map["icon_node"], Vector2d(20, 20)});
+												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_node"), Vector2d(20, 20)});
 		origin_jump_node_entity_it->c_collidable_ptr =
 			&*Component::Collidable::Colony.emplace(&*origin_jump_node_entity_it,
 													jump_node_radius);
@@ -1518,9 +1520,9 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 		auto destination_jump_node_entity_it = Entity::Colony.emplace();
 		destination_jump_node_entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*destination_jump_node_entity_it,
-													Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map["warpmap"], Blend_Mode::Additive,
+													Sprite{Shader_Lighting_Mode::no_lighting, {0.25f, 0.25f, 0.25f, 1.0f}, Draw_Layer::Background_and_Universe, *name_animation_map.at("warpmap"), Blend_Mode::Additive,
 													position_destination_node, 0, Vector2d(jump_node_radius, jump_node_radius)},
-												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map["icon_node"], Vector2d(20, 20)});
+												  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_node"), Vector2d(20, 20)});
 		destination_jump_node_entity_it->c_collidable_ptr =
 			&*Component::Collidable::Colony.emplace(&*destination_jump_node_entity_it,
 													jump_node_radius);
@@ -1613,7 +1615,7 @@ void spawn_systems()
 		entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*entity_it,
 													Sprite{Shader_Lighting_Mode::no_lighting, Color(0.0f, 0.5f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe,
-													name_texture_atlas_subrect_map["hex"], Blend_Mode::Alpha,
+													name_texture_atlas_subrect_map.at("hex"), Blend_Mode::Alpha,
 													generated_pos, 0.0, Vector2d(2.1 * AU, 2.1 * AU * 1.15445321307779)});
 		entity_it->c_collidable_ptr =
 			&*Component::Collidable::Colony.emplace(&*entity_it,
@@ -1661,9 +1663,9 @@ void spawn_celestial_bodies()
 			auto star_entity = Entity::Colony.emplace();
 			star_entity->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*star_entity,
 																				Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Background_and_Universe,
-																				name_texture_atlas_subrect_map["star_yellow"], Blend_Mode::Alpha,
+																				name_texture_atlas_subrect_map.at("star_yellow"), Blend_Mode::Alpha,
 																				system_center_pos, 0, Vector2d(695700000.0 * 2.0, 695700000.0 * 2.0)},
-																				Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map["icon_planet"],
+																				Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_planet"),
 																				Vector2d(20, 20)});
 			star_entity->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*star_entity,
 																				collision_square);
@@ -1682,9 +1684,9 @@ void spawn_celestial_bodies()
 			auto planet_entity = Entity::Colony.emplace();
 			planet_entity->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*planet_entity,
 																				  Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Background_and_Universe,
-																				  name_texture_atlas_subrect_map["planet"], Blend_Mode::Alpha,
+																				  name_texture_atlas_subrect_map.at("planet"), Blend_Mode::Alpha,
 																				  planet_pos, 0, Vector2d(20000000.0, 20000000.0)},
-																				  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map["icon_planet"],
+																				  Icon{Colors::Green, Draw_Layer::Background_and_Universe, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_planet"),
 																				  Vector2d(20, 20)});
 			planet_entity->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*planet_entity,
 																					collision_square);

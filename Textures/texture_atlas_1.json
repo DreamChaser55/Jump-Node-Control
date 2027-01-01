@@ -1,0 +1,156 @@
+{"frames": [
+
+{
+	"filename": "background_milkyway_4K",
+	"frame": {"x":1,"y":1,"w":3840,"h":2160},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":3840,"h":2160},
+	"sourceSize": {"w":3840,"h":2160}
+},
+{
+	"filename": "beam",
+	"frame": {"x":3973,"y":1,"w":1,"h":5},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":1,"h":5},
+	"sourceSize": {"w":1,"h":5}
+},
+{
+	"filename": "black",
+	"frame": {"x":3843,"y":133,"w":128,"h":128},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":128,"h":128},
+	"sourceSize": {"w":128,"h":128}
+},
+{
+	"filename": "faustus",
+	"frame": {"x":3463,"y":2163,"w":556,"h":422},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":556,"h":422},
+	"sourceSize": {"w":556,"h":422}
+},
+{
+	"filename": "faustus_glow",
+	"frame": {"x":3463,"y":2587,"w":555,"h":422},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":555,"h":422},
+	"sourceSize": {"w":555,"h":422}
+},
+{
+	"filename": "hex",
+	"frame": {"x":1,"y":2163,"w":1774,"h":2048},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":1774,"h":2048},
+	"sourceSize": {"w":1774,"h":2048}
+},
+{
+	"filename": "icon_cruiser",
+	"frame": {"x":3935,"y":644,"w":70,"h":29},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":70,"h":29},
+	"sourceSize": {"w":70,"h":29}
+},
+{
+	"filename": "icon_node",
+	"frame": {"x":3843,"y":644,"w":90,"h":90},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":90,"h":90},
+	"sourceSize": {"w":90,"h":90}
+},
+{
+	"filename": "icon_planet",
+	"frame": {"x":3843,"y":1,"w":128,"h":130},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":128,"h":130},
+	"sourceSize": {"w":128,"h":130}
+},
+{
+	"filename": "marker",
+	"frame": {"x":3935,"y":675,"w":64,"h":64},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":64,"h":64},
+	"sourceSize": {"w":64,"h":64}
+},
+{
+	"filename": "marker2",
+	"frame": {"x":3843,"y":523,"w":118,"h":119},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":118,"h":119},
+	"sourceSize": {"w":118,"h":119}
+},
+{
+	"filename": "mass_driver",
+	"frame": {"x":1777,"y":3832,"w":256,"h":256},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":256,"h":256},
+	"sourceSize": {"w":256,"h":256}
+},
+{
+	"filename": "missile",
+	"frame": {"x":1777,"y":4090,"w":330,"h":63},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":330,"h":63},
+	"sourceSize": {"w":330,"h":63}
+},
+{
+	"filename": "particle",
+	"frame": {"x":3843,"y":736,"w":64,"h":64},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":64,"h":64},
+	"sourceSize": {"w":64,"h":64}
+},
+{
+	"filename": "planet",
+	"frame": {"x":3463,"y":3011,"w":481,"h":465},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":481,"h":465},
+	"sourceSize": {"w":481,"h":465}
+},
+{
+	"filename": "red",
+	"frame": {"x":3843,"y":263,"w":128,"h":128},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":128,"h":128},
+	"sourceSize": {"w":128,"h":128}
+},
+{
+	"filename": "star_yellow",
+	"frame": {"x":1777,"y":2163,"w":1684,"h":1667},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":1684,"h":1667},
+	"sourceSize": {"w":1684,"h":1667}
+},
+{
+	"filename": "white",
+	"frame": {"x":3843,"y":393,"w":128,"h":128},
+	"rotated": false,
+	"trimmed": false,
+	"spriteSourceSize": {"x":0,"y":0,"w":128,"h":128},
+	"sourceSize": {"w":128,"h":128}
+}],
+"meta": {
+	"app": "https://www.codeandweb.com/texturepacker",
+	"version": "1.0",
+	"image": "texture_atlas_1.png",
+	"format": "RGBA8888",
+	"size": {"w":4020,"h":4212},
+	"scale": "1",
+	"smartupdate": "$TexturePacker:SmartUpdate:fbd449a8d28070f04813ced51b2e2965:5484afb791a05fa2d86c1be5674ff86d:1bd3fbbbdaf54e41cf80e3e904578de4$"
+}
+}

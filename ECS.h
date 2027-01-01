@@ -598,7 +598,7 @@ void Component::Engines::Draw()
 {
 	if (destination)
 	{
-		Sprite{Shader_Lighting_Mode::no_lighting, Colors::Aqua, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"],
+		Sprite{Shader_Lighting_Mode::no_lighting, Colors::Aqua, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map.at("marker"),
 			Blend_Mode::Alpha, *destination, 0.0, {50.0, 50.0}}.Enqueue();
 	}
 	auto& drawable = *parent_entity_ptr->c_drawable_ptr;
@@ -1117,14 +1117,14 @@ void Component::Weapons::Step()
 								case Weapon_Name::Ravager_Cannon:
 								{
 									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map["muzzle_flash"],
+										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map.at("muzzle_flash"),
 										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{0.2f, 0.2f, 1.0f}, 800.0f}
 									);
 
 									Vector2d velocity = vector_to_target == Vector2d{0, 0} ? vector_to_target : vector_to_target.get_resized(8.0);
 									double direction = vector_to_angle_rad(velocity);
 									projectiles_vect.emplace_back(
-										Projectile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map["mass_driver"],
+										Projectile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, velocity, 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("mass_driver"),
 										Blend_Mode::Additive, turret_position, direction, Vector2d{50.0, 50.0}, Color{0.2f, 0.2f, 1.0f}, 1000.0f,
 										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
@@ -1146,12 +1146,12 @@ void Component::Weapons::Step()
 								case Weapon_Name::Stinger_Missile:
 								{
 									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map["muzzle_flash"],
+										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map.at("muzzle_flash"),
 										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.9f, 0.5f}, 800.0f}
 									);
 
 									missiles_vect.emplace_back(
-										Missile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, 8.0, deg_to_rad(2.0), 60.0f * 10, Colors::White, name_texture_atlas_subrect_map["missile"],
+										Missile{parent_entity_ptr->get_reference(), turret.target_entity, 10.0f, 8.0, deg_to_rad(2.0), 60.0f * 10, Colors::White, name_texture_atlas_subrect_map.at("missile"),
 										Blend_Mode::Alpha, turret_position, parent_entity_ptr->c_drawable_ptr->sprite.getRotation(), Vector2d{330, 63}/8.0, Color{1.0f, 1.0f, 0.8f}, 800.0f,
 										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
@@ -1400,7 +1400,7 @@ void Component::Spacecraft::Destroy()
 	double largest_dimension = std::max(parent_entity_ptr->c_drawable_ptr->sprite.getScaling().x,
 										parent_entity_ptr->c_drawable_ptr->sprite.getScaling().y);
 	double exp_size = largest_dimension * 4.0;
-	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map["exp_1"],
+	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map.at("exp_1"),
 									Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 12000.0f});
 }
 
@@ -1505,7 +1505,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
 																		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
 																		Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr},
-																		Icon{Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, name_texture_atlas_subrect_map["icon_cruiser"],
+																		Icon{Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, name_texture_atlas_subrect_map.at("icon_cruiser"),
 																		Vector2d(screen_resolution.x * 0.036, screen_resolution.y * 0.032)});
 	entity_it->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*entity_it,
 																			CollisionPolygonToSpriteCoords(entity_template.collision_polygon_texture_coords, {556, 442}));
@@ -1555,7 +1555,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 			}
 
 			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{turret.weapon_type_arg, turret.weapon_name_arg, damage,
-												   &*entity_it, turret.position_offset_local_arg, name_texture_atlas_subrect_map["faustus"], Vector2d{50.0, 50.0}});
+												   &*entity_it, turret.position_offset_local_arg, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
 		}
 	}
 

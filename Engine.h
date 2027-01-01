@@ -38,7 +38,7 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <tchar.h>
 
 #include <WICTextureLoader.h>
-#include <rapidjson/document.h>
+#include "RuntimeFiles.h"
 
 // Rect
 #include "Rect.h"
@@ -179,20 +179,19 @@ unordered_map<string, Animation*> name_animation_map;
 
 void InitializeWindow(HINSTANCE instance, int show, int width, int height);
 void InitDirectInput(HINSTANCE instance);
-void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
+void InitializeDirect3d11App(D3D_DRIVER_TYPE driver,
+							decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
 void Initialize_game();
 void Draw_Frame();
 void Render();
 void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
-string wstring_to_string(const wstring& input);
 Vector2d WorldToSpriteCoords(const Vector2d& point, Sprite& sprite);
 Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
 Vector2f WorldToScreenCoords(Vector2d point);
 Vector2d ScreenToWorldCoords(Vector2f point);
 vector<Vector2d> GetCircleVertices(Vector2d position_arg, double radius_arg, int resolution_arg);
 void spawn_systems();
-void Parse_data();
 void spawn_celestial_bodies();
 void DrawGUI();
 
@@ -911,7 +910,7 @@ public:
 
 	Particle(Vector2d position_arg, Vector2d scaling_arg, Color color_arg, Draw_Layer drawing_layer_arg,
 			 int lifetime_arg, Vector2d velocity_arg) :
-		sprite(Shader_Lighting_Mode::no_lighting, color_arg, drawing_layer_arg, name_texture_atlas_subrect_map["particle"], Blend_Mode::Additive,
+		sprite(Shader_Lighting_Mode::no_lighting, color_arg, drawing_layer_arg, name_texture_atlas_subrect_map.at("particle"), Blend_Mode::Additive,
 			   position_arg, 0.0, scaling_arg),
 		lifetime(lifetime_arg),
 		velocity(velocity_arg)
@@ -1060,6 +1059,23 @@ private:
 
 vector<Drawing_Layer> Drawing_Layers(6); //from back to front (Painter's algorithm)
 
+ComPtr<ID3D11ShaderResourceView> load_texture(const fs::path& path, Vector2i expected)
+{
+	ComPtr<ID3D11Resource> resource;
+	ComPtr<ID3D11ShaderResourceView> view;
+	check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
+		path.c_str(), resource.GetAddressOf(), view.GetAddressOf()), "Loading " + path_text(path));
+
+	ComPtr<ID3D11Texture2D> texture;
+	check_hresult(resource.As(&texture), "Reading texture size for " + path_text(path));
+	D3D11_TEXTURE2D_DESC desc{};
+	texture->GetDesc(&desc);
+	if (desc.Width != static_cast<UINT>(expected.x) || desc.Height != static_cast<UINT>(expected.y))
+		throw std::runtime_error(format("{} is {}x{}, expected {}x{}", path_text(path),
+			desc.Width, desc.Height, expected.x, expected.y));
+	return view;
+}
+
 class Texture_Atlas final
 {
 public:
@@ -1069,13 +1085,12 @@ public:
 
 	ComPtr<ID3D11ShaderResourceView> resource_view;
 
-	Texture_Atlas(int slot, const string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg) :
+	Texture_Atlas(int slot, const string& name_arg, const fs::path& path_arg, Vector2i dimensions_arg) :
 		id(slot),
 		name(name_arg),
 		dimensions(dimensions_arg)
 	{
-		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
-			path_arg, nullptr, resource_view.GetAddressOf()), "Loading " + wstring_to_string(path_arg));
+		resource_view = load_texture(path_arg, dimensions);
 	}
 };
 
@@ -1092,12 +1107,11 @@ public:
 
 	ComPtr<ID3D11ShaderResourceView> resource_view;
 
-	Texture_Animated(int slot, const string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
+	Texture_Animated(int slot, const string& name_arg, const fs::path& path_arg, Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
 					 Vector2i frame_dimensions_arg) :
 		Texture_Animated(slot, name_arg, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg)
 	{
-		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
-			path_arg, nullptr, resource_view.GetAddressOf()), "Loading " + wstring_to_string(path_arg));
+		resource_view = load_texture(path_arg, dimensions);
 	}
 
 	// Frame metadata can be used without a graphics device in simulation tests.
@@ -1358,12 +1372,6 @@ void Print_DX_Matrix(const XMMATRIX& m, const int decimals)
 		}
 		std::cout << NEWL;
 	}
-}
-
-// wstring to string
-string wstring_to_string(const wstring& input)
-{
-	return string(input.begin(), input.end());
 }
 
 template <typename object_type>
@@ -1888,14 +1896,14 @@ void InitDirectInput(HINSTANCE instance)
 		"Mouse SetCooperativeLevel");
 }
 
-ComPtr<ID3DBlob> load_shader(LPCWSTR path)
+ComPtr<ID3DBlob> load_shader(const fs::path& path)
 {
 	ComPtr<ID3DBlob> blob;
-	check_hresult(D3DReadFileToBlob(path, blob.GetAddressOf()), "D3DReadFileToBlob " + wstring_to_string(path));
+	check_hresult(D3DReadFileToBlob(path.c_str(), blob.GetAddressOf()), "D3DReadFileToBlob " + path_text(path));
 	return blob;
 }
 
-void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_device)
+void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDeviceAndSwapChain) create_device)
 {
 	// Describe our Display Mode
 	DXGI_MODE_DESC display_mode_desc = {};
@@ -1919,15 +1927,20 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	swapChainDesc.Windowed = windowed;
 	swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
 
-	#ifdef BUILD_CONFIG_DEBUG
-	UINT Flags = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_DEBUG;
-	#else
-	UINT Flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
-	#endif
-
-	check_hresult(create_device(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags, nullptr, 0, D3D11_SDK_VERSION,
-		&swapChainDesc, SwapChain.GetAddressOf(), D3D11_Device.GetAddressOf(), nullptr,
-		D3D11_Device_Context.GetAddressOf()), "D3D11CreateDeviceAndSwapChain");
+	auto create = [&](UINT flags) {
+		return create_device(nullptr, driver, nullptr, flags, nullptr, 0, D3D11_SDK_VERSION,
+			&swapChainDesc, SwapChain.GetAddressOf(), D3D11_Device.GetAddressOf(), nullptr,
+			D3D11_Device_Context.GetAddressOf());
+	};
+	constexpr UINT flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
+#ifdef BUILD_CONFIG_DEBUG
+	auto result = create(flags | D3D11_CREATE_DEVICE_DEBUG);
+	// Windows Graphics Tools is an optional component on development machines.
+	if (result == DXGI_ERROR_SDK_COMPONENT_MISSING) result = create(flags);
+#else
+	auto result = create(flags);
+#endif
+	check_hresult(result, "D3D11CreateDeviceAndSwapChain");
 
 	ComPtr<IDXGIFactory> dxgi_factory;
 	check_hresult(SwapChain->GetParent(IID_PPV_ARGS(dxgi_factory.GetAddressOf())), "Get swap chain factory");
@@ -2007,24 +2020,14 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	check_hresult(D3D11_Device->CreateRasterizerState(&rasterizer_desc, NonecullMode.GetAddressOf()),
 		"CreateRasterizerState (NonecullMode)");
 
-	// Read shaders from shader file
-
-	#ifdef BUILD_CONFIG_DEBUG
-		auto VS_Buffer = load_shader(L"Shaders\\Debug\\VertexShader_Debug.cso");
-		auto PS_Buffer = load_shader(L"Shaders\\Debug\\PixelShader_Debug.cso");
-	#elif BUILD_CONFIG_PROFILE
-		auto VS_Buffer = load_shader(L"Shaders\\Profile\\VertexShader_Profile.cso");
-		auto PS_Buffer = load_shader(L"Shaders\\Profile\\PixelShader_Profile.cso");
-	#elif BUILD_CONFIG_RELEASE
-		auto VS_Buffer = load_shader(L"Shaders\\Release\\VertexShader_Release.cso");
-		auto PS_Buffer = load_shader(L"Shaders\\Release\\PixelShader_Release.cso");
-	#endif
-
-	// Create the Shader Objects
-	check_hresult(D3D11_Device->CreateVertexShader(VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), nullptr, D3D11_Vertex_Shader.GetAddressOf()),
-		"CreateVertexShader (D3D11_Vertex_Shader)");
-	check_hresult(D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(), nullptr, D3D11_Pixel_Shader.GetAddressOf()),
-		"CreatePixelShader (D3D11_Pixel_Shader)");
+	const auto vertex_path = runtime_root() / "Shaders" / "VertexShader.cso";
+	const auto pixel_path = runtime_root() / "Shaders" / "PixelShader.cso";
+	auto VS_Buffer = load_shader(vertex_path);
+	check_hresult(D3D11_Device->CreateVertexShader(VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(),
+		nullptr, D3D11_Vertex_Shader.GetAddressOf()), "CreateVertexShader " + path_text(vertex_path));
+	auto PS_Buffer = load_shader(pixel_path);
+	check_hresult(D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(),
+		nullptr, D3D11_Pixel_Shader.GetAddressOf()), "CreatePixelShader " + path_text(pixel_path));
 
 	// Set Vertex and Pixel Shaders
 	D3D11_Device_Context->VSSetShader(D3D11_Vertex_Shader.Get(), 0, 0);
@@ -2126,113 +2129,90 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	D3D11_Device_Context->RSSetState(NonecullMode.Get()); //No Culling
 }
 
-string read_from_file(string path)
+constexpr const char* required_atlas_regions[] = {
+	"background_milkyway_4K", "beam", "faustus", "faustus_glow", "hex", "icon_cruiser",
+	"icon_node", "icon_planet", "marker", "marker2", "mass_driver", "missile", "particle",
+	"planet", "star_yellow", "white"
+};
+
+void Load_Texture_Atlas(const string& name, const fs::path& texture_path, const fs::path& json_path,
+						std::span<const char* const> required_regions = {})
 {
-	string text;
-
-	ifstream myfilein(path);
-	if (myfilein.is_open())
-	{
-		std::cout << path + " successfully opened." + NEWL;
-		string line;
-		while (getline(myfilein, line))
-		{
-			text.append(line);
-			text.push_back('\n');
-		}
-		myfilein.close();
-	}
-	else { std::cout << "Unable to open " + path + "!!!" + NEWL; }
-
-	return text;
-}
-
-void Load_Texture_Atlas(string name, LPCWSTR texture_path, string json_path)
-{
-	string json = read_from_file(json_path);
-	rapidjson::Document document;
-	document.Parse(json.c_str());
-	if (document.HasParseError() || !document.IsObject() || !document.HasMember("meta") ||
-		!document["meta"].IsObject() || !document["meta"].HasMember("size") ||
-		!document.HasMember("frames") || !document["frames"].IsArray() || document["frames"].Empty())
-		throw std::runtime_error("Missing or invalid atlas metadata in " + json_path);
-
-	auto field = [&](const rapidjson::Value& object, const char* key) {
-		if (!object.IsObject() || !object.HasMember(key) || !object[key].IsInt())
-			throw std::runtime_error("Invalid atlas field in " + json_path);
-		return object[key].GetInt();
+	const auto document = read_json(json_path);
+	const string source = path_text(json_path);
+	auto member = [&](const rapidjson::Value& object, const char* key) -> const rapidjson::Value& {
+		if (!object.IsObject() || !object.HasMember(key))
+			throw std::runtime_error(source + ": missing atlas field " + key);
+		return object[key];
 	};
-	const int texture_width = field(document["meta"]["size"], "w");
-	const int texture_height = field(document["meta"]["size"], "h");
-	if (texture_width <= 0 || texture_height <= 0)
-		throw std::runtime_error("Invalid atlas size in " + json_path);
+	auto integer = [&](const rapidjson::Value& object, const char* key) {
+		const auto& value = member(object, key);
+		if (!value.IsInt()) throw std::runtime_error(source + ": expected an integer for " + key);
+		return value.GetInt();
+	};
+	const auto& size = member(member(document, "meta"), "size");
+	const int width = integer(size, "w");
+	const int height = integer(size, "h");
+	if (width <= 0 || height <= 0)
+		throw std::runtime_error(source + ": invalid atlas size");
+	const auto& frames = member(document, "frames");
+	if (!frames.IsArray() || frames.Empty())
+		throw std::runtime_error(source + ": expected a nonempty frames array");
 
-	Texture_Atlases.emplace_back(next_texture_slot(), name, texture_path, Vector2i{texture_width, texture_height});
-	std::cout << "Loaded texture atlas: " + name + NEWL;
-
-	// get texture subrects
-	auto subrect_array = document["frames"].GetArray();
-	for (auto& subrect_data : subrect_array)
+	// Validate the full atlas before publishing any pointers to sprites.
+	struct Region { string name; Vector2f origin, size; };
+	vector<Region> regions;
+	unordered_set<string> names;
+	for (const auto& entry : frames.GetArray())
 	{
-		if (!subrect_data.IsObject() || !subrect_data.HasMember("filename") ||
-			!subrect_data["filename"].IsString() || !subrect_data.HasMember("frame"))
-			throw std::runtime_error("Invalid atlas frame in " + json_path);
-		string filename = subrect_data["filename"].GetString();
-		const auto& frame = subrect_data["frame"];
-		Vector2i topleft_int{field(frame, "x"), field(frame, "y")};
-		Vector2i size_int{field(frame, "w"), field(frame, "h")};
-		if (topleft_int.x < 0 || topleft_int.y < 0 || size_int.x <= 0 || size_int.y <= 0 ||
-			topleft_int.x > texture_width - size_int.x || topleft_int.y > texture_height - size_int.y)
-			throw std::runtime_error("Frame outside atlas in " + json_path);
+		const auto& filename = member(entry, "filename");
+		if (!filename.IsString() || !filename.GetStringLength())
+			throw std::runtime_error(source + ": invalid frame filename");
+		string key(filename.GetString(), filename.GetStringLength());
+		if (!names.insert(key).second || name_texture_atlas_subrect_map.contains(key))
+			throw std::runtime_error(source + ": duplicate atlas region " + key);
+		if (entry.HasMember("rotated") && (!entry["rotated"].IsBool() || entry["rotated"].GetBool()))
+			throw std::runtime_error(source + ": unsupported rotation for " + key);
+		const auto& frame = member(entry, "frame");
+		const int x = integer(frame, "x"), y = integer(frame, "y");
+		const int w = integer(frame, "w"), h = integer(frame, "h");
+		if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > width - w || y > height - h)
+			throw std::runtime_error(source + ": frame outside atlas for " + key);
+		regions.push_back({key, {float(x) / width, float(y) / height}, {float(w) / width, float(h) / height}});
+	}
+	for (const char* key : required_regions)
+		if (!names.contains(key)) throw std::runtime_error(source + ": missing atlas region " + key);
 
-		// convert to relative floating point coordinates from 0.0f to 1.0f
-		Vector2f relative_topleft_float = {float(topleft_int.x) / float(texture_width),
-										   float(topleft_int.y) / float(texture_height)};
-		Vector2f relative_size_float = {float(size_int.x) / float(texture_width),
-										float(size_int.y) / float(texture_height)};
-
-		Texture_Atlas_Subrects.emplace_back(&Texture_Atlases.back(), relative_topleft_float, relative_size_float);
-		name_texture_atlas_subrect_map[filename] = &Texture_Atlas_Subrects.back();
+	auto& atlas = Texture_Atlases.emplace_back(next_texture_slot(), name, texture_path, Vector2i{width, height});
+	for (const auto& region : regions)
+	{
+		auto& subrect = Texture_Atlas_Subrects.emplace_back(&atlas, region.origin, region.size);
+		name_texture_atlas_subrect_map.emplace(region.name, &subrect);
 	}
 }
 
-void Load_Texture_Animated(string name, LPCWSTR texture_path,
-						   Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
-						   Vector2i frame_dimensions_arg, bool animated_arg)
+void Load_Texture_Animated(const string& name, const fs::path& texture_path, Vector2i dimensions,
+						   int last_frame, float speed, Vector2i frame_size, bool animated)
 {
-	Animated_Textures.emplace_back(next_texture_slot(), name, texture_path, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg);
-	std::cout << "Loaded animated texture: " + name + NEWL;
-
-	Animations.emplace_back(&Animated_Textures.back(), animated_arg);
-	name_animation_map[name] = &Animations.back();
+	if (name_animation_map.contains(name))
+		throw std::runtime_error(path_text(texture_path) + ": duplicate animation " + name);
+	auto& texture = Animated_Textures.emplace_back(next_texture_slot(), name, texture_path,
+		dimensions, last_frame, speed, frame_size);
+	auto& animation = Animations.emplace_back(&texture, animated);
+	name_animation_map.emplace(name, &animation);
 }
 
 void LoadResources()
 {
-	std::cout << "Loading textures..." + NEWL;
-
-	Load_Texture_Atlas("texture_atlas_1", L"Textures//texture_atlas_1.png", "Textures//texture_atlas_1.json"); // texture1 atlas
-
-	Load_Texture_Animated("exp_1", L"Textures//exp_1.png", {4096, 3072}, 47, 1.0f, {512, 512}, false); // exp_1 (animated)
-
-	Load_Texture_Animated("missile_trail_1", L"Textures//missile_trail_1.png", {1792, 1792}, 48, 1.0f, {256, 256}, false);
-
-	Load_Texture_Animated("warpmap", L"Textures//warpmap.png", {8192, 4096}, 29, 1.0f, {1024, 1024}, true);
-
-	Load_Texture_Animated("muzzle_flash", L"Textures//muzzle_flash.png", {1280, 256}, 4, 1.0f, {256, 256}, false);
-
-	Load_Texture_Animated("redbeamglow", L"Textures//redbeamglow.png", {4096, 1536}, 23, 1.0f, {512, 512}, true);
-
-	for (const char* region : {"background_milkyway_4K", "beam", "faustus", "faustus_glow", "hex",
-		"icon_cruiser", "icon_node", "icon_planet", "marker", "marker2", "mass_driver", "missile",
-		"particle", "planet", "star_yellow", "white"})
-	{
-		auto it = name_texture_atlas_subrect_map.find(region);
-		if (it == name_texture_atlas_subrect_map.end() || !it->second)
-			throw std::runtime_error(string("Missing atlas region ") + region);
-	}
+	const auto textures = runtime_root() / "Textures";
+	Load_Texture_Atlas("texture_atlas_1", textures / "texture_atlas_1.png",
+		textures / "texture_atlas_1.json", required_atlas_regions);
+	Load_Texture_Animated("exp_1", textures / "exp_1.png", {4096, 3072}, 47, 1.f, {512, 512}, false);
+	Load_Texture_Animated("missile_trail_1", textures / "missile_trail_1.png", {1792, 1792}, 48, 1.f, {256, 256}, false);
+	Load_Texture_Animated("warpmap", textures / "warpmap.png", {8192, 4096}, 29, 1.f, {1024, 1024}, true);
+	Load_Texture_Animated("muzzle_flash", textures / "muzzle_flash.png", {1280, 256}, 4, 1.f, {256, 256}, false);
+	Load_Texture_Animated("redbeamglow", textures / "redbeamglow.png", {4096, 1536}, 23, 1.f, {512, 512}, true);
 	bind_textures();
-	std::cout << NEWL;
 }
 
 // Each stage can fail independently. Shut down only completed stages, in dependency order.
@@ -2294,59 +2274,55 @@ struct Application_Lifetime
 	}
 };
 
-Frame_Pacing frame_pacing_for(double cap)
+Frame_Pacing frame_pacing_for(double cap, const string& source = "settings.json")
 {
-	if (!std::isfinite(cap)) throw std::runtime_error("Invalid fps_cap");
+	if (!std::isfinite(cap)) throw std::runtime_error(source + ": invalid fps_cap");
 	if (cap == 0) return {};
 	if (cap < 0) return {Frame_Mode::VSync};
 
 	// The interval must fit in signed nanoseconds. 2^63 is the first unrepresentable count.
 	if (cap <= NS_IN_SEC / 0x1p63 || cap > NS_IN_SEC)
-		throw std::runtime_error("fps_cap is outside the supported timer range");
+		throw std::runtime_error(source + ": fps_cap is outside the supported timer range");
 	return {Frame_Mode::Limited, nanoseconds{static_cast<int64_t>(NS_IN_SEC / cap)}};
 }
 
-void parse_game_data(const string& settings_json, const string& stars_json)
+void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json",
+				const fs::path& stars_path = runtime_root() / "stars.json")
 {
-	rapidjson::Document settings;
-	settings.Parse(settings_json.c_str());
-	if (settings.HasParseError() || !settings.IsObject())
-		throw std::runtime_error("Missing or invalid settings.json");
-
+	const auto settings = read_json(settings_path);
+	const auto source = path_text(settings_path);
 	auto positive_int = [&](const char* key) {
 		if (!settings.HasMember(key) || !settings[key].IsInt() || settings[key].GetInt() <= 0)
-			throw std::runtime_error(string("Expected a positive integer for ") + key);
+			throw std::runtime_error(source + ": expected a positive integer for " + key);
 		return settings[key].GetInt();
 	};
 	auto number = [&](const char* key) {
 		if (!settings.HasMember(key) || !settings[key].IsNumber() || !std::isfinite(settings[key].GetDouble()))
-			throw std::runtime_error(string("Expected a finite number for ") + key);
+			throw std::runtime_error(source + ": expected a finite number for " + key);
 		return settings[key].GetDouble();
 	};
 
 	Vector2i resolution{positive_int("screen_resolution.x"), positive_int("screen_resolution.y")};
 	if (resolution.x > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || resolution.y > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
-		throw std::runtime_error("Screen resolution exceeds the Direct3D texture limit");
+		throw std::runtime_error(source + ": screen_resolution exceeds the Direct3D texture limit");
 	if (!settings.HasMember("windowed") || !settings["windowed"].IsBool())
-		throw std::runtime_error("Expected a boolean for windowed");
-	const auto pacing = frame_pacing_for(number("fps_cap"));
+		throw std::runtime_error(source + ": expected a boolean for windowed");
+	const auto pacing = frame_pacing_for(number("fps_cap"), source);
 	const auto scroll_speed = number("camera_scrolling_speed");
 	const auto smoothing = number("camera_smoothing_factor");
-	if (smoothing < 1) throw std::runtime_error("camera_smoothing_factor must be at least one");
+	if (smoothing < 1) throw std::runtime_error(source + ": camera_smoothing_factor must be at least one");
 	const auto system_count = positive_int("num_of_systems");
 
-	rapidjson::Document stars;
-	stars.Parse(stars_json.c_str());
-	if (stars.HasParseError() || !stars.IsObject())
-		throw std::runtime_error("Missing or invalid stars.json");
+	const auto stars = read_json(stars_path);
+	const auto star_source = path_text(stars_path);
 	auto names = [&](const char* key) {
 		if (!stars.HasMember(key) || !stars[key].IsArray() || stars[key].Empty())
-			throw std::runtime_error(string("Expected a nonempty array for ") + key);
+			throw std::runtime_error(star_source + ": expected a nonempty array for " + key);
 		vector<string> result;
 		for (const auto& name : stars[key].GetArray())
 		{
 			if (!name.IsString() || !name.GetStringLength())
-				throw std::runtime_error(string("Invalid name in ") + key);
+				throw std::runtime_error(star_source + ": invalid name in " + key);
 			result.emplace_back(name.GetString());
 		}
 		return result;
@@ -2363,11 +2339,6 @@ void parse_game_data(const string& settings_json, const string& stars_json)
 	num_of_systems = system_count;
 	magnitudes = std::move(new_magnitudes);
 	constellations = std::move(new_constellations);
-}
-
-void Parse_data()
-{
-	parse_game_data(read_from_file("settings.json"), read_from_file("stars.json"));
 }
 
 void Render()

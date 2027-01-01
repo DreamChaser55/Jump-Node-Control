@@ -1,9 +1,6 @@
 #include "Functions.h"
 
-int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function **** //
-				   _In_opt_ HINSTANCE hPrevInstance,
-				   _In_ LPSTR lpCmdLine,
-				   _In_ int nShowCmd)
+void open_console()
 {
 	AllocConsole();	// initialize console window
 
@@ -18,15 +15,40 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 	if (fptr1 == nullptr) MessageBox(0, L"Console Initialization Failed: stdin", L"Error", MB_OK);
 	if (fptr2 == nullptr) MessageBox(0, L"Console Initialization Failed: stdout", L"Error", MB_OK);
 	if (fptr3 == nullptr) MessageBox(0, L"Console Initialization Failed: stderr", L"Error", MB_OK);
+}
 
+int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function **** //
+				   _In_opt_ HINSTANCE hPrevInstance,
+				   _In_ LPSTR lpCmdLine,
+				   _In_ int nShowCmd)
+{
+	const bool smoke_test = std::string_view(lpCmdLine) == "--smoke-test";
+	if (!smoke_test) open_console();
 	try
 	{
 		Application_Lifetime lifetime;
 		Parse_data();
-		InitializeWindow(hInstance, nShowCmd, screen_resolution.x, screen_resolution.y);
-		InitDirectInput(hInstance);
-		InitializeDirect3d11App();
+		if (smoke_test)
+		{
+			// Exercise the real startup and first frame without taking focus or capturing input.
+			windowed = true;
+			screen_resolution = {1280, 720};
+			frame_pacing = {};
+		}
+		InitializeWindow(hInstance, smoke_test ? SW_HIDE : nShowCmd, screen_resolution.x, screen_resolution.y);
+		if (!smoke_test) InitDirectInput(hInstance);
+		InitializeDirect3d11App(smoke_test ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE);
 		Initialize_game();
+		if (smoke_test)
+		{
+			ImGui_ImplDX11_NewFrame();
+			ImGui_ImplWin32_NewFrame();
+			ImGui::NewFrame();
+			Process_ECS();
+			Draw_Frame();
+			Render();
+			return EXIT_SUCCESS;
+		}
 
 		std::cout << NEWL + NEWL + "*** Entering main loop.. ***" + NEWL;
 		Simulation_Clock simulation;
@@ -69,7 +91,15 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 	}
 	catch (const std::exception& error)
 	{
-		MessageBoxA(nullptr, error.what(), "Jump Node Control", MB_OK | MB_ICONERROR);
+		if (smoke_test)
+			std::cerr << error.what() << '\n';
+		else
+		{
+			const int length = MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, nullptr, 0);
+			wstring message(length, L'\0');
+			MultiByteToWideChar(CP_UTF8, 0, error.what(), -1, message.data(), length);
+			MessageBoxW(nullptr, message.c_str(), L"Jump Node Control", MB_OK | MB_ICONERROR);
+		}
 		return EXIT_FAILURE;
 	}
 }

@@ -2,15 +2,16 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. All 7 gameplay and rendering issues are also fixed, each in a separate commit on the same branch. B1 is fixed. B2 remains open.
+**Progress** — All 12 high-priority defects, 7 gameplay and rendering issues and 2 build and launch issues have been fixed in separate commits on `fix/high-priority-defects`.
 
 ## Verification after the fixes
 
-- All 19 regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
+- All 20 regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
 - At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 162 damage in both views. The scene test checked queued vertex positions and lights before GPU submission.
 - The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
 - The earlier H and G Release suite also passed under MSVC AddressSanitizer with the prebuilt dependencies. The B1 build was verified separately using MSBuild with the checked-in sources.
 - A clean copy of the B1 Git index in a path containing spaces built both shaders, the game and the regression executable with Visual Studio 2022 and the Windows 10.0.26100 SDK. All 19 groups passed in x64 Debug, Profile and Release without external project paths, extra include settings, debugger visualizers or the texture pack.
+- The clean B2 build includes the texture pack. Each x64 configuration passed the 20 C++ groups and three launches from outside its output folder. The game rendered a hidden frame with WARP, exited with code 1 and the exact missing texture path in a second run, and reported the byte offset of malformed settings in a third. The launcher skips DirectInput in this test mode.
 
 To repeat the build and tests from PowerShell in the repository root, run `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild`. Omitting `-Configuration` runs Release only. The runner finds MSBuild and keeps the generated fixtures in a temporary directory.
 
@@ -62,11 +63,15 @@ I read the README first and traced startup, input, order execution, collision, c
 
 ### B2 · Linking still leaves launch-time files missing
 
+**Fixed in B2.** MSBuild stages the supplied texture pack, font and both JSON files under `Bin\<Configuration>` and compiles the shaders into its `Shaders` directory. `RuntimeFiles.h` resolves paths from the executable and reports JSON errors with the file and byte offset. Atlas loading checks the frame fields, bounds, unique names and 16 required regions before publishing sprite pointers. Texture loading compares the decoded image size with the declared dimensions. Game code uses checked lookups. Debug startup retries without the optional graphics debug layer if Windows reports it missing.
+
+**Regression coverage.** `invalid_assets` in `tests/regression.cpp` rejects malformed JSON, missing fields, out-of-bounds frames, duplicates, absent regions and a metadata/image size mismatch. It checks that failed loads leave the atlas empty. `tests/run.ps1` launches the game with `--smoke-test` from an unrelated directory. It then uses a private copy without `Textures\warpmap.png`, with the intact build as the working directory. Corrupting that copy's settings verifies that the earlier error is reported first. The original build stays intact.
+
 **Source and file inventory.** `Engine.h:2067–2082,2186–2223,2253–2273,2329–2376` and `Functions.h:885–899` open files relative to the process working directory. `Textures/` is absent. Required files include the `texture_atlas_1` PNG and JSON plus the `exp_1`, `missile_trail_1`, `warpmap`, `muzzle_flash` and `redbeamglow` PNGs. The project places shaders under `$(SolutionDir)Shaders` and executables under `Bin`. It has no step staging these resources, the font or the JSON alongside the executable.
 
 A missing text file becomes an empty string. The loaders then rely on assertions and unchecked JSON member access. A missing texture can be logged as failed and subsequently reported as loaded. Looking up an unknown key with `operator[]` inserts a null pointer that sprite or effect code can dereference.
 
-**Fix.** Provide a documented source for distributable assets or a minimal test pack. Stage a complete runtime directory, resolve paths from a known root, and validate required keys and atlas bounds before spawning entities. Report the first failing path, parse offset or missing key and stop cleanly. Test launching from a different working directory and with one required file missing.
+**Original recommendation.** Provide a documented source for distributable assets or a minimal test pack. Stage a complete runtime directory, resolve paths from a known root, and validate required keys and atlas bounds before spawning entities. Report the first failing path, parse offset or missing key and stop cleanly. Test launching from a different working directory and with one required file missing.
 
 ## High-priority defects
 
@@ -310,10 +315,10 @@ The following probes distinguish dormant API problems from failures in the curre
 
 | Files | Review notes |
 | --- | --- |
-| `DirectX_Game.sln`, `DirectX_Game.vcxproj` | In addition to B1, remove obsolete performance sessions and repeated sections at `DirectX_Game.sln:12–22,67–110` if unused. Consolidate common settings. Reconsider blanket exclusions for 26495 and 6387, disabled buffer checks and the AVX2 assumption in optimized builds (`DirectX_Game.vcxproj:105–109,143–161,197–213`). State the CPU requirement if retained. |
-| `DirectX_Game.vcxproj.filters`, `DirectX_Game.vcxproj.user`, `DirectX_Game.vcxproj.vspscc`, `DirectX_Game.vssscc` | Filters mirror the project's file list, including missing items. The user file contains an empty property group. Retain the source-control bindings only if Team Foundation is still used. Ignore generated output and per-user IDE state in Git. |
+| `DirectX_Game.sln`, `DirectX_Game.vcxproj` | B1 removed the old performance sessions, sibling projects and repeated settings. The common build uses the default x64 instruction set and buffer checks. B2 stages assets with the native Visual C++ copy items. |
+| `DirectX_Game.vcxproj.filters`, `DirectX_Game.vcxproj.user`, `DirectX_Game.vcxproj.vspscc`, `DirectX_Game.vssscc` | The filters now list the dependencies, test harness and runtime files. The original empty user file and legacy binding files remain tracked. The solution no longer references Team Foundation. |
 | `settings.json`, `stars.json` | Both files are syntactically valid. Document units, allowed ranges and the three frame modes. The default 3,540 × 1,860 window can exceed smaller desktops. Bound it to the available work area or choose a portable starting size. Preserve UTF-8 names when changing text handling. |
-| `README.md` | Update lines 7–15 to distinguish supported orders from colonization stubs and explain that weapon behavior is still coded in C++. Add the actual controls, including Shift queueing, `B`, `S`, `P` and Space, and label test shortcuts. Include shaders, asset layout and working directory in the project overview. |
+| `README.md` | Update lines 7–15 to distinguish supported orders from colonization stubs and explain that weapon behavior is still coded in C++. Add the actual controls, including Shift queueing, `B`, `S`, `P` and Space, and label test shortcuts. B1 and B2 documented the build, shaders, asset layout, working directory and tests. |
 | `LICENSE`, `arial.ttf` | The project carries an MIT notice. The bundled Arial 7.00 font identifies The Monotype Corporation in its own metadata. Verify and record the font's distribution terms before applying the blanket statement at `README.md:58` to it. An alternative is an explicitly redistributable font with its notice or a documented system-font fallback. |
 
 ## Comments
@@ -374,4 +379,4 @@ Prioritize names that expose **units, ownership and side effects**. Use one conv
 | Combat and timing | Repeat a seeded fight at both zoom levels and several render rates. Aim, damage and positions match at the same tick. A jump ends system-local targeting. |
 | Math, rendering and UI | Compile each public header and instantiate the reviewed templates. Test zero lengths, signed angles, negative rectangles, first-frame animation, 33 regions and a batch boundary. Verify picking during zoom, resizing, focus loss and all exit paths. |
 
-The 19 regression groups cover the fixes above. The broader goals in this table still include a staged clean build, longer seeded combat trials with many ships and interactive checks with the actual artwork and input devices.
+The 20 regression groups and the launch checks cover the fixes above. Longer seeded combat trials with many ships and interactive checks with hardware graphics and input devices remain open.
