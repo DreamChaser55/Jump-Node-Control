@@ -420,22 +420,18 @@ void order_data::construct::execute(Entity* parent_entity_arg)
 
 bool order_data::construct::is_finished(Entity* parent_entity_arg) const
 {
-	// The order is considered finished when the constructed entity is no longer under construction
-	if (parent_entity_arg->c_constructor_ptr->entity_under_construction_ptr != nullptr)
-	{
-		// if under_construction is false, return true (finished), if it is true, return false (not finished)
-		return parent_entity_arg->c_constructor_ptr->entity_under_construction_ptr->c_spacecraft_ptr->under_construction == false;
-	}
-	else // if entity_under_construction_ptr == nullptr, return true (finished)
-	{
-		return true;
-	}
+	auto builder = parent_entity_arg->c_constructor_ptr;
+	if (!builder) return true;
+	Entity* target = builder->build_target.resolve();
+	return !target || !target->c_spacecraft_ptr->under_construction;
 }
 
 void order_data::construct::clear(Entity* parent_entity_arg)
 {
-	// Nullify the ptr to the entity under construction in the Constructor
-	parent_entity_arg->c_constructor_ptr->entity_under_construction_ptr = nullptr;
+	if (auto builder = parent_entity_arg->c_constructor_ptr)
+	{
+		builder->build_target = {};
+	}
 }
 
 	// move_sublight order
@@ -462,6 +458,12 @@ bool order_data::move_sublight::is_finished(Entity* parent_entity_arg) const
 }
 
 	// attack order
+
+optional<Vector2d> order_data::attack::target_position() const
+{
+	if (Entity* entity = target.resolve()) return entity->c_drawable_ptr->sprite.getPosition();
+	return std::nullopt;
+}
 
 string order_data::attack::get_string() const
 {
@@ -593,9 +595,9 @@ bool Missile::Step()
 	return false;
 }
 
-Beam::Beam(Entity_Ref origin_entity_arg,
+Beam::Beam(Entity& source,
 		   Vector2d mount_offset_arg,
-		   Entity_Ref target_entity_arg,
+		   Entity& target,
 		   Vector2f endpoint1_offset_arg,
 		   Vector2f endpoint2_offset_arg,
 		   float damage_arg,
@@ -604,9 +606,9 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 		   float light_intensity_arg,
 		   Color color_arg,
 		   Component::Star_System* owning_system_arg) :
-	origin_entity(origin_entity_arg),
+	origin_entity(source.get_reference()),
 	mount_offset_local(mount_offset_arg),
-	target_entity(target_entity_arg),
+	target_entity(target.get_reference()),
 	endpoint1_offset(endpoint1_offset_arg),
 	endpoint2_offset(endpoint2_offset_arg),
 	current_endpoint_offset(endpoint1_offset_arg),
@@ -614,8 +616,8 @@ Beam::Beam(Entity_Ref origin_entity_arg,
 	lifetime(lifetime_arg),
 	remaining_lifetime(lifetime_arg)
 {
-	auto origin = SpriteToWorldCoords(mount_offset_local, origin_entity_arg.ptr->c_drawable_ptr->sprite);
-	auto endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target_entity_arg.ptr->c_drawable_ptr->sprite);
+	auto origin = SpriteToWorldCoords(mount_offset_local, source.c_drawable_ptr->sprite);
+	auto endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target.c_drawable_ptr->sprite);
 	auto long_dimension = endpoint - origin;
 	auto position = origin + long_dimension / 2.0;
 	auto rotation = vector_to_angle_rad(long_dimension);
@@ -1031,8 +1033,23 @@ void apply_function_to_suborders_and_order(std::function<void(Order&)> func, Ord
 	func(order);
 }
 
+Entity* resolve_menu_target()
+{
+	if (!Context_Menu::open || !Context_Menu::entity_clicked_on) return nullptr;
+
+	Entity* target = Context_Menu::entity_clicked_on->resolve();
+	if (!target)
+	{
+		// A stale entity menu must never become an empty-space move command.
+		Context_Menu::open = false;
+		Context_Menu::entity_clicked_on.reset();
+	}
+	return target;
+}
+
 void DrawGUI()
 {
+	Entity* menu_target = resolve_menu_target();
 	jump_node_lines.Enqueue(); //jump node lines
 
 	//Mouse
@@ -1101,13 +1118,13 @@ void DrawGUI()
 			{
 				if (selected_entity_ptr->c_spacecraft_ptr)
 				{
-					if (Context_Menu::entity_clicked_on) // context menu on entity
+					if (menu_target)
 					{
 						ImGui::Begin("Context_Menu");
-						ImGui::Text(Context_Menu::entity_clicked_on->ptr->c_selectable_ptr->name.c_str());
+						ImGui::TextUnformatted(menu_target->c_selectable_ptr->name.c_str());
 						ImGui::End();
 
-						if (Context_Menu::entity_clicked_on->ptr->c_spacecraft_ptr) // if the context menu entity is a spacecraft
+						if (menu_target->c_spacecraft_ptr) // if the context menu entity is a spacecraft
 						{
 							if (selected_entity_ptr->c_weapons_ptr)
 							{
@@ -1237,11 +1254,12 @@ void DrawGUI()
 
 							case Order_Type::attack:
 							{
-								auto& attack_data = get<order_data::attack>(order.data);
+								auto position = get<order_data::attack>(order.data).target_position();
+								if (!position) break;
 								Sprite_Translatable_Only{Shader_Lighting_Mode::no_lighting, Colors::Red, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"], Blend_Mode::Alpha,
-								attack_data.target.ptr->c_drawable_ptr->sprite.getPosition(), 0.0, {40.0, 40.0}}.Enqueue();
+								*position, 0.0, {40.0, 40.0}}.Enqueue();
 
-								vertices_ptr->emplace_back(attack_data.target.ptr->c_drawable_ptr->sprite.getPosition());
+								vertices_ptr->emplace_back(*position);
 								vertices_colors_ptr->emplace_back(Colors::Red);
 							}
 							break;

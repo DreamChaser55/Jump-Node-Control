@@ -10,7 +10,6 @@ namespace Component { class Star_System; }
 class Entity_Ref
 {
 public:
-	Entity* ptr = nullptr;
 	int64_t id = 0;
 
 	Entity* resolve() const;
@@ -246,6 +245,7 @@ namespace order_data
 	{
 	public:
 		Entity_Ref target;
+		optional<Vector2d> target_position() const;
 
 		string get_string() const;
 
@@ -592,9 +592,9 @@ public:
 	Sprite_Translatable_Only muzzle_glow;
 	Component::Star_System* owning_system = nullptr;
 
-	Beam(Entity_Ref origin_entity_arg,
+	Beam(Entity& source,
 		 Vector2d mount_offset_arg,
-		 Entity_Ref target_entity_arg,
+		 Entity& target,
 		 Vector2f endpoint1_offset_arg,
 		 Vector2f endpoint2_offset_arg,
 		 float damage_arg,

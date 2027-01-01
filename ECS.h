@@ -303,7 +303,7 @@ namespace Component // add new component here
 	class Constructor : public Component_Base
 	{
 	public:
-		Entity* entity_under_construction_ptr = nullptr; // Optional: could be used for visualization or targeting
+		Entity_Ref build_target;
 		float construction_speed_multiplier = 1.0f;
 
 		Constructor(Entity* parent_entity_ptr_arg) :
@@ -348,7 +348,7 @@ public:
 
 	Entity_Ref get_reference()
 	{
-		return Entity_Ref{this, id};
+		return Entity_Ref{id};
 	}
 
 	void Step();
@@ -742,17 +742,8 @@ void Component::Selectable::Draw_Sidebar_Info()
 		ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Constructee:");
 		ImGui::SameLine();
 
-		string constructee;
-		if (parent_entity_ptr->c_constructor_ptr->entity_under_construction_ptr != nullptr)
-		{
-			constructee = parent_entity_ptr->c_constructor_ptr->entity_under_construction_ptr->c_selectable_ptr->name;
-		}
-		else
-		{
-			constructee = "(none)";
-		}
-
-		ImGui::Text(constructee.c_str());
+		Entity* target = parent_entity_ptr->c_constructor_ptr->build_target.resolve();
+		ImGui::TextUnformatted(target ? target->c_selectable_ptr->name.c_str() : "(none)");
 	}
 
 	if (parent_entity_ptr->c_star_system_ptr != nullptr)
@@ -847,7 +838,7 @@ Entity* Entity_Ref::resolve() const
 	if (id == 0) return nullptr;
 
 	const auto it = Entity::live_entities.find(id);
-	if (it == Entity::live_entities.end() || it->second != ptr) return nullptr;
+	if (it == Entity::live_entities.end()) return nullptr;
 
 	Entity* entity = it->second;
 	if (entity->c_spacecraft_ptr && entity->c_spacecraft_ptr->is_destroyed()) return nullptr;
@@ -1116,7 +1107,7 @@ void Component::Weapons::Step()
 									Vector2f endpoint2{get_random_real_in_range(-0.5f, 0.5f), get_random_real_in_range(-0.5f, 0.5f)};
 
 									beams_vect.emplace_back(
-										Beam{parent_entity_ptr->get_reference(), turret.position_offset_local, turret.target_entity, endpoint1, endpoint2, 1.0f, 60.0f * 5,
+										Beam{*parent_entity_ptr, turret.position_offset_local, *target, endpoint1, endpoint2, 1.0f, 60.0f * 5,
 										Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
 										parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 									);
@@ -1472,7 +1463,7 @@ void Component::Constructor::Build(string entity_template_arg, Vector2d location
 	EntityTemplate entity_template = entityTemplateMap.at(entity_template_arg);
 
 	auto entity_it = Entity::Colony.emplace();
-	entity_under_construction_ptr = &*entity_it;
+	build_target = entity_it->get_reference();
 	entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
 																		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
 																		Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr},
@@ -1554,19 +1545,23 @@ void Component::Constructor::Build(string entity_template_arg, Vector2d location
 
 void Component::Constructor::Step()
 {
-	if (entity_under_construction_ptr != nullptr)
+	Entity* target = build_target.resolve();
+	if (!target)
 	{
-		if (entity_under_construction_ptr->c_spacecraft_ptr->hull_points < entity_under_construction_ptr->c_spacecraft_ptr->max_hull_points)
-		{
-			// Construction in progress
-			entity_under_construction_ptr->c_spacecraft_ptr->hull_points += construction_speed_multiplier;
-		}
-		else // Construction finished
-		{
-			entity_under_construction_ptr->c_spacecraft_ptr->hull_points = entity_under_construction_ptr->c_spacecraft_ptr->max_hull_points;
-			entity_under_construction_ptr->c_spacecraft_ptr->under_construction = false;
-			entity_under_construction_ptr = nullptr;
-		}
+		build_target = {};
+		return;
+	}
+
+	auto& hull = *target->c_spacecraft_ptr;
+	if (hull.hull_points < hull.max_hull_points)
+	{
+		hull.hull_points += construction_speed_multiplier;
+	}
+	else
+	{
+		hull.hull_points = hull.max_hull_points;
+		hull.under_construction = false;
+		build_target = {};
 	}
 }
 

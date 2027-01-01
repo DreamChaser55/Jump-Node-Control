@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 2 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 3 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -73,6 +73,8 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 **Fix.** Default every reference to `{nullptr, 0}` and reset both fields together, including at `ECS.h:1126–1129`. Prefer one lookup from a live ID to an entity over independently trusted pointer and ID fields. Never inspect a potentially stale pointer to determine whether it is safe. Spawn an idle ship and verify every mount stays untargeted until commanded.
 
 ### H3 · Construction and menus retain deleted targets
+
+**Fixed in H3.** Only entity IDs survive across ticks. Construction, sidebar text, menu actions and queued attack markers resolve the live ID before use. `lost_build_target` deletes a hull and creates a replacement, then checks that the builder and UI cannot act on it.
 
 **Reproduced and source.** I removed a partially built ship through the normal component, ID and colony cleanup sequence. Its ID became invalid while both the builder's pointer and the context-menu optional remained set.
 

@@ -40,7 +40,7 @@ void beam_lifetime()
 
 	shooter = make_ship({0, 0});
 	auto source = shooter->get_reference();
-	beams.emplace_back(source, Vector2d{0, 0}, ref, Vector2f{0, 0}, Vector2f{0, 0},
+	beams.emplace_back(*shooter, Vector2d{0, 0}, *target, Vector2f{0, 0}, Vector2f{0, 0},
 					   1.f, 300.f, Colors::Red, 1000.f, Colors::Red, Systems.front()->c_star_system_ptr);
 	CHECK(!beams.front().Step());
 	CHECK(target->c_spacecraft_ptr->hull_points == 999.f);
@@ -60,7 +60,7 @@ void idle_turret()
 	ship->c_weapons_ptr = &weapons;
 	auto& turret = weapons.Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam,
 											  1.f, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
-	CHECK(turret.target_entity.id == 0 && !turret.target_entity.ptr);
+	CHECK(turret.target_entity.id == 0);
 	weapons.Step();
 	CHECK(Systems.front()->c_star_system_ptr->Beams.empty());
 
@@ -73,8 +73,39 @@ void idle_turret()
 	weapons.Attack_Entity(ref);
 	target->c_spacecraft_ptr->hull_points = 0;
 	Process_ECS();
-	CHECK(turret.target_entity.id == 0 && !turret.target_entity.ptr);
+	CHECK(turret.target_entity.id == 0);
 	CHECK(!ref.is_valid());
+}
+
+Entity* make_builder()
+{
+	auto ship = make_ship({500, 0});
+	ship->c_constructor_ptr = &*Constructor::Colony.emplace(ship);
+	return ship;
+}
+
+void lost_build_target()
+{
+	auto builder = make_builder();
+	auto hull = make_ship({600, 0});
+	hull->c_spacecraft_ptr->under_construction = true;
+	auto ref = hull->get_reference();
+	builder->c_constructor_ptr->build_target = ref;
+	Context_Menu::open = true;
+	Context_Menu::entity_clicked_on = ref;
+	order_data::attack queued{ref};
+	CHECK(queued.target_position().has_value());
+	CHECK(resolve_menu_target() == hull);
+	hull->c_spacecraft_ptr->hull_points = 0;
+	Process_ECS();
+	auto replacement = make_ship({600, 0});
+	replacement->c_spacecraft_ptr->hull_points = 25.f;
+	CHECK(!ref.resolve());
+	CHECK(!queued.target_position().has_value());
+	CHECK(!resolve_menu_target() && !Context_Menu::open && !Context_Menu::entity_clicked_on);
+	builder->c_constructor_ptr->Step();
+	CHECK(!builder->c_constructor_ptr->build_target.resolve());
+	CHECK(replacement->c_spacecraft_ptr->hull_points == 25.f);
 }
 
 int main()
@@ -91,5 +122,6 @@ int main()
 
 	beam_lifetime();
 	idle_turret();
+	lost_build_target();
 	std::cout << "Regression tests passed\n";
 }
