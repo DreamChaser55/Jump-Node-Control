@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 4 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 5 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -93,6 +93,8 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 **Fix.** Resolve and validate the construction site before allocating anything, then revalidate a queued request when it starts. Decide whether remote construction in a different system is allowed. Pressing `B` between systems should produce a clear rejection and leave entity counts unchanged.
 
 ### H5 · Constructed ships receive the minimum range twice
+
+**Fixed in H5.** Built drives now copy all five template settings and reject invalid ranges before allocation. The parent move plans one intermediate leg at a time and checks progress. `bounded_jump_plan` verifies one child for 100 km, bounded travel across 0.55 AU and rejection of an empty jump interval.
 
 **Reproduced.** `Functions.h:957–963` sets a minimum of 1,000 m and a maximum of 0.2 AU, or 29,919,574,140 m. `ECS.h:1525–1531` passes `min_range` for both arguments. The direct-jump interval at `Functions.h:127–134` becomes empty. The planner at `Functions.h:198–224` eagerly creates one child per 980 m.
 

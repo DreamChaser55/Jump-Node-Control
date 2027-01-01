@@ -269,6 +269,11 @@ namespace Component // add new component here
 
 		variant<nullptr_t, Vector2d, Entity*> destination;
 
+		static bool valid_range(double minimum, double maximum)
+		{
+			return minimum >= 0 && minimum < maximum && std::isfinite(maximum);
+		}
+
 		Jump_Drive(Entity* parent_entity_ptr_arg,
 							   float charge_arg,
 							   float charge_rate_arg,
@@ -1476,6 +1481,8 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 		return false;
 	}
 	const auto& entity_template = entry->second;
+	const auto& drive = entity_template.jump_drive;
+	if (drive && !Jump_Drive::valid_range(drive->min_range, drive->max_range)) return false;
 
 	auto entity_it = Entity::Colony.emplace();
 	build_target = entity_it->get_reference();
@@ -1534,13 +1541,10 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 		}
 	}
 
-	if (entity_template.jump_drive)
+	if (drive)
 	{
-		entity_it->c_jump_drive_ptr = &*Component::Jump_Drive::Colony.emplace(&*entity_it,
-																			  0.0f, entity_template.jump_drive->charge_rate,
-																			  entity_template.jump_drive->min_range,
-																			  entity_template.jump_drive->min_range,
-																			  entity_template.jump_drive->intersystem);
+		entity_it->c_jump_drive_ptr = &*Jump_Drive::Colony.emplace(&*entity_it,
+			drive->charge, drive->charge_rate, drive->min_range, drive->max_range, drive->intersystem);
 	}
 
 	if (entity_template.ji_field)

@@ -130,7 +130,7 @@ void order_data::move::execute(Entity* parent_entity_arg)
 					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move_sublight,
 																		   order_data::move_sublight{destination});
 				}
-				else if (distance > parent_entity_arg->c_jump_drive_ptr->min_range and distance < parent_entity_arg->c_jump_drive_ptr->max_range) // destination in jump range
+				else if (distance <= parent_entity_arg->c_jump_drive_ptr->max_range) // destination in jump range
 				{
 					// first check if we are not inside jump inhibition field
 
@@ -195,32 +195,20 @@ void order_data::move::execute(Entity* parent_entity_arg)
 																								   order_data::jump_intrasystem{destination});
 					}
 				}
-				else // too far for one jump
+				else
 				{
-					// plan moving to destination in multiple submoves
+					// Keep only the next leg. The parent plans again from the actual arrival point.
+					const auto& drive = *parent_entity_arg->c_jump_drive_ptr;
+					if (!Component::Jump_Drive::valid_range(drive.min_range, drive.max_range)) return;
 
-					Vector2d current_pos = parent_entity_arg->c_drawable_ptr->sprite.getPosition();
-					Vector2d jump_vector = destination - current_pos;
-					jump_vector.resize(parent_entity_arg->c_jump_drive_ptr->max_range * 0.98);
+					const auto start = parent_entity_arg->c_drawable_ptr->sprite.getPosition();
+					const auto waypoint = start + (destination - start) * (drive.max_range * 0.98 / distance);
+					if (point_distance(waypoint, destination) >= distance ||
+						point_distance(start, waypoint) > drive.max_range) return;
 
-					while (true) // while we are not yet at final destination
-					{
-						double current_distance_to_destination = point_distance(current_pos, destination);
-
-						if (current_distance_to_destination >=
-							parent_entity_arg->c_jump_drive_ptr->max_range) // if final destination is farther than jump drive max range, plan potential max distance jump (later resolution), continue loop
-						{
-							current_pos += jump_vector;
-							parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move,
-																									   order_data::move{current_pos});
-						}
-						else // final destination is closer than jump drive max range, plan to move to it by single potential jump or sublight travel (later resolution), break loop
-						{
-							parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move,
-																									   order_data::move{destination});
-							break;
-						}
-					}
+					distance_before_leg = distance;
+					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(
+						Order_Type::move, order_data::move{waypoint});
 				}
 			}
 		}
@@ -279,8 +267,17 @@ void order_data::move::execute(Entity* parent_entity_arg)
 	}
 }
 
-bool order_data::move::is_finished(Entity* parent_entity_arg) const
+bool order_data::move::is_finished(Entity* parent_entity_arg)
 {
+	if (distance_before_leg)
+	{
+		double remaining = point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition());
+		if (remaining >= *distance_before_leg) return true;
+		distance_before_leg.reset();
+		execute(parent_entity_arg);
+		return false;
+	}
+
 	return (holds_alternative<std::nullptr_t>(parent_entity_arg->c_jump_drive_ptr->destination) and
 			parent_entity_arg->c_engines_ptr->destination.has_value() == false and
 			point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition()) < 10.0);

@@ -136,6 +136,41 @@ void construction_sites()
 	CHECK(builder->build_target.resolve()->c_drawable_ptr->in_system_ptr == Systems.front());
 }
 
+void bounded_jump_plan()
+{
+	auto builder = make_builder()->c_constructor_ptr;
+	auto& hull = entityTemplateMap["traveler"];
+	hull.scaling = {20, 20};
+	hull.jump_drive = Spacecraft_Component_Definition::Jump_Drive{20.f, 100.f, 1000., AU / 5, true};
+	hull.engines = Spacecraft_Component_Definition::Engines{2., 0.1, 0.1};
+	CHECK(builder->Build("traveler", {0, 0}));
+	auto ship = builder->build_target.resolve();
+	auto drive = ship->c_jump_drive_ptr;
+	CHECK(drive->min_range == 1000. && drive->max_range == AU / 5);
+	CHECK(drive->charge == 20.f && drive->charge_rate == 100.f && drive->intersystem);
+	auto& orders = ship->c_spacecraft_ptr->Orders;
+	orders.emplace_back(Order_Type::move, order_data::move{{100000, 0}});
+	ship->c_spacecraft_ptr->Process_orders();
+	CHECK(orders.front().Suborders.size() == 1);
+	ship->c_spacecraft_ptr->Clear_Orders();
+
+	Vector2d goal{AU * 0.55, 0};
+	orders.emplace_back(Order_Type::move, order_data::move{goal});
+	for (int i = 0; i < 30 && !orders.empty(); ++i)
+	{
+		ship->c_spacecraft_ptr->Process_orders();
+		drive->Step();
+		CHECK(orders.empty() || orders.front().Suborders.size() <= 1);
+	}
+	CHECK(orders.empty() && ship->c_drawable_ptr->sprite.getPosition() == goal);
+
+	hull.jump_drive->max_range = hull.jump_drive->min_range;
+	auto other = make_builder();
+	size_t count = Entity::Colony.size();
+	CHECK(!other->c_constructor_ptr->Build("traveler", {0, 0}));
+	CHECK(Entity::Colony.size() == count);
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -152,5 +187,6 @@ int main()
 	idle_turret();
 	lost_build_target();
 	construction_sites();
+	bounded_jump_plan();
 	std::cout << "Regression tests passed\n";
 }

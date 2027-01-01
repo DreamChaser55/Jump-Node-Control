@@ -140,6 +140,7 @@ namespace order_data
 	{
 	public:
 		Vector2d destination;
+		optional<double> distance_before_leg;
 
 		move()
 		{}
@@ -154,7 +155,7 @@ namespace order_data
 
 		void execute(Entity* parent_entity_arg);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool is_finished(Entity* parent_entity_arg);
 	};
 
 	class move_sublight
