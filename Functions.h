@@ -773,17 +773,21 @@ void Initialize_game()
 {
 	print(runtime(NEWL + "Initialize_game()" + NEWL));
 
-	// Initialize imgui
-	IMGUI_CHECKVERSION();
-	ImGui::CreateContext();
-	ImGui_ImplWin32_Init(hwnd);
-	ImGui_ImplDX11_Init(D3D11_Device, D3D11_Device_Context);
+	if (!IMGUI_CHECKVERSION() || !ImGui::CreateContext())
+		throw std::runtime_error("ImGui context initialization failed");
+	imgui_win32_ready = ImGui_ImplWin32_Init(hwnd);
+	if (!imgui_win32_ready) throw std::runtime_error("ImGui Win32 initialization failed");
+	imgui_dx11_ready = ImGui_ImplDX11_Init(D3D11_Device.Get(), D3D11_Device_Context.Get());
+	if (!imgui_dx11_ready) throw std::runtime_error("ImGui Direct3D initialization failed");
 
 	auto& io = ImGui::GetIO();
 	io.IniFilename = NULL;
 	io.MouseDrawCursor = true;
 
-	io.Fonts->AddFontFromFileTTF("arial.ttf", float(screen_resolution.y) * 0.0156f);
+	if (!ifstream("arial.ttf") || !io.Fonts->AddFontFromFileTTF("arial.ttf", float(screen_resolution.y) * 0.0156f))
+		throw std::runtime_error("Unable to load arial.ttf");
+	if (!ImGui_ImplDX11_CreateDeviceObjects())
+		throw std::runtime_error("ImGui device object creation failed");
 
 	LoadResources();
 
@@ -1428,7 +1432,7 @@ void Process_Keyboard_Input()
 {
 	if (keyboard.Key_ESCAPE.key_event == Key_Event::Pressed)
 	{
-		PostMessage(hwnd, WM_DESTROY, 0, 0);
+		running = false;
 	}
 	if (keyboard.Key_C.key_event == Key_Event::Pressed)
 	{

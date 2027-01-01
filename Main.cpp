@@ -23,62 +23,44 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 
 	try
 	{
+		Application_Lifetime lifetime;
 		Parse_data();
+		InitializeWindow(hInstance, nShowCmd, screen_resolution.x, screen_resolution.y);
+		InitDirectInput(hInstance);
+		InitializeDirect3d11App();
+		Initialize_game();
+
+		print(runtime(NEWL + NEWL + "*** Entering main loop.. ***" + NEWL));
+		while (running)	// **** Main Loop **** //
+		{
+			if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))	// process window messages
+			{
+				TranslateMessage(&msg);
+				DispatchMessage(&msg);	// @ WndProc()
+			}
+
+			if (running && !paused)
+			{
+				ImGui_ImplDX11_NewFrame();
+				ImGui_ImplWin32_NewFrame();
+
+				Refresh_Input();
+
+				ImGui::NewFrame();
+
+				Process_Input();
+
+				Step();
+
+				Render();
+			}
+		}
+		print(runtime(NEWL + "*** Main loop terminated. ***" + NEWL));
+		return EXIT_SUCCESS;
 	}
 	catch (const std::exception& error)
 	{
-		MessageBoxA(nullptr, error.what(), "Configuration error", MB_OK | MB_ICONERROR);
+		MessageBoxA(nullptr, error.what(), "Jump Node Control", MB_OK | MB_ICONERROR);
 		return EXIT_FAILURE;
 	}
-
-	if (not InitializeWindow(hInstance, nShowCmd, screen_resolution.x, screen_resolution.y, windowed))
-	{
-		MessageBox(0, L"Window Initialization - Failed", L"Error", MB_OK);
-		return 0;
-	}
-
-	if (not InitDirectInput(hInstance))
-	{
-		MessageBox(0, L"Direct Input Initialization - Failed", L"Error", MB_OK);
-		return 0;
-	}
-
-	if (not InitializeDirect3d11App())
-	{
-		MessageBox(0, L"Direct3D Initialization - Failed", L"Error", MB_OK);
-		return 0;
-	}
-
-	Initialize_game();
-
-	print(runtime(NEWL + NEWL + "*** Entering main loop.. ***" + NEWL));
-	while (running)	// **** Main Loop **** //
-	{
-		if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))	// process window messages
-		{
-			TranslateMessage(&msg);
-			DispatchMessage(&msg);	// @ WndProc()
-		}
-
-		if (paused == false)
-		{
-			ImGui_ImplDX11_NewFrame();
-			ImGui_ImplWin32_NewFrame();
-
-			Refresh_Input();
-
-			ImGui::NewFrame();
-
-			Process_Input();
-
-			Step();
-
-			Render();
-		}
-	}
-	print(runtime(NEWL + "*** Main loop terminated. ***" + NEWL));
-
-	CleanUp();
-	std::cin.ignore();	// keep console from closing
-	return msg.wParam;
 }

@@ -28,6 +28,7 @@ constexpr double NS_IN_SEC = 1000000000.0;
 
 //directx
 #include <d3d11.h>
+#include <wrl/client.h>
 #include <dxgi.h>
 #include <dinput.h>
 #include <d3dcompiler.h>
@@ -95,32 +96,41 @@ extern "C" {
 
 int number_of_active_lights = 0;
 
-// DirectX Object Declarations //
+using Microsoft::WRL::ComPtr;
 
-ID3D11Device* D3D11_Device;
-ID3D11DeviceContext* D3D11_Device_Context;
-IDXGISwapChain* SwapChain;
-ID3D11Texture2D* BackBuffer;
-ID3D11RenderTargetView* BackBuffer_RTV;
-ID3D11DepthStencilState* pDepthdisabledStencilState;
-ID3D11InputLayout* D3D11_Vertex_Layout;
-ID3D11VertexShader* D3D11_Vertex_Shader;
-ID3D11PixelShader* D3D11_Pixel_Shader;
-ID3D10Blob* VS_Buffer;
-ID3D10Blob* PS_Buffer;
-ID3D11Buffer* D3D11_PS_Constant_Buffer;
-ID3D11Buffer* D3D11_VS_Constant_Buffer;
-ID3D11BlendState* Blend_Add;
-ID3D11BlendState* Blend_Alpha;
-ID3D11RasterizerState* NonecullMode;
-ID3D11SamplerState* TextureSamplerState;
-ID3D11Buffer* VertexBuffer;
-ID3D11Buffer* IndexBuffer;
+ComPtr<ID3D11Device> D3D11_Device;
+ComPtr<ID3D11DeviceContext> D3D11_Device_Context;
+ComPtr<IDXGISwapChain> SwapChain;
+ComPtr<ID3D11RenderTargetView> BackBuffer_RTV;
+ComPtr<ID3D11DepthStencilState> pDepthdisabledStencilState;
+ComPtr<ID3D11InputLayout> D3D11_Vertex_Layout;
+ComPtr<ID3D11VertexShader> D3D11_Vertex_Shader;
+ComPtr<ID3D11PixelShader> D3D11_Pixel_Shader;
+ComPtr<ID3D11Buffer> D3D11_PS_Constant_Buffer;
+ComPtr<ID3D11Buffer> D3D11_VS_Constant_Buffer;
+ComPtr<ID3D11BlendState> Blend_Add;
+ComPtr<ID3D11BlendState> Blend_Alpha;
+ComPtr<ID3D11RasterizerState> NonecullMode;
+ComPtr<ID3D11SamplerState> TextureSamplerState;
+ComPtr<ID3D11Buffer> VertexBuffer;
+ComPtr<ID3D11Buffer> IndexBuffer;
+ComPtr<IDirectInput8> DirectInput;
+ComPtr<IFW1FontWrapper> pFontWrapper;
 
-LPDIRECTINPUT8 DirectInput;
+void check_hresult(HRESULT result, const string& operation)
+{
+	if (FAILED(result))
+		throw std::runtime_error(fmt::format("{} failed (HRESULT 0x{:08X})", operation, static_cast<unsigned>(result)));
+}
 
-IFW1Factory* pFW1Factory;
-IFW1FontWrapper* pFontWrapper;
+void check_win32(BOOL success, const char* operation)
+{
+	if (!success)
+	{
+		const auto code = GetLastError();
+		throw std::runtime_error(fmt::format("{} failed (Win32 error {})", operation, code));
+	}
+}
 
 // *** Enums *** //
 
@@ -194,9 +204,9 @@ int texture_id_counter = 0;
 
 // *** Functions declarations *** //
 
-bool InitializeWindow(HINSTANCE const hInstance, const int ShowWnd, const int width, const int height, const bool windowed);
-bool InitDirectInput(HINSTANCE const hInstance);
-bool InitializeDirect3d11App();
+void InitializeWindow(HINSTANCE instance, int show, int width, int height);
+void InitDirectInput(HINSTANCE instance);
+void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
 void Initialize_game();
 void Step();
 void Render();
@@ -224,7 +234,9 @@ Stopwatch Second;
 
 const LPCTSTR WndClassName = L"DirectX Game";
 HWND hwnd = nullptr;
-HRESULT hresult;
+HINSTANCE window_class_instance = nullptr;
+bool imgui_win32_ready = false;
+bool imgui_dx11_ready = false;
 MSG msg;
 
 Vector2i screen_resolution;
@@ -1044,13 +1056,13 @@ public:
 
 
 		// **** Alpha Quads **** //
-		D3D11_Device_Context->OMSetBlendState(Blend_Alpha, nullptr, 0xffffffff); //Alpha blending
+		D3D11_Device_Context->OMSetBlendState(Blend_Alpha.Get(), nullptr, 0xffffffff); //Alpha blending
 
 		draw_vertices(trianglelist_alpha, Topology_Type::Trianglelist);
 
 
 		// **** Additive Quads **** //
-		D3D11_Device_Context->OMSetBlendState(Blend_Add, nullptr, 0xffffffff); //Additive blending
+		D3D11_Device_Context->OMSetBlendState(Blend_Add.Get(), nullptr, 0xffffffff); //Additive blending
 
 		draw_vertices(trianglelist_additive, Topology_Type::Trianglelist);
 
@@ -1077,8 +1089,8 @@ private:
 			const UINT stride_vertex = sizeof(Vertex);
 			size_t vertex_count = vertices.size();
 
-			UpdateBuffer(VertexBuffer, &vertices[0], stride_vertex * vertex_count);	// update VertexBuffer data
-			D3D11_Device_Context->IASetVertexBuffers(0, 1, &(VertexBuffer), &stride_vertex, &offset_zero);	// set VertexBuffer
+			UpdateBuffer(VertexBuffer.Get(), &vertices[0], stride_vertex * vertex_count);	// update VertexBuffer data
+			D3D11_Device_Context->IASetVertexBuffers(0, 1, VertexBuffer.GetAddressOf(), &stride_vertex, &offset_zero);	// set VertexBuffer
 
 			if (topology == Topology_Type::Trianglelist)
 			{
@@ -1112,13 +1124,8 @@ public:
 	{
 		++texture_id_counter;
 
-		// Load texture from file using DirectX::CreateWICTextureFromFile
-		HRESULT hresult = DirectX::CreateWICTextureFromFile(D3D11_Device, D3D11_Device_Context, path_arg, nullptr, &resource_view);
-		if (FAILED(hresult))
-		{
-			// Handle the error
-			print(runtime("ERROR: Texture loading failed. (HRESULT:{}) path:{}" + NEWL), int(hresult), wstring_to_string(path_arg));
-		}
+		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
+			path_arg, nullptr, &resource_view), "Loading " + wstring_to_string(path_arg));
 	}
 
 	~Texture_Atlas()
@@ -1148,13 +1155,8 @@ public:
 					 Vector2i frame_dimensions_arg) :
 		Texture_Animated(name_arg, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg)
 	{
-		// Load texture from file using DirectX::CreateWICTextureFromFile
-		HRESULT hresult = DirectX::CreateWICTextureFromFile(D3D11_Device, D3D11_Device_Context, path_arg, nullptr, &resource_view);
-		if (FAILED(hresult))
-		{
-			// Handle the error
-			print(runtime("ERROR: Texture loading failed. (HRESULT:{}) path:{}" + NEWL), int(hresult), wstring_to_string(path_arg));
-		}
+		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
+			path_arg, nullptr, &resource_view), "Loading " + wstring_to_string(path_arg));
 	}
 
 	// Frame metadata can be used without a graphics device in simulation tests.
@@ -1272,7 +1274,7 @@ public:
 	Vector2d scaling;
 	const float sensitivity = 1.0f;
 
-	IDirectInputDevice8* DIMouse;
+	ComPtr<IDirectInputDevice8> DIMouse;
 	DIMOUSESTATE current_state;
 
 	vector<Key*> Key_ptrs;
@@ -1295,7 +1297,7 @@ Mouse mouse;
 class Keyboard final
 {
 public:
-	IDirectInputDevice8* DIKeyboard;
+	ComPtr<IDirectInputDevice8> DIKeyboard;
 	BYTE current_state[256];
 
 	vector<Key*> Key_ptrs;
@@ -1873,96 +1875,54 @@ void Effect::Step()
 	}
 }
 
-bool InitializeWindow(HINSTANCE const hInstance,
-					  const int ShowWnd,
-					  const int width, int height,
-					  const bool windowed_arg)
+void InitializeWindow(HINSTANCE instance, int show, int width, int height)
 {
-	print(runtime("InitializeWindow(" + to_string(int(hInstance)) + " " + to_string(ShowWnd) + " " + to_string(width) + " " + to_string(height) + " " + to_string(windowed_arg) + ")" + NEWL));
-
-	WNDCLASSEX wc;
-
-	wc.cbSize = sizeof(WNDCLASSEX);
+	WNDCLASSEX wc{};
+	wc.cbSize = sizeof(wc);
 	wc.style = CS_HREDRAW | CS_VREDRAW;
 	wc.lpfnWndProc = WndProc;
-	wc.cbClsExtra = NULL;
-	wc.cbWndExtra = NULL;
-	wc.hInstance = hInstance;
+	wc.hInstance = instance;
 	wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
 	wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-	wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
-	wc.lpszMenuName = nullptr;
+	wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
 	wc.lpszClassName = WndClassName;
-	wc.hIconSm = LoadIcon(nullptr, IDI_APPLICATION);
+	wc.hIconSm = wc.hIcon;
+	check_win32(RegisterClassEx(&wc) != 0, "RegisterClassEx");
+	window_class_instance = instance;
 
-	if (not RegisterClassEx(&wc))
-	{
-		MessageBox(nullptr, L"Error registering class", L"Error", MB_OK | MB_ICONERROR);
-		return 1;
-	}
-
-	RECT rect_str;
-	rect_str.top = 50;
-	rect_str.left = 50;
-	rect_str.bottom = height + 50;
-	rect_str.right = width + 50;
-
-	AdjustWindowRectEx(&rect_str, WS_OVERLAPPEDWINDOW, false, NULL);
-
-	int window_width = rect_str.right - rect_str.left;
-	int window_height = rect_str.bottom - rect_str.top;
-
-	hwnd = CreateWindowEx(
-		NULL,
-		WndClassName,
-		L"Engine",
-		WS_OVERLAPPEDWINDOW,
-		rect_str.left, rect_str.top,
-		window_width, window_height,
-		nullptr,
-		nullptr,
-		hInstance,
-		nullptr
-	);
-
-	if (not hwnd)
-	{
-		MessageBox(nullptr, L"Error creating window", L"Error", MB_OK | MB_ICONERROR);
-		return 1;
-	}
-
-	ShowWindow(hwnd, ShowWnd);
-	UpdateWindow(hwnd);
-
-	ZeroMemory(&msg, sizeof(MSG));
-
-	return true;
+	RECT bounds{50, 50, width + 50, height + 50};
+	check_win32(AdjustWindowRectEx(&bounds, WS_OVERLAPPEDWINDOW, FALSE, 0), "AdjustWindowRectEx");
+	hwnd = CreateWindowEx(0, WndClassName, L"Engine", WS_OVERLAPPEDWINDOW, bounds.left, bounds.top,
+		bounds.right - bounds.left, bounds.bottom - bounds.top, nullptr, nullptr, instance, nullptr);
+	check_win32(hwnd != nullptr, "CreateWindowEx");
+	ShowWindow(hwnd, show);
+	check_win32(UpdateWindow(hwnd), "UpdateWindow");
 }
 
-bool InitDirectInput(HINSTANCE const hInstance)
+void InitDirectInput(HINSTANCE instance)
 {
-	print(runtime(NEWL + "InitDirectInput()" + NEWL));
-	hresult = DirectInput8Create(hInstance,
-							DIRECTINPUT_VERSION,
-							IID_IDirectInput8,
-							(void**)&DirectInput,
-							nullptr);
+	check_hresult(DirectInput8Create(instance, DIRECTINPUT_VERSION, IID_IDirectInput8,
+		reinterpret_cast<void**>(DirectInput.GetAddressOf()), nullptr), "DirectInput8Create");
 
-	hresult = DirectInput->CreateDevice(GUID_SysKeyboard, &keyboard.DIKeyboard, nullptr);
-	hresult = keyboard.DIKeyboard->SetDataFormat(&c_dfDIKeyboard);
-	hresult = keyboard.DIKeyboard->SetCooperativeLevel(hwnd, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
-
-	hresult = DirectInput->CreateDevice(GUID_SysMouse, &mouse.DIMouse, nullptr);
-	hresult = mouse.DIMouse->SetDataFormat(&c_dfDIMouse);
-	hresult = mouse.DIMouse->SetCooperativeLevel(hwnd, DISCL_EXCLUSIVE | DISCL_NOWINKEY | DISCL_FOREGROUND);
-
-	return true;
+	check_hresult(DirectInput->CreateDevice(GUID_SysKeyboard, keyboard.DIKeyboard.GetAddressOf(), nullptr), "Create keyboard");
+	check_hresult(keyboard.DIKeyboard->SetDataFormat(&c_dfDIKeyboard), "Keyboard SetDataFormat");
+	check_hresult(keyboard.DIKeyboard->SetCooperativeLevel(hwnd, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE),
+		"Keyboard SetCooperativeLevel");
+	check_hresult(DirectInput->CreateDevice(GUID_SysMouse, mouse.DIMouse.GetAddressOf(), nullptr), "Create mouse");
+	check_hresult(mouse.DIMouse->SetDataFormat(&c_dfDIMouse), "Mouse SetDataFormat");
+	check_hresult(mouse.DIMouse->SetCooperativeLevel(hwnd, DISCL_EXCLUSIVE | DISCL_FOREGROUND),
+		"Mouse SetCooperativeLevel");
 }
 
-bool InitializeDirect3d11App()
+ComPtr<ID3DBlob> load_shader(LPCWSTR path)
 {
-	print(runtime(NEWL + "InitializeDirect3d11App()" + NEWL));
+	ComPtr<ID3DBlob> blob;
+	check_hresult(D3DReadFileToBlob(path, blob.GetAddressOf()), "D3DReadFileToBlob " + wstring_to_string(path));
+	return blob;
+}
 
+void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_device)
+{
 	// Describe our Display Mode
 	DXGI_MODE_DESC display_mode_desc = {};
 	display_mode_desc.Width = screen_resolution.x;
@@ -1985,34 +1945,20 @@ bool InitializeDirect3d11App()
 	swapChainDesc.Windowed = windowed;
 	swapChainDesc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
 
-	#if BUILD_CONFIG_DEBUG
+	#ifdef BUILD_CONFIG_DEBUG
 	UINT Flags = D3D11_CREATE_DEVICE_SINGLETHREADED | D3D11_CREATE_DEVICE_DEBUG;
 	#else
 	UINT Flags = D3D11_CREATE_DEVICE_SINGLETHREADED;
 	#endif
 
-	// Create our Direct3D 11 Device and SwapChain	// D3D11_CREATE_DEVICE_DEBUG, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_SINGLETHREADED
-	hresult = D3D11CreateDeviceAndSwapChain(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags,
-									   nullptr, NULL, D3D11_SDK_VERSION, &swapChainDesc, &SwapChain, &D3D11_Device, nullptr, &D3D11_Device_Context);
+	check_hresult(create_device(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, Flags, nullptr, 0, D3D11_SDK_VERSION,
+		&swapChainDesc, SwapChain.GetAddressOf(), D3D11_Device.GetAddressOf(), nullptr,
+		D3D11_Device_Context.GetAddressOf()), "D3D11CreateDeviceAndSwapChain");
 
-	// describe and create our backbuffer texture
-	D3D11_TEXTURE2D_DESC BackBuffer_Texture2D_Desc = {};
-	BackBuffer_Texture2D_Desc.Width = screen_resolution.x;
-	BackBuffer_Texture2D_Desc.Height = screen_resolution.y;
-	BackBuffer_Texture2D_Desc.MipLevels = 1;
-	BackBuffer_Texture2D_Desc.ArraySize = 1;
-	BackBuffer_Texture2D_Desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-	BackBuffer_Texture2D_Desc.SampleDesc.Count = 1;	//1
-	BackBuffer_Texture2D_Desc.SampleDesc.Quality = 0;	//0
-	BackBuffer_Texture2D_Desc.Usage = D3D11_USAGE_DEFAULT;
-	BackBuffer_Texture2D_Desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-	BackBuffer_Texture2D_Desc.CPUAccessFlags = 0;
-	BackBuffer_Texture2D_Desc.MiscFlags = 0;
-	D3D11_Device->CreateTexture2D(&BackBuffer_Texture2D_Desc, nullptr, &BackBuffer);
-
-	// create backbuffer render target view
-	hresult = SwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&BackBuffer);
-	hresult = D3D11_Device->CreateRenderTargetView(BackBuffer, nullptr, &BackBuffer_RTV);
+	ComPtr<ID3D11Texture2D> back_buffer;
+	check_hresult(SwapChain->GetBuffer(0, IID_PPV_ARGS(back_buffer.GetAddressOf())), "SwapChain GetBuffer");
+	check_hresult(D3D11_Device->CreateRenderTargetView(back_buffer.Get(), nullptr, BackBuffer_RTV.GetAddressOf()),
+		"CreateRenderTargetView");
 
 	// create our blend states
 
@@ -2030,7 +1976,8 @@ bool InitializeDirect3d11App()
 	D3D11_BLEND_DESC AdditiveBlendDesc = {};
 	//AdditiveblendDesc.AlphaToCoverageEnable = false;	// transparency artifacts if true
 	AdditiveBlendDesc.RenderTarget[0] = additive_render_target_desc;
-	D3D11_Device->CreateBlendState(&AdditiveBlendDesc, &Blend_Add);
+	check_hresult(D3D11_Device->CreateBlendState(&AdditiveBlendDesc, Blend_Add.GetAddressOf()),
+		"CreateBlendState (Blend_Add)");
 
 	// blend alpha
 	D3D11_RENDER_TARGET_BLEND_DESC alpha_render_target_desc = {};
@@ -2046,7 +1993,8 @@ bool InitializeDirect3d11App()
 	D3D11_BLEND_DESC AlphaBlendDesc = {};
 	//blendDesc.AlphaToCoverageEnable = false;	// transparency artifacts if true
 	AlphaBlendDesc.RenderTarget[0] = alpha_render_target_desc;
-	D3D11_Device->CreateBlendState(&AlphaBlendDesc, &Blend_Alpha);
+	check_hresult(D3D11_Device->CreateBlendState(&AlphaBlendDesc, Blend_Alpha.GetAddressOf()),
+		"CreateBlendState (Blend_Alpha)");
 
 	// Create and set the Viewport (subrectangle of the back buffer, we use full back buffer)
 	D3D11_VIEWPORT viewport = {};
@@ -2060,13 +2008,16 @@ bool InitializeDirect3d11App()
 
 	// Describe and create the texture sampler state
 	D3D11_SAMPLER_DESC sampler_desc = {};
+	sampler_desc.ComparisonFunc = D3D11_COMPARISON_NEVER;
+	sampler_desc.MaxAnisotropy = 1;
 	sampler_desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
 	sampler_desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
 	sampler_desc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
 	sampler_desc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
 
-	hresult = D3D11_Device->CreateSamplerState(&sampler_desc, &TextureSamplerState);
-	D3D11_Device_Context->PSSetSamplers(0, 1, &TextureSamplerState);
+	check_hresult(D3D11_Device->CreateSamplerState(&sampler_desc, TextureSamplerState.GetAddressOf()),
+		"CreateSamplerState (TextureSamplerState)");
+	D3D11_Device_Context->PSSetSamplers(0, 1, TextureSamplerState.GetAddressOf());
 
 	// describe and create our rasterizer states (counterclocwise culling, clockwise culling, no culling, wireframe)
 	D3D11_RASTERIZER_DESC rasterizer_desc = {};
@@ -2075,28 +2026,31 @@ bool InitializeDirect3d11App()
 	rasterizer_desc.FrontCounterClockwise = FALSE;
 	rasterizer_desc.AntialiasedLineEnable = TRUE;
 	rasterizer_desc.DepthClipEnable = FALSE;
-	hresult = D3D11_Device->CreateRasterizerState(&rasterizer_desc, &NonecullMode);
+	check_hresult(D3D11_Device->CreateRasterizerState(&rasterizer_desc, NonecullMode.GetAddressOf()),
+		"CreateRasterizerState (NonecullMode)");
 
 	// Read shaders from shader file
 
 	#ifdef BUILD_CONFIG_DEBUG
-		D3DReadFileToBlob(L"Shaders\\Debug\\VertexShader_Debug.cso", &VS_Buffer);
-		D3DReadFileToBlob(L"Shaders\\Debug\\PixelShader_Debug.cso", &PS_Buffer);
+		auto VS_Buffer = load_shader(L"Shaders\\Debug\\VertexShader_Debug.cso");
+		auto PS_Buffer = load_shader(L"Shaders\\Debug\\PixelShader_Debug.cso");
 	#elif BUILD_CONFIG_PROFILE
-		D3DReadFileToBlob(L"Shaders\\Profile\\VertexShader_Profile.cso", &VS_Buffer);
-		D3DReadFileToBlob(L"Shaders\\Profile\\PixelShader_Profile.cso", &PS_Buffer);
+		auto VS_Buffer = load_shader(L"Shaders\\Profile\\VertexShader_Profile.cso");
+		auto PS_Buffer = load_shader(L"Shaders\\Profile\\PixelShader_Profile.cso");
 	#elif BUILD_CONFIG_RELEASE
-		D3DReadFileToBlob(L"Shaders\\Release\\VertexShader_Release.cso", &VS_Buffer);
-		D3DReadFileToBlob(L"Shaders\\Release\\PixelShader_Release.cso", &PS_Buffer);
+		auto VS_Buffer = load_shader(L"Shaders\\Release\\VertexShader_Release.cso");
+		auto PS_Buffer = load_shader(L"Shaders\\Release\\PixelShader_Release.cso");
 	#endif
 
 	// Create the Shader Objects
-	hresult = D3D11_Device->CreateVertexShader(VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), nullptr, &D3D11_Vertex_Shader);
-	hresult = D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(), nullptr, &D3D11_Pixel_Shader);
+	check_hresult(D3D11_Device->CreateVertexShader(VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), nullptr, D3D11_Vertex_Shader.GetAddressOf()),
+		"CreateVertexShader (D3D11_Vertex_Shader)");
+	check_hresult(D3D11_Device->CreatePixelShader(PS_Buffer->GetBufferPointer(), PS_Buffer->GetBufferSize(), nullptr, D3D11_Pixel_Shader.GetAddressOf()),
+		"CreatePixelShader (D3D11_Pixel_Shader)");
 
 	// Set Vertex and Pixel Shaders
-	D3D11_Device_Context->VSSetShader(D3D11_Vertex_Shader, 0, 0);
-	D3D11_Device_Context->PSSetShader(D3D11_Pixel_Shader, 0, 0);
+	D3D11_Device_Context->VSSetShader(D3D11_Vertex_Shader.Get(), 0, 0);
+	D3D11_Device_Context->PSSetShader(D3D11_Pixel_Shader.Get(), 0, 0);
 
 	// describe and create vertex shader constant buffer
 	D3D11_BUFFER_DESC vs_constant_buffer_desc = {};
@@ -2105,7 +2059,8 @@ bool InitializeDirect3d11App()
 	vs_constant_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 	vs_constant_buffer_desc.CPUAccessFlags = 0;
 	vs_constant_buffer_desc.MiscFlags = 0;
-	hresult = D3D11_Device->CreateBuffer(&vs_constant_buffer_desc, nullptr, &D3D11_VS_Constant_Buffer);
+	check_hresult(D3D11_Device->CreateBuffer(&vs_constant_buffer_desc, nullptr, D3D11_VS_Constant_Buffer.GetAddressOf()),
+		"CreateBuffer (D3D11_VS_Constant_Buffer)");
 
 	// describe and create pixel shader constant buffer
 	D3D11_BUFFER_DESC ps_constant_buffer_desc = {};
@@ -2114,7 +2069,8 @@ bool InitializeDirect3d11App()
 	ps_constant_buffer_desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 	ps_constant_buffer_desc.CPUAccessFlags = 0;
 	ps_constant_buffer_desc.MiscFlags = 0;
-	hresult = D3D11_Device->CreateBuffer(&ps_constant_buffer_desc, nullptr, &D3D11_PS_Constant_Buffer);																								// = 48 B
+	check_hresult(D3D11_Device->CreateBuffer(&ps_constant_buffer_desc, nullptr, D3D11_PS_Constant_Buffer.GetAddressOf()),
+		"CreateBuffer (D3D11_PS_Constant_Buffer)");
 
 	// Describe, create and set the Input Layout (vertex format)
 	const D3D11_INPUT_ELEMENT_DESC layout[] =
@@ -2129,8 +2085,9 @@ bool InitializeDirect3d11App()
 		{"UVGLOW",		0, DXGI_FORMAT_R32G32_FLOAT,		0, 40,	D3D11_INPUT_PER_VERTEX_DATA, 0}  // 8 B
 	};																								 // = 48 B		
 
-	hresult = D3D11_Device->CreateInputLayout(layout, ARRAYSIZE(layout), VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), &D3D11_Vertex_Layout);
-	D3D11_Device_Context->IASetInputLayout(D3D11_Vertex_Layout);
+	check_hresult(D3D11_Device->CreateInputLayout(layout, ARRAYSIZE(layout), VS_Buffer->GetBufferPointer(), VS_Buffer->GetBufferSize(), D3D11_Vertex_Layout.GetAddressOf()),
+		"CreateInputLayout (D3D11_Vertex_Layout)");
+	D3D11_Device_Context->IASetInputLayout(D3D11_Vertex_Layout.Get());
 
 	// describe and create vertex buffer
 	D3D11_BUFFER_DESC vertexBufferDesc = {};
@@ -2139,7 +2096,8 @@ bool InitializeDirect3d11App()
 	vertexBufferDesc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
 	vertexBufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 	vertexBufferDesc.MiscFlags = 0;
-	hresult = D3D11_Device->CreateBuffer(&vertexBufferDesc, nullptr, &(VertexBuffer));
+	check_hresult(D3D11_Device->CreateBuffer(&vertexBufferDesc, nullptr, VertexBuffer.GetAddressOf()),
+		"CreateBuffer (VertexBuffer)");
 
 	// immutable index buffer for drawing quads: describe, create, initialize with data, and set 
 	vector<DWORD> temp_indices;
@@ -2164,9 +2122,10 @@ bool InitializeDirect3d11App()
 	indexBufferDesc.BindFlags = D3D11_BIND_INDEX_BUFFER;
 	indexBufferDesc.CPUAccessFlags = 0;
 	indexBufferDesc.MiscFlags = 0;
-	D3D11_Device->CreateBuffer(&indexBufferDesc, &Index_Data, &IndexBuffer);
+	check_hresult(D3D11_Device->CreateBuffer(&indexBufferDesc, &Index_Data, IndexBuffer.GetAddressOf()),
+		"CreateBuffer (IndexBuffer)");
 
-	D3D11_Device_Context->IASetIndexBuffer(IndexBuffer, DXGI_FORMAT_R32_UINT, 0);
+	D3D11_Device_Context->IASetIndexBuffer(IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 
 	// create our depth stencil state (disabled)
 	D3D11_DEPTH_STENCIL_DESC depth_stencil_desc = {};
@@ -2182,18 +2141,18 @@ bool InitializeDirect3d11App()
 	depth_stencil_desc.FrontFace.StencilFunc = D3D11_COMPARISON_ALWAYS;
 	depth_stencil_desc.BackFace = depth_stencil_desc.FrontFace;
 
-	hresult = D3D11_Device->CreateDepthStencilState(&depth_stencil_desc, &pDepthdisabledStencilState);
-	D3D11_Device_Context->OMSetDepthStencilState(pDepthdisabledStencilState, NULL);	// disable depth draw (dont need depth culling for 2D)
+	check_hresult(D3D11_Device->CreateDepthStencilState(&depth_stencil_desc, pDepthdisabledStencilState.GetAddressOf()),
+		"CreateDepthStencilState (pDepthdisabledStencilState)");
+	D3D11_Device_Context->OMSetDepthStencilState(pDepthdisabledStencilState.Get(), NULL);	// disable depth draw (dont need depth culling for 2D)
 
 	// Set our Render Target
-	D3D11_Device_Context->OMSetRenderTargets(1, &BackBuffer_RTV, NULL); //depth-stencil view is NULL
-	D3D11_Device_Context->RSSetState(NonecullMode); //No Culling
+	D3D11_Device_Context->OMSetRenderTargets(1, BackBuffer_RTV.GetAddressOf(), NULL); //depth-stencil view is NULL
+	D3D11_Device_Context->RSSetState(NonecullMode.Get()); //No Culling
 
-	// FW1FontWrapper initialization
-	FW1CreateFactory(FW1_VERSION, &pFW1Factory);
-	pFW1Factory->CreateFontWrapper(D3D11_Device, L"Arial", &pFontWrapper);
-
-	return true;
+	ComPtr<IFW1Factory> factory;
+	check_hresult(FW1CreateFactory(FW1_VERSION, factory.GetAddressOf()), "FW1CreateFactory");
+	check_hresult(factory->CreateFontWrapper(D3D11_Device.Get(), L"Arial", pFontWrapper.GetAddressOf()),
+		"CreateFontWrapper");
 }
 
 string read_from_file(string path)
@@ -2222,10 +2181,20 @@ void Load_Texture_Atlas(string name, LPCWSTR texture_path, string json_path)
 	string json = read_from_file(json_path);
 	rapidjson::Document document;
 	document.Parse(json.c_str());
-	assert(document.IsObject());
+	if (document.HasParseError() || !document.IsObject() || !document.HasMember("meta") ||
+		!document["meta"].IsObject() || !document["meta"].HasMember("size") ||
+		!document.HasMember("frames") || !document["frames"].IsArray() || document["frames"].Empty())
+		throw std::runtime_error("Missing or invalid atlas metadata in " + json_path);
 
-	int texture_width = document["meta"]["size"]["w"].GetInt();
-	int texture_height = document["meta"]["size"]["h"].GetInt();
+	auto field = [&](const rapidjson::Value& object, const char* key) {
+		if (!object.IsObject() || !object.HasMember(key) || !object[key].IsInt())
+			throw std::runtime_error("Invalid atlas field in " + json_path);
+		return object[key].GetInt();
+	};
+	const int texture_width = field(document["meta"]["size"], "w");
+	const int texture_height = field(document["meta"]["size"], "h");
+	if (texture_width <= 0 || texture_height <= 0)
+		throw std::runtime_error("Invalid atlas size in " + json_path);
 
 	Texture_Atlases.emplace_back(name, texture_path, Vector2i{texture_width, texture_height});
 	print(runtime("Loaded texture atlas: " + name + NEWL));
@@ -2234,12 +2203,16 @@ void Load_Texture_Atlas(string name, LPCWSTR texture_path, string json_path)
 	auto subrect_array = document["frames"].GetArray();
 	for (auto& subrect_data : subrect_array)
 	{
+		if (!subrect_data.IsObject() || !subrect_data.HasMember("filename") ||
+			!subrect_data["filename"].IsString() || !subrect_data.HasMember("frame"))
+			throw std::runtime_error("Invalid atlas frame in " + json_path);
 		string filename = subrect_data["filename"].GetString();
-
-		Vector2i topleft_int = {subrect_data["frame"]["x"].GetInt(),
-								subrect_data["frame"]["y"].GetInt()};
-		Vector2i size_int = {subrect_data["frame"]["w"].GetInt(),
-							 subrect_data["frame"]["h"].GetInt()};
+		const auto& frame = subrect_data["frame"];
+		Vector2i topleft_int{field(frame, "x"), field(frame, "y")};
+		Vector2i size_int{field(frame, "w"), field(frame, "h")};
+		if (topleft_int.x < 0 || topleft_int.y < 0 || size_int.x <= 0 || size_int.y <= 0 ||
+			topleft_int.x > texture_width - size_int.x || topleft_int.y > texture_height - size_int.y)
+			throw std::runtime_error("Frame outside atlas in " + json_path);
 
 		// convert to relative floating point coordinates from 0.0f to 1.0f
 		Vector2f relative_topleft_float = {float(topleft_int.x) / float(texture_width),
@@ -2305,39 +2278,66 @@ void LoadResources()
 	print(runtime(NEWL));
 }
 
-void CleanUp()	// release GPU resources
+// Each stage can fail independently. Shut down only completed stages, in dependency order.
+void CleanUp()
 {
-	SwapChain->SetFullscreenState(false, nullptr);
-	PostMessage(hwnd, WM_DESTROY, 0, 0);
+	if (imgui_dx11_ready) ImGui_ImplDX11_Shutdown();
+	if (imgui_win32_ready) ImGui_ImplWin32_Shutdown();
+	imgui_dx11_ready = imgui_win32_ready = false;
+	if (ImGui::GetCurrentContext()) ImGui::DestroyContext();
 
-	//Release the COM Objects we created
-	keyboard.DIKeyboard->Unacquire();
-	mouse.DIMouse->Unacquire();
-	BackBuffer_RTV->Release();
-	D3D11_VS_Constant_Buffer->Release();
-	D3D11_PS_Constant_Buffer->Release();
-	D3D11_Vertex_Shader->Release();
-	D3D11_Pixel_Shader->Release();
-	VS_Buffer->Release();
-	PS_Buffer->Release();
-	D3D11_Vertex_Layout->Release();
-	Blend_Add->Release();
-	Blend_Alpha->Release();
-	//Blend_Overwrite->Release();
-	NonecullMode->Release();
-	BackBuffer->Release();
-	TextureSamplerState->Release();
-	DirectInput->Release();
-	SwapChain->Release();
-	D3D11_Device->Release();
-	D3D11_Device_Context->Release();
-	pFontWrapper->Release();
-	pFW1Factory->Release();
+	if (mouse.DIMouse) mouse.DIMouse->Unacquire();
+	if (keyboard.DIKeyboard) keyboard.DIKeyboard->Unacquire();
+	mouse.DIMouse.Reset();
+	keyboard.DIKeyboard.Reset();
+	DirectInput.Reset();
 
-	ImGui_ImplDX11_Shutdown();
-	ImGui_ImplWin32_Shutdown();
-	ImGui::DestroyContext();
+	if (SwapChain && !windowed) SwapChain->SetFullscreenState(FALSE, nullptr);
+	if (D3D11_Device_Context) D3D11_Device_Context->ClearState();
+	name_texture_atlas_subrect_map.clear();
+	name_animation_map.clear();
+	Texture_Atlas_Subrects.clear();
+	Animations.clear();
+	Texture_Atlases.clear();
+	Animated_Textures.clear();
+	texture_id_counter = 0;
+
+	pFontWrapper.Reset();
+	BackBuffer_RTV.Reset();
+	VertexBuffer.Reset();
+	IndexBuffer.Reset();
+	D3D11_VS_Constant_Buffer.Reset();
+	D3D11_PS_Constant_Buffer.Reset();
+	D3D11_Vertex_Shader.Reset();
+	D3D11_Pixel_Shader.Reset();
+	D3D11_Vertex_Layout.Reset();
+	Blend_Add.Reset();
+	Blend_Alpha.Reset();
+	NonecullMode.Reset();
+	TextureSamplerState.Reset();
+	pDepthdisabledStencilState.Reset();
+	SwapChain.Reset();
+	if (D3D11_Device_Context) D3D11_Device_Context->Flush();
+	D3D11_Device_Context.Reset();
+	D3D11_Device.Reset();
+
+	if (hwnd) DestroyWindow(hwnd);
+	hwnd = nullptr;
+	if (window_class_instance) UnregisterClass(WndClassName, window_class_instance);
+	window_class_instance = nullptr;
 }
+
+struct Application_Lifetime
+{
+	Application_Lifetime() { check_hresult(CoInitializeEx(nullptr, COINIT_MULTITHREADED), "CoInitializeEx"); }
+	Application_Lifetime(const Application_Lifetime&) = delete;
+	Application_Lifetime& operator=(const Application_Lifetime&) = delete;
+	~Application_Lifetime()
+	{
+		CleanUp();
+		CoUninitialize();
+	}
+};
 
 Frame_Pacing frame_pacing_for(double cap)
 {
@@ -2419,7 +2419,7 @@ void draw_deferred_strings()
 {
 	for (Deferred_String& defstr : strings_to_draw)
 	{
-		pFontWrapper->DrawString(D3D11_Device_Context,
+		pFontWrapper->DrawString(D3D11_Device_Context.Get(),
 								 defstr.str.c_str(),
 								 defstr.font_size, defstr.screen_position.x, defstr.screen_position.y, defstr.color, FW1_RESTORESTATE);
 	}
@@ -2437,11 +2437,11 @@ void Render()
 
 	// view-projection matrix identical to the projection matrix, since view matrix is fixed to identity matrix in a 2D game,
 	// so we pass the projection_matrix directly to VS Constant buffer
-	D3D11_Device_Context->UpdateSubresource(D3D11_VS_Constant_Buffer, 0, nullptr, &camera.projection_matrix, 0, 0);
-	D3D11_Device_Context->VSSetConstantBuffers(0, 1, &D3D11_VS_Constant_Buffer);
+	D3D11_Device_Context->UpdateSubresource(D3D11_VS_Constant_Buffer.Get(), 0, nullptr, &camera.projection_matrix, 0, 0);
+	D3D11_Device_Context->VSSetConstantBuffers(0, 1, D3D11_VS_Constant_Buffer.GetAddressOf());
 
-	D3D11_Device_Context->UpdateSubresource(D3D11_PS_Constant_Buffer, 0, nullptr, &PS_constant_buffer, 0, 0);
-	D3D11_Device_Context->PSSetConstantBuffers(0, 1, &D3D11_PS_Constant_Buffer);
+	D3D11_Device_Context->UpdateSubresource(D3D11_PS_Constant_Buffer.Get(), 0, nullptr, &PS_constant_buffer, 0, 0);
+	D3D11_Device_Context->PSSetConstantBuffers(0, 1, D3D11_PS_Constant_Buffer.GetAddressOf());
 
 	number_of_active_lights = 0;
 
@@ -2484,7 +2484,10 @@ void Render()
 	}
 
 	const UINT Sync_interval = frame_pacing.mode == Frame_Mode::VSync ? 1u : 0u;
-	SwapChain->Present(Sync_interval, 0);	// present call, CPU waits for GPU here?
+	const HRESULT presented = SwapChain->Present(Sync_interval, 0);
+	if (presented == DXGI_ERROR_DEVICE_REMOVED || presented == DXGI_ERROR_DEVICE_RESET)
+		check_hresult(D3D11_Device->GetDeviceRemovedReason(), "Present (device lost)");
+	check_hresult(presented, "Present");
 }
 
 // process window events
@@ -2495,10 +2498,16 @@ LRESULT CALLBACK WndProc(const HWND hwnd_arg,
 {
 	switch (msg_arg)
 	{
+		case WM_CLOSE:
+			running = false;
+			return 0;
+		case WM_DESTROY:
+			hwnd = nullptr;
+			running = false;
+			return 0;
 		case WM_KEYDOWN:
 		if (wParam == VK_ESCAPE)
 		{
-			DestroyWindow(hwnd_arg);
 			running = false;
 		}
 		if (wParam == VK_SPACE)
@@ -2535,9 +2544,8 @@ void Camera::Step()
 
 void Mouse::Refresh_Key_State()
 {
-	// get up-to-date mouse input
-	DIMouse->Acquire();
-	DIMouse->GetDeviceState(sizeof(DIMOUSESTATE), &current_state);
+	if (FAILED(DIMouse->Acquire()) || FAILED(DIMouse->GetDeviceState(sizeof(current_state), &current_state)))
+		current_state = {};
 
 	auto& imgui_io = ImGui::GetIO();
 
@@ -2602,9 +2610,8 @@ void Mouse::Refresh_Movement()
 
 void Keyboard::Refresh_Key_State()
 {
-	// get up-to-date keyboard input
-	keyboard.DIKeyboard->Acquire();
-	keyboard.DIKeyboard->GetDeviceState(sizeof(keyboard.current_state), (LPVOID)&keyboard.current_state);
+	if (FAILED(DIKeyboard->Acquire()) || FAILED(DIKeyboard->GetDeviceState(sizeof(current_state), current_state)))
+		std::fill(std::begin(current_state), std::end(current_state), BYTE{});
 
 	for (Key* key_ptr : Key_ptrs)
 	{

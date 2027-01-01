@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 9 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 10 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -139,6 +139,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 **Fix.** Compute a duration only for positive, finite, representable rates. Give uncapped and VSync their own modes. Reject invalid dimensions, a smoothing divisor below 1 for the current interpolation, nonpositive system counts and empty star-name lists. Zero systems reaches `Systems[0]` at `Functions.h:808,1014`. A negative count is converted to an unsigned reservation at `Functions.h:1841`. Empty lists make the random index bounds at `Functions.h:1719` invalid.
 
 ### H10 · Failed initialization is treated as success, and cleanup misses resources
+
+**Fixed in H10.** Startup reports the failing Win32 or COM operation and error code. It uses the swap-chain buffer directly, checks shader and asset loads, and handles presentation failures and device loss. Scoped cleanup shuts down initialized ImGui backends before releasing input and graphics resources, including partial startup. `startup_failures` injects device creation failure, tries missing atlas metadata and shader files, and checks repeated cleanup. A headless Direct3D WARP test bound real resources and verified a zero final device reference count after unwinding. Windowed hardware presentation remains untested.
 
 **Source and compiler diagnostics.** `InitializeWindow` returns `1` on both failure paths (`Engine.h:1885–1889,1915–1919`). For a `bool` this signals success to `Main.cpp:26–42`. DirectInput and Direct3D initialization repeatedly overwrite or ignore results and return true (`Engine.h:1929–1947,1981–2002,2067–2083,2179–2184`). A missing shader can lead directly to dereferencing a null blob. With the warning exclusions removed, analysis reported C6387 at `Engine.h:2002,2181`.
 

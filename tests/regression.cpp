@@ -363,7 +363,69 @@ void configuration()
 	CHECK(magnitudes.size() == 1 && magnitudes.front() == "Alpha" && num_of_systems == 10);
 }
 
-int main()
+HRESULT WINAPI fail_device_creation(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
+	const D3D_FEATURE_LEVEL*, UINT, UINT, const DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**,
+	ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**)
+{
+	return E_FAIL;
+}
+
+void create_software_device()
+{
+	check_hresult(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0,
+		D3D11_SDK_VERSION, D3D11_Device.GetAddressOf(), nullptr, D3D11_Device_Context.GetAddressOf()),
+		"Create test WARP device");
+}
+
+void startup_failures()
+{
+	try
+	{
+		Application_Lifetime app;
+		InitializeDirect3d11App(fail_device_creation);
+		CHECK(false);
+	}
+	catch (const std::runtime_error& error)
+	{
+		CHECK(string(error.what()).find("D3D11CreateDeviceAndSwapChain failed (HRESULT 0x80004005)") != string::npos);
+	}
+	CHECK(!SwapChain && !D3D11_Device && !D3D11_Device_Context);
+	CHECK(throws_runtime_error([] { Load_Texture_Atlas("missing", L"missing.png", "missing.json"); }));
+
+	// Retain one reference to verify that unwinding frees all device children and context bindings.
+	ComPtr<ID3D11Device> observer;
+	try
+	{
+		Application_Lifetime app;
+		create_software_device();
+		observer = D3D11_Device;
+		D3D11_BUFFER_DESC desc{};
+		desc.ByteWidth = 64;
+		desc.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+		check_hresult(D3D11_Device->CreateBuffer(&desc, nullptr, VertexBuffer.GetAddressOf()), "Test vertex buffer");
+		desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+		check_hresult(D3D11_Device->CreateBuffer(&desc, nullptr, IndexBuffer.GetAddressOf()), "Test index buffer");
+		D3D11_Device_Context->IASetIndexBuffer(IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+		CD3D11_DEPTH_STENCIL_DESC depth(D3D11_DEFAULT);
+		check_hresult(D3D11_Device->CreateDepthStencilState(&depth, pDepthdisabledStencilState.GetAddressOf()), "Test depth state");
+		ImGui::CreateContext();
+		imgui_dx11_ready = ImGui_ImplDX11_Init(D3D11_Device.Get(), D3D11_Device_Context.Get());
+		CHECK(imgui_dx11_ready);
+		load_shader(L"missing.cso");
+		CHECK(false);
+	}
+	catch (const std::runtime_error& error)
+	{
+		CHECK(string(error.what()).find("D3DReadFileToBlob missing.cso") != string::npos);
+	}
+	CHECK(!ImGui::GetCurrentContext() && !imgui_dx11_ready);
+	CHECK(!VertexBuffer && !IndexBuffer && !pDepthdisabledStencilState);
+	CHECK(!D3D11_Device_Context && !D3D11_Device);
+	CHECK(observer.Reset() == 0);
+	CleanUp();
+}
+
+int main() try
 {
 	screen_resolution = {1280, 720};
 	camera.position = {-4 * AU, -4 * AU};
@@ -384,5 +446,11 @@ int main()
 	mobile_inhibitors();
 	movement_failures();
 	configuration();
+	startup_failures();
 	std::cout << "Regression tests passed\n";
+}
+catch (const std::exception& error)
+{
+	std::cerr << "Regression failed: " << error.what() << '\n';
+	return EXIT_FAILURE;
 }
