@@ -47,6 +47,8 @@ From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\
 
 The script also launches the game with `--smoke-test` from an unrelated directory. This mode uses a hidden 1280 × 720 window and the Direct3D WARP software renderer, skips input capture and exits after one frame. It writes errors to standard error and returns a nonzero exit code. The runner checks missing and malformed files in a temporary copy.
 
+For a standalone math check, run `cl /nologo /std:c++20 /EHsc /utf-8 /Fe:math-tests.exe tests\math\*.cpp` from an x64 Developer PowerShell in the repository root, then run `.\math-tests.exe`. These tests use only the standard library.
+
 ## Project Structure
 
 | File             | Description                                                      |

@@ -222,7 +222,7 @@ public:
 
 // matrix inverse, transpose, scaling, translation, rotation, vector transform:
 
-Matrix3x3d GetInverse(const Matrix3x3d& matrix_param)
+inline Matrix3x3d GetInverse(const Matrix3x3d& matrix_param)
 {
 	const double det =	matrix_param.matrix[0][0] * (matrix_param.matrix[1][1] * matrix_param.matrix[2][2] - matrix_param.matrix[2][1] * matrix_param.matrix[1][2]) -
 						matrix_param.matrix[0][1] * (matrix_param.matrix[1][0] * matrix_param.matrix[2][2] - matrix_param.matrix[1][2] * matrix_param.matrix[2][0]) +
@@ -247,7 +247,7 @@ Matrix3x3d GetInverse(const Matrix3x3d& matrix_param)
 	return Result;
 }
 
-Matrix3x3d GetTranspose(const Matrix3x3d& matrix_param)
+inline Matrix3x3d GetTranspose(const Matrix3x3d& matrix_param)
 {
 	auto Result = Matrix3x3d::zero();
 	for (int i = 0; i < 3; ++i)
@@ -260,7 +260,7 @@ Matrix3x3d GetTranspose(const Matrix3x3d& matrix_param)
 	return Result;
 }
 
-Matrix3x3d GetScalingMatrix(const Vector2d& sizes)
+inline Matrix3x3d GetScalingMatrix(const Vector2d& sizes)
 {
 	auto Result = Matrix3x3d::identity();
 
@@ -270,7 +270,7 @@ Matrix3x3d GetScalingMatrix(const Vector2d& sizes)
 	return Result;
 }
 
-Matrix3x3d GetTranslationMatrix(const Vector2d& offsets)
+inline Matrix3x3d GetTranslationMatrix(const Vector2d& offsets)
 {
 	auto Result = Matrix3x3d::identity();
 
@@ -280,7 +280,7 @@ Matrix3x3d GetTranslationMatrix(const Vector2d& offsets)
 	return Result;
 }
 
-Matrix3x3d rotation_2d_rad(const double angle_rad) // in radians
+inline Matrix3x3d rotation_2d_rad(const double angle_rad) // in radians
 {
 	auto Result = Matrix3x3d::identity();
 
@@ -292,7 +292,7 @@ Matrix3x3d rotation_2d_rad(const double angle_rad) // in radians
 	return Result;
 }
 
-Vector2d transform_point(const Vector2d& vector, const Matrix3x3d& matrix)
+inline Vector2d transform_point(const Vector2d& vector, const Matrix3x3d& matrix)
 {
 	return Vector2d(matrix.matrix[0][0] * vector.x + matrix.matrix[0][1] * vector.y + matrix.matrix[0][2],
 					matrix.matrix[1][0] * vector.x + matrix.matrix[1][1] * vector.y + matrix.matrix[1][2]);

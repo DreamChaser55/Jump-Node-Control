@@ -42,6 +42,7 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include "RuntimeFiles.h"
 
 // Rect
+#include "Matrix.h"
 #include "Rect.h"
 
 // imgui
@@ -1357,13 +1358,6 @@ void Print_DX_Matrix(const XMMATRIX& m, const int decimals)
 		}
 		std::cout << NEWL;
 	}
-}
-
-template <typename object_type>
-object_type* choose(std::minstd_rand& generator, vector<object_type>& choices)
-{
-	if (choices.empty()) return nullptr;
-	return &choices[get_random_int_in_range(generator, size_t{0}, choices.size() - 1)];
 }
 
 // get the vertices of a linelist representing a circle

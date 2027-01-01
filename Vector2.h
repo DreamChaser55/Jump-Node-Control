@@ -5,6 +5,7 @@
 #include <concepts>
 #include <stdexcept>
 #include <string>
+#include <vector>
 #include "Utilities.h"
 
 ///  Class template for manipulating 2-dimensional vectors
@@ -33,7 +34,7 @@ public:
 
 	string get_string() const
 	{
-		return "x: " + to_string(x) + " | " + "y: " + to_string(y);
+		return "x: " + std::to_string(x) + " | " + "y: " + std::to_string(y);
 	}
 
 	auto get_length() const
@@ -409,7 +410,7 @@ Vector2<T> lerp_vectors(const Vector2<T> start_vector, const Vector2<T>& end_vec
 }
 
 //expects normalized angle in radians
-void rotate_point_around_pivot(Vector2d& point, Vector2d pivot, double angle_rad)
+inline void rotate_point_around_pivot(Vector2d& point, Vector2d pivot, double angle_rad)
 {
 	const double sin_value = sin(angle_rad);
 	const double cos_value = cos(angle_rad);

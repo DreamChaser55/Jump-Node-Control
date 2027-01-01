@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <cmath>
 #include <algorithm>
 #include <cstdint>
 #include <string>
@@ -111,7 +112,7 @@ public:
 	}
 };
 
-string bool_to_string(bool bool_arg)
+inline string bool_to_string(bool bool_arg)
 {
 	if (bool_arg)
 	{
@@ -129,9 +130,9 @@ constexpr double PI = 3.1415926535897932384;
 constexpr double TAU = 6.2831853071795864769;
 
 // Changing what is visible must not change the galaxy or any shot.
-std::minstd_rand world_random{1};
-std::minstd_rand combat_random{2};
-std::minstd_rand cosmetic_random{3};
+inline std::minstd_rand world_random{1};
+inline std::minstd_rand combat_random{2};
+inline std::minstd_rand cosmetic_random{3};
 
 //including min and max
 template <typename T>
@@ -139,6 +140,13 @@ T get_random_int_in_range(std::minstd_rand& generator, const T min, const T max)
 {
 	std::uniform_int_distribution<T> distribution(min, max);
 	return distribution(generator);
+}
+
+template <typename object_type>
+object_type* choose(std::minstd_rand& generator, vector<object_type>& choices)
+{
+	if (choices.empty()) return nullptr;
+	return &choices[get_random_int_in_range(generator, size_t{0}, choices.size() - 1)];
 }
 
 //including min, excluding max
@@ -166,7 +174,7 @@ T angle_difference_deg(const T ang1, const T ang2)
 }
 
 //restricts an angle in radians to the interval from 0 to TAU
-double normalize_angle_rad(double angle)
+inline double normalize_angle_rad(double angle)
 {
 	double int_part;
 	double fract_part = modf(angle / TAU, &int_part);
@@ -184,7 +192,7 @@ double normalize_angle_rad(double angle)
 }
 
 //restricts an angle in degrees to the interval from 0 to 360
-double normalize_angle_deg(double angle)
+inline double normalize_angle_deg(double angle)
 {
 	double int_part;
 	double fract_part = modf(angle / 360.0, &int_part);
