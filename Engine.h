@@ -1408,9 +1408,10 @@ string wstring_to_string(const wstring& input)
 }
 
 template <typename object_type>
-object_type* choose(vector<object_type>& choices)
+object_type* choose(std::minstd_rand& generator, vector<object_type>& choices)
 {
-	return &choices[get_random_int_in_range(0, choices.size() - 1)];
+	if (choices.empty()) return nullptr;
+	return &choices[get_random_int_in_range(generator, size_t{0}, choices.size() - 1)];
 }
 
 // get the vertices of a linelist representing a circle

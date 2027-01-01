@@ -554,8 +554,8 @@ void Component::Engines::Step()
 	{
 		for (int i = 0; i < 12; ++i)
 		{
-			double y_coord = get_random_real_in_range(-0.28, 0.28);
-			Vector2d velocity_vect_scaled = velocity_vect * get_random_real_in_range(0.75, 1.25);
+			double y_coord = get_random_real_in_range(cosmetic_random, -0.28, 0.28);
+			Vector2d velocity_vect_scaled = velocity_vect * get_random_real_in_range(cosmetic_random, 0.75, 1.25);
 
 			parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Particles.emplace_back(Particle{SpriteToWorldCoords({-0.5, y_coord}, sprite_ref), {50.0, 50.0}, Color{0.25f, 0.30f, 1.0f, 1.0f},
 																										Draw_Layer::Effects_Higher, 10, velocity_vect_scaled});
@@ -1078,7 +1078,7 @@ void Component::Weapons::Step()
 								case Weapon_Name::Ravager_Cannon:
 								{
 									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map["muzzle_flash"],
+										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, Color{0.2f, 0.2f, 1.0f, 1.0f}, name_animation_map["muzzle_flash"],
 										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{0.2f, 0.2f, 1.0f}, 800.0f}
 									);
 
@@ -1107,7 +1107,7 @@ void Component::Weapons::Step()
 								case Weapon_Name::Stinger_Missile:
 								{
 									parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(
-										Effect{turret_position, get_random_real_in_range(0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map["muzzle_flash"],
+										Effect{turret_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {120.0, 120.0}, {1.0f, 0.9f, 0.5f, 1.0f}, name_animation_map["muzzle_flash"],
 										Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.9f, 0.5f}, 800.0f}
 									);
 
@@ -1133,8 +1133,8 @@ void Component::Weapons::Step()
 							{
 								case Weapon_Name::Winter_King_Beam:
 								{
-									Vector2f endpoint1{get_random_real_in_range(-0.5f, 0.5f), get_random_real_in_range(-0.5f, 0.5f)};
-									Vector2f endpoint2{get_random_real_in_range(-0.5f, 0.5f), get_random_real_in_range(-0.5f, 0.5f)};
+									Vector2f endpoint1{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
+									Vector2f endpoint2{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
 
 									beams_vect.emplace_back(
 										Beam{*parent_entity_ptr, turret.position_offset_local, *target, endpoint1, endpoint2, 1.0f, 60.0f * 5,
@@ -1358,7 +1358,7 @@ void Component::Spacecraft::Destroy()
 	double largest_dimension = std::max(parent_entity_ptr->c_drawable_ptr->sprite.getScaling().x,
 										parent_entity_ptr->c_drawable_ptr->sprite.getScaling().y);
 	double exp_size = largest_dimension * 4.0;
-	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map["exp_1"],
+	parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Effects.emplace_back(Effect{parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {exp_size, exp_size}, Colors::White, name_animation_map["exp_1"],
 									Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 12000.0f});
 }
 

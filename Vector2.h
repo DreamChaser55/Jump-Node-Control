@@ -379,13 +379,13 @@ T point_squared_distance(const Vector2<T>& point1, const Vector2<T>& point2)
 	return (point1.x - point2.x) * (point1.x - point2.x) + (point1.y - point2.y) * (point1.y - point2.y);
 }
 
-//vector projected on an axis. Axis must never be zero!!! If it is, random axis is generated
+// The zero axis spans only the zero vector.
 template <typename T>
 Vector2<T> vector_projected(const Vector2<T>& vect, Vector2<T> axis)
 {
 	if (axis.x == 0 and axis.y == 0)
 	{
-		axis = Vector2<T>(get_random_real_in_range(-2.0, 2.0), get_random_real_in_range(-2.0, 2.0));
+		return {T{}, T{}};
 	}
 
 	return vector_dot_product(vect, axis) / (axis).get_squared_length() * axis;
@@ -688,8 +688,8 @@ bool point_in_polygon(const vector<Vector2<T>>& collision_polygon_arg, const Vec
 template <typename T>
 Vector2<T> random_point_inside_circle(Vector2<T> circle_position, T radius, T inner_exclusion_radius)
 {
-	Vector2<T> random_offset{get_random_real_in_range(-1.0, 1.0), get_random_real_in_range(-1.0, 1.0)};
-	random_offset.resize(get_random_real_in_range(inner_exclusion_radius, radius));
+	Vector2<T> random_offset{get_random_real_in_range(world_random, -1.0, 1.0), get_random_real_in_range(world_random, -1.0, 1.0)};
+	random_offset.resize(get_random_real_in_range(world_random, inner_exclusion_radius, radius));
 
 	return circle_position + random_offset;
 }

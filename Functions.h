@@ -412,7 +412,7 @@ bool Projectile::Step()
 
 		if (target_hit)
 		{
-			owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+			owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 			target->c_spacecraft_ptr->hull_points -= damage;
@@ -430,7 +430,7 @@ bool Missile::Step()
 	Entity* target = target_entity.resolve();
 	if (!target)
 	{
-		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 												Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 		return true;
@@ -462,7 +462,7 @@ bool Missile::Step()
 	int modulus = int(lifetime) % 2;
 	if (modulus == 0)
 	{
-		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map["missile_trail_1"],
+		owning_system->Effects.emplace_back(Effect{engine_pos, get_random_real_in_range(cosmetic_random, 0.0, 5.0), {30.0, 30.0}, Colors::White, name_animation_map["missile_trail_1"],
 														Blend_Mode::Alpha, Draw_Layer::Effects_Higher, velocity.get_negated() / 2.0, true, 0.0, Color{0.0f, 0.0f, 0.0f}, 0.0f});
 	}
 
@@ -478,7 +478,7 @@ bool Missile::Step()
 
 	if (target_hit)
 	{
-		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 														Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
 		target->c_spacecraft_ptr->hull_points -= damage;
@@ -567,9 +567,9 @@ bool Beam::Step()
 		long_dimension = endpoint - origin;
 		position = origin + long_dimension / 2.0;
 
-		if (get_random_int_in_range(0, 9) < 3)
+		if (get_random_int_in_range(cosmetic_random, 0, 9) < 3)
 		{
-			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
+			owning_system->Effects.emplace_back(Effect{endpoint, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 350.0f});
 		}
 
@@ -1479,7 +1479,7 @@ void Process_Keyboard_Input()
 		}
 		if (sys)
 		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
 			get<Animation>(sys->c_star_system_ptr->Effects.back().sprite.graphics).looping = true;
 		}
@@ -1506,7 +1506,7 @@ void Process_Keyboard_Input()
 		}
 		if (sys)
 		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
+			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
 		}
 	}
@@ -1622,7 +1622,7 @@ string name_system(bool unique)
 	{
 		already_exists = false;
 
-		name = magnitudes[get_random_int_in_range<int>(0, magnitudes.size() - 1)] + " " + constellations[get_random_int_in_range<int>(0, constellations.size() - 1)];
+		name = magnitudes[get_random_int_in_range<int>(world_random, 0, magnitudes.size() - 1)] + " " + constellations[get_random_int_in_range<int>(world_random, 0, constellations.size() - 1)];
 
 		if (unique)
 		{
@@ -1755,8 +1755,8 @@ void spawn_systems()
 	{
 		do
 		{
-			generated_pos.x = get_random_real_in_range(-(galaxy_size.x / 2), galaxy_size.x / 2); //generate new random coordinates
-			generated_pos.y = get_random_real_in_range(-(galaxy_size.y / 2), galaxy_size.y / 2);
+			generated_pos.x = get_random_real_in_range(world_random, -(galaxy_size.x / 2), galaxy_size.x / 2); //generate new random coordinates
+			generated_pos.y = get_random_real_in_range(world_random, -(galaxy_size.y / 2), galaxy_size.y / 2);
 
 			bad_position = false;
 
@@ -1813,7 +1813,7 @@ void spawn_systems()
 
 			if (Systems.size() > 2)
 			{
-				if (get_random_real_in_range(0.0f, 1.0f) < 0.333f and
+				if (get_random_real_in_range(world_random, 0.0f, 1.0f) < 0.333f and
 					point_distance(just_created_system->c_drawable_ptr->sprite.getPosition(), system_entity_ptrs[1]->c_drawable_ptr->sprite.getPosition()) < max_distance)
 				{
 					create_jump_lane(just_created_system, system_entity_ptrs[1]); //connect to second closest system
@@ -1850,7 +1850,7 @@ void spawn_celestial_bodies()
 			system_entity_ptr->c_star_system_ptr->star_entity_ptrs.emplace_back(&*star_entity);
 		}
 
-		int num_planets = get_random_int_in_range(0, 10);
+		int num_planets = get_random_int_in_range(world_random, 0, 10);
 		for (int i = 0; i < num_planets; ++i)
 		{
 			auto planet_pos = random_point_inside_circle(system_center_pos, system_entity_ptr->c_star_system_ptr->radius, system_entity_ptr->c_star_system_ptr->radius / 20);

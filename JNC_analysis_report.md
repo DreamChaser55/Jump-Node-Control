@@ -2,7 +2,7 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 1 of 7. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 2 of 7. The dependency and asset issues in B1 and B2 remain open.
 
 ## Verification of H1 through H12
 
@@ -189,6 +189,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 ### G2 · Zoom changes weapon damage
 
+**Fixed in G2.** World generation, combat and cosmetic effects have separate random generators. Each random draw names its stream. Projecting onto a zero axis now returns zero deterministically. `zoom_independent_combat` repeats the seeded grid-ship trial below. At zoom 1 and 10 it produced 12 and 0 exhaust particles respectively, with identical beam endpoints and 162 damage in both cases on MSVC. The world generator state was unchanged.
+
 **Reproduced.** `Utilities.h:118–134` supplies one generator for everything. `ECS.h:387–405,543–552` switches between icons and sprites based on zoom. Normal sprites consume random samples for exhaust. `ECS.h:1108–1114` then draws beam endpoints from the same generator, and `Functions.h:642–675` uses those offsets for real hits.
 
 To reproduce on this MSVC build, keep the first two grid ships stationary. Restore `std::minstd_rand` state `1983275292` before each trial, set the camera zoom, then run `Drawable::Draw()` and `Engines::Step()` for the first ship. Target the second ship at 1,000 HP, set only the beam turret ready, call `Weapons::Step()` and advance that beam until it expires. Each trial had 299 live beam updates.
@@ -198,7 +200,7 @@ To reproduce on this MSVC build, keep the first two grid ships stationary. Resto
 | 1 | 12 | `(0.429152, 0.225355)` | 139 |
 | 10 | 0 | `(0.442467, -0.0922881)` | 162 |
 
-**Fix.** Give combat, world generation and cosmetic effects independent random streams. Keep cosmetic random draws out of gameplay decisions. Run this pair as a repeatable test with an explicit seed and require identical aim and damage.
+**Original recommendation.** Give combat, world generation and cosmetic effects independent random streams. Keep cosmetic random draws out of gameplay decisions. Run this pair as a repeatable test with an explicit seed and require identical aim and damage.
 
 ### G3 · Updating and drawing in colony order mixes two ticks
 

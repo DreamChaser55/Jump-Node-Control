@@ -139,22 +139,25 @@ string bool_to_string(bool bool_arg)
 constexpr double PI = 3.1415926535897932384;
 constexpr double TAU = 6.2831853071795864769;
 
-std::minstd_rand minstd_generator;
+// Changing what is visible must not change the galaxy or any shot.
+std::minstd_rand world_random{1};
+std::minstd_rand combat_random{2};
+std::minstd_rand cosmetic_random{3};
 
 //including min and max
 template <typename T>
-T get_random_int_in_range(const T min, const T max)
+T get_random_int_in_range(std::minstd_rand& generator, const T min, const T max)
 {
 	std::uniform_int_distribution<T> distribution(min, max);
-	return distribution(minstd_generator);
+	return distribution(generator);
 }
 
 //including min, excluding max
 template <typename T>
-T get_random_real_in_range(const T min, const T max)
+T get_random_real_in_range(std::minstd_rand& generator, const T min, const T max)
 {
 	std::uniform_real_distribution<T> distribution(min, max);
-	return distribution(minstd_generator);
+	return distribution(generator);
 }
 
 //angles in degrees, from 0 to 360

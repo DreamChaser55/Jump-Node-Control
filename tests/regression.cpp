@@ -704,6 +704,42 @@ void fixed_tick_timing()
 	CHECK(clock.advance(std::chrono::milliseconds{2}) == 0);
 }
 
+void zoom_independent_combat()
+{
+	struct Result { Vector2f start, end; float hp; size_t particles; };
+	auto fire = [](double zoom) {
+		reset_test_world();
+		screen_resolution = {3540, 1860};
+		camera.set_zoom(zoom);
+		spawn_spacecraft_grid({0, 0}, 2);
+		auto system = Systems.front()->c_star_system_ptr;
+		auto shooter = system->spacecraft_entity_ptrs[0];
+		auto target = system->spacecraft_entity_ptrs[1];
+		combat_random.seed(1983275292);
+		cosmetic_random.seed(1983275292);
+		const auto world_state = world_random;
+		shooter->c_drawable_ptr->Draw();
+		shooter->c_engines_ptr->Step();
+		auto ref = target->get_reference();
+		auto weapons = shooter->c_weapons_ptr;
+		weapons->Attack_Entity(ref);
+		weapons->Turrets.back().reload_timer = 0;
+		weapons->Step();
+		CHECK(system->Beams.size() == 1);
+		auto& beam = system->Beams.front();
+		for (int tick = 0; tick < 299; ++tick) CHECK(!beam.Step());
+		CHECK(beam.Step());
+		CHECK(world_random == world_state);
+		return Result{beam.endpoint1_offset, beam.endpoint2_offset, target->c_spacecraft_ptr->hull_points, system->Particles.size()};
+	};
+	auto normal = fire(1.);
+	auto icon = fire(10.);
+	CHECK(normal.particles == 12 && icon.particles == 0);
+	CHECK(normal.start == icon.start && normal.end == icon.end);
+	CHECK(normal.hp < 1000 && normal.hp == icon.hp);
+	std::cout << "Seeded beam damage at both zooms: " << 1000 - normal.hp << '\n';
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -730,6 +766,8 @@ int main() try
 	draw_batch_limits();
 	reset_test_world();
 	fixed_tick_timing();
+	reset_test_world();
+	zoom_independent_combat();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
