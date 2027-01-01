@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 10 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 11 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -149,6 +149,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 **Fix.** Return failure immediately with the operation name and error code. Use scoped COM owners, remove the extra texture creation, and initialize and shut down ImGui in a scope where its dependencies are live. Check presentation and device-loss results too. Simulate a missing shader and failed device creation, then verify clean exit and no live resources after shutdown.
 
 ### H11 · Texture maps can retain invalid addresses
+
+**Fixed in H11.** Append-only deques keep addresses stable through loading. `ComPtr` owns each shader view. A shared limit covers atlas and animation textures, and binding uses each assigned ID. Startup also checks required regions. `texture_storage` loaded a synthetic 33-region BMP atlas between animations, verified every region pointer and all 32 WARP shader bindings, and rejected a 33rd texture of either type. A failed image load consumes no slot.
 
 **Reproduced with synthetic data.** `Engine.h:182–189,2237–2261` stores pointers into vectors and reserves 32 elements for each. The GPU slot count limits textures, while a single atlas can have many more regions. On this MSVC build, inserting region 33 changed the address of region 1. The existing map still held the earlier address. The real atlas count is unknown because its JSON is absent.
 

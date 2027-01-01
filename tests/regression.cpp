@@ -425,13 +425,82 @@ void startup_failures()
 	CleanUp();
 }
 
+void write_test_atlas()
+{
+	// A 33-pixel strip gives each region its own texel. Exercise the real WIC and JSON paths.
+	BITMAPFILEHEADER header{};
+	BITMAPINFOHEADER info{};
+	info.biSize = sizeof(info);
+	info.biWidth = 33;
+	info.biHeight = 1;
+	info.biPlanes = 1;
+	info.biBitCount = 32;
+	DWORD pixels[33]{};
+	header.bfType = 0x4D42;
+	header.bfOffBits = sizeof(header) + sizeof(info);
+	header.bfSize = header.bfOffBits + sizeof(pixels);
+	std::ofstream bmp("jnc-test-atlas.bmp", std::ios::binary);
+	bmp.write(reinterpret_cast<const char*>(&header), sizeof(header));
+	bmp.write(reinterpret_cast<const char*>(&info), sizeof(info));
+	bmp.write(reinterpret_cast<const char*>(pixels), sizeof(pixels));
+	CHECK(bmp.good());
+
+	std::ofstream json("jnc-test-atlas.json");
+	json << R"({"meta":{"size":{"w":33,"h":1}},"frames":[)";
+	for (int i = 0; i < 33; ++i)
+	{
+		if (i) json << ',';
+		json << R"({"filename":"region)" << i << R"(","frame":{"x":)" << i << R"(,"y":0,"w":1,"h":1}})";
+	}
+	json << "]}";
+	CHECK(json.good());
+}
+
+void texture_storage()
+{
+	Application_Lifetime app;
+	create_software_device();
+	write_test_atlas();
+	auto load_animation = [](string name) {
+		Load_Texture_Animated(name, L"jnc-test-atlas.bmp", {33, 1}, 32, 1.f, {1, 1}, true);
+	};
+	CHECK(throws_runtime_error([] { Load_Texture_Animated("missing", L"missing.bmp", {1, 1}, 0, 1.f, {1, 1}, true); }));
+	CHECK(next_texture_slot() == 0);
+	load_animation("first");
+	auto first = name_animation_map.at("first");
+	Load_Texture_Atlas("atlas", L"jnc-test-atlas.bmp", "jnc-test-atlas.json");
+	CHECK(Texture_Atlas_Subrects.size() == 33);
+	for (int i = 0; i < 33; ++i)
+	{
+		auto region = name_texture_atlas_subrect_map.at("region" + to_string(i));
+		CHECK(region == &Texture_Atlas_Subrects[i]);
+		CHECK(region->texture_atlas == &Texture_Atlases.front());
+		CHECK(region->topleft.x == float(i) / 33.f);
+	}
+
+	for (int i = 2; i < TEXTURE_SLOTS; ++i) load_animation("animation" + to_string(i));
+	CHECK(&Animations.front() == first && first->texture_animated == &Animated_Textures.front());
+	CHECK(throws_runtime_error([&] { load_animation("overflow"); }));
+	CHECK(throws_runtime_error([] { Load_Texture_Atlas("overflow", L"jnc-test-atlas.bmp", "jnc-test-atlas.json"); }));
+	CHECK(Texture_Atlases.size() + Animated_Textures.size() == TEXTURE_SLOTS);
+	bind_textures();
+	for (int i = 0; i < TEXTURE_SLOTS; ++i)
+	{
+		ComPtr<ID3D11ShaderResourceView> actual;
+		D3D11_Device_Context->PSGetShaderResources(i, 1, actual.GetAddressOf());
+		auto expected = i == 1 ? Texture_Atlases.front().resource_view.Get() :
+			Animated_Textures[i == 0 ? 0 : i - 1].resource_view.Get();
+		CHECK(actual && actual.Get() == expected);
+	}
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
 	camera.position = {-4 * AU, -4 * AU};
 	camera.refresh();
 	debug = false;
-	Animated_Textures.emplace_back("fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
+	Animated_Textures.emplace_back(next_texture_slot(), "fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
 	Animations.emplace_back(&Animated_Textures.back(), true);
 	name_animation_map["redbeamglow"] = name_animation_map["exp_1"] = &Animations.back();
 	auto home = make_body({0, 0});
@@ -447,6 +516,7 @@ int main() try
 	movement_failures();
 	configuration();
 	startup_failures();
+	texture_storage();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

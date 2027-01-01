@@ -15,6 +15,7 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <sstream>
 #include <iomanip>
 #include <array>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <thread>
@@ -191,16 +192,8 @@ class Texture_Animated;
 class Texture_Atlas_Subrect;
 class Animation;
 
-vector<Texture_Atlas> Texture_Atlases;
-vector<Texture_Animated> Animated_Textures;
-
-vector<Texture_Atlas_Subrect> Texture_Atlas_Subrects;
-vector<Animation> Animations;
-
 unordered_map<string, Texture_Atlas_Subrect*> name_texture_atlas_subrect_map;
 unordered_map<string, Animation*> name_animation_map;
-
-int texture_id_counter = 0;
 
 // *** Functions declarations *** //
 
@@ -1115,26 +1108,15 @@ public:
 	string name;
 	Vector2i dimensions;
 
-	ID3D11ShaderResourceView* resource_view = nullptr;
+	ComPtr<ID3D11ShaderResourceView> resource_view;
 
-	Texture_Atlas(const std::string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg) :
-		id(texture_id_counter),
+	Texture_Atlas(int slot, const string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg) :
+		id(slot),
 		name(name_arg),
 		dimensions(dimensions_arg)
 	{
-		++texture_id_counter;
-
 		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
-			path_arg, nullptr, &resource_view), "Loading " + wstring_to_string(path_arg));
-	}
-
-	~Texture_Atlas()
-	{
-		if (resource_view != nullptr)
-		{
-			resource_view->Release();
-			resource_view = nullptr;
-		}
+			path_arg, nullptr, resource_view.GetAddressOf()), "Loading " + wstring_to_string(path_arg));
 	}
 };
 
@@ -1149,27 +1131,25 @@ public:
 	const Vector2i frame_dimensions;
 	vector<FloatRect> frames;
 
-	ID3D11ShaderResourceView* resource_view = nullptr;
+	ComPtr<ID3D11ShaderResourceView> resource_view;
 
-	Texture_Animated(const std::string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
+	Texture_Animated(int slot, const string& name_arg, LPCWSTR path_arg, Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
 					 Vector2i frame_dimensions_arg) :
-		Texture_Animated(name_arg, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg)
+		Texture_Animated(slot, name_arg, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg)
 	{
 		check_hresult(DirectX::CreateWICTextureFromFile(D3D11_Device.Get(), D3D11_Device_Context.Get(),
-			path_arg, nullptr, &resource_view), "Loading " + wstring_to_string(path_arg));
+			path_arg, nullptr, resource_view.GetAddressOf()), "Loading " + wstring_to_string(path_arg));
 	}
 
 	// Frame metadata can be used without a graphics device in simulation tests.
-	Texture_Animated(const string& name_arg, Vector2i dimensions_arg, int last_frame_index_arg,
+	Texture_Animated(int slot, const string& name_arg, Vector2i dimensions_arg, int last_frame_index_arg,
 					 float animation_speed_arg, Vector2i frame_dimensions_arg) :
-		id(texture_id_counter),
+		id(slot),
 		name(name_arg),
 		dimensions(dimensions_arg),
 		animation_speed(animation_speed_arg),
 		frame_dimensions(frame_dimensions_arg)
 	{
-		++texture_id_counter;
-
 		// compute animation frames
 		const int number_of_frames = last_frame_index_arg + 1;
 		frames.reserve(number_of_frames);
@@ -1200,16 +1180,33 @@ public:
 
 		return frame_subrect;
 	}
-
-	~Texture_Animated()
-	{
-		if (resource_view != nullptr)
-		{
-			resource_view->Release();
-			resource_view = nullptr;
-		}
-	}
 };
+
+// Maps and sprites retain addresses until shutdown. Appending to a deque preserves them.
+std::deque<Texture_Atlas> Texture_Atlases;
+std::deque<Texture_Animated> Animated_Textures;
+std::deque<Texture_Atlas_Subrect> Texture_Atlas_Subrects;
+std::deque<Animation> Animations;
+
+int next_texture_slot()
+{
+	const auto count = Texture_Atlases.size() + Animated_Textures.size();
+	if (count >= TEXTURE_SLOTS) throw std::runtime_error("Pixel shader texture slots exhausted");
+	return static_cast<int>(count);
+}
+
+void bind_textures()
+{
+	array<ID3D11ShaderResourceView*, TEXTURE_SLOTS> slots{};
+	auto bind = [&](const auto& texture) {
+		if (texture.id < 0 || texture.id >= TEXTURE_SLOTS || slots[texture.id] || !texture.resource_view)
+			throw std::runtime_error("Invalid texture binding for " + texture.name);
+		slots[texture.id] = texture.resource_view.Get();
+	};
+	for (const auto& texture : Texture_Atlases) bind(texture);
+	for (const auto& texture : Animated_Textures) bind(texture);
+	D3D11_Device_Context->PSSetShaderResources(0, TEXTURE_SLOTS, slots.data());
+}
 
 class Light_HLSL final //members must be aligned to float4, otherwise padded
 {
@@ -1801,7 +1798,7 @@ void Linelist::Enqueue()
 			// compute camera relative positions and emplace vertices to draw
 			for (int i = 0; i < vertices.size(); ++i)
 			{
-				vertex_vect->emplace_back(Texture_Atlases[0].id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertices[i].x - camera.position.x, vertices[i].y - camera.position.y),
+				vertex_vect->emplace_back(white_texel->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertices[i].x - camera.position.x, vertices[i].y - camera.position.y),
 										  colors[i], XMFLOAT2(white_texel_x, white_texel_y), XMFLOAT2(-1.0f, -1.0f));
 			}
 		}
@@ -1810,7 +1807,7 @@ void Linelist::Enqueue()
 			// compute camera relative positions and emplace vertices to draw
 			for (Vector2d vertex : vertices)
 			{	
-				vertex_vect->emplace_back(Texture_Atlases[0].id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertex.x - camera.position.x, vertex.y - camera.position.y),
+				vertex_vect->emplace_back(white_texel->texture_atlas->id, int32_t(Shader_Lighting_Mode::no_lighting), XMFLOAT2(vertex.x - camera.position.x, vertex.y - camera.position.y),
 										  colors[0], XMFLOAT2(white_texel_x, white_texel_y), XMFLOAT2(-1.0f, -1.0f));
 			}
 		}
@@ -2196,7 +2193,7 @@ void Load_Texture_Atlas(string name, LPCWSTR texture_path, string json_path)
 	if (texture_width <= 0 || texture_height <= 0)
 		throw std::runtime_error("Invalid atlas size in " + json_path);
 
-	Texture_Atlases.emplace_back(name, texture_path, Vector2i{texture_width, texture_height});
+	Texture_Atlases.emplace_back(next_texture_slot(), name, texture_path, Vector2i{texture_width, texture_height});
 	print(runtime("Loaded texture atlas: " + name + NEWL));
 
 	// get texture subrects
@@ -2229,7 +2226,7 @@ void Load_Texture_Animated(string name, LPCWSTR texture_path,
 						   Vector2i dimensions_arg, const int last_frame_index_arg, const float animation_speed_arg,
 						   Vector2i frame_dimensions_arg, bool animated_arg)
 {
-	Animated_Textures.emplace_back(name, texture_path, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg);
+	Animated_Textures.emplace_back(next_texture_slot(), name, texture_path, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg);
 	print(runtime("Loaded animated texture: " + name + NEWL));
 
 	Animations.emplace_back(&Animated_Textures.back(), animated_arg);
@@ -2239,12 +2236,6 @@ void Load_Texture_Animated(string name, LPCWSTR texture_path,
 void LoadResources()
 {
 	print(runtime("Loading textures..." + NEWL));
-
-	Texture_Atlases.reserve(TEXTURE_SLOTS);		// Textures and Texture_Subrects vector must NOT move - reserve space for all textures in advance
-	Texture_Atlas_Subrects.reserve(TEXTURE_SLOTS);
-
-	Animated_Textures.reserve(TEXTURE_SLOTS);		// Textures and Texture_Subrects vector must NOT move - reserve space for all textures in advance
-	Animations.reserve(TEXTURE_SLOTS);
 
 	Load_Texture_Atlas("texture_atlas_1", L"Textures//texture_atlas_1.png", "Textures//texture_atlas_1.json"); // texture1 atlas
 
@@ -2258,23 +2249,15 @@ void LoadResources()
 
 	Load_Texture_Animated("redbeamglow", L"Textures//redbeamglow.png", {4096, 1536}, 23, 1.0f, {512, 512}, true);
 
-	//set texture resources in pixel shader
-
-	vector<ID3D11ShaderResourceView*> Texture_resources;
-	Texture_resources.reserve(Texture_Atlases.size() + Animated_Textures.size());
-
-	for (Texture_Atlas& texture_atlas : Texture_Atlases)
+	for (const char* region : {"background_milkyway_4K", "beam", "faustus", "faustus_glow", "hex",
+		"icon_cruiser", "icon_node", "icon_planet", "marker", "marker2", "mass_driver", "missile",
+		"particle", "planet", "star_yellow", "white"})
 	{
-		Texture_resources.emplace_back(texture_atlas.resource_view);
+		auto it = name_texture_atlas_subrect_map.find(region);
+		if (it == name_texture_atlas_subrect_map.end() || !it->second)
+			throw std::runtime_error(string("Missing atlas region ") + region);
 	}
-
-	for (Texture_Animated& texture_animated : Animated_Textures)
-	{
-		Texture_resources.emplace_back(texture_animated.resource_view);
-	}
-
-	D3D11_Device_Context->PSSetShaderResources(0, Texture_resources.size(), &Texture_resources[0]);
-
+	bind_textures();
 	print(runtime(NEWL));
 }
 
@@ -2300,7 +2283,6 @@ void CleanUp()
 	Animations.clear();
 	Texture_Atlases.clear();
 	Animated_Textures.clear();
-	texture_id_counter = 0;
 
 	pFontWrapper.Reset();
 	BackBuffer_RTV.Reset();
