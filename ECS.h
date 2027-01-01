@@ -582,24 +582,19 @@ void Component::Engines::Step()
 		}
 	}
 
-	Sprite& sprite_ref = parent_entity_ptr->c_drawable_ptr->sprite;
-	Vector2d velocity_vect = angle_rad_to_vector(sprite_ref.getRotation());
-	velocity_vect.normalize();
-	velocity_vect.negate();
-	velocity_vect *= 5.0;
-
-	if (parent_entity_ptr->c_drawable_ptr->in_system_ptr &&
-		parent_entity_ptr->c_drawable_ptr->active_sprite == Active_Sprite::Normal)
+	// Exhaust is cosmetic. Budget ten ticks of continuous thrust for a full 100-ship grid.
+	constexpr size_t max_particles = 100 * 12 * 10;
+	auto& drawable = *parent_entity_ptr->c_drawable_ptr;
+	if (!destination || !drawable.in_system_ptr || drawable.active_sprite != Active_Sprite::Normal) return;
+	auto& particles = drawable.in_system_ptr->c_star_system_ptr->Particles;
+	auto& sprite = drawable.sprite;
+	const auto exhaust = angle_rad_to_vector(sprite.getRotation()) * -5.0;
+	for (int i = 0; i < 12 && particles.size() < max_particles; ++i)
 	{
-		for (int i = 0; i < 12; ++i)
-		{
-			double y_coord = get_random_real_in_range(cosmetic_random, -0.28, 0.28);
-			Vector2d velocity_vect_scaled = velocity_vect * get_random_real_in_range(cosmetic_random, 0.75, 1.25);
-
-			parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->Particles.emplace_back(Particle{SpriteToWorldCoords({-0.5, y_coord}, sprite_ref), {50.0, 50.0}, Color{0.25f, 0.30f, 1.0f, 1.0f},
-																										Draw_Layer::Effects_Higher, 10, velocity_vect_scaled});
-		}
-
+		const double y = get_random_real_in_range(cosmetic_random, -0.28, 0.28);
+		const auto velocity = exhaust * get_random_real_in_range(cosmetic_random, 0.75, 1.25);
+		particles.emplace_back(SpriteToWorldCoords({-0.5, y}, sprite), Vector2d{50, 50},
+			Color{0.25f, 0.30f, 1.0f, 1.0f}, Draw_Layer::Effects_Higher, 10, velocity);
 	}
 }
 
@@ -611,7 +606,7 @@ void Component::Engines::Draw()
 			Blend_Mode::Alpha, *destination, 0.0, {50.0, 50.0}}.Enqueue();
 	}
 	auto& drawable = *parent_entity_ptr->c_drawable_ptr;
-	if (drawable.in_system_ptr && drawable.active_sprite == Active_Sprite::Normal)
+	if (destination && drawable.in_system_ptr && drawable.active_sprite == Active_Sprite::Normal)
 	{
 		Light{false, Color{0.25f, 0.30f, 1.0f}, 600.0f, 1.8f,
 			SpriteToWorldCoords({-0.5, -0.28}, drawable.sprite), SpriteToWorldCoords({-0.5, 0.28}, drawable.sprite)}.Enqueue();
@@ -923,51 +918,25 @@ Component::Star_System::Star_System(Entity* parent_entity_ptr_arg,
 
 void Component::Star_System::Step_Particles()
 {
-	Particles.erase(remove_if(Particles.begin(), Particles.end(),
-							  [&](Particle& particle)
-	{
-		particle.Step();
-		return particle.lifetime <= 0;
-	}),
-					Particles.end());
+	for (auto& particle : Particles) particle.Step();
+	std::erase_if(Particles, [](const Particle& particle) { return particle.lifetime <= 0; });
 }
 
 void Component::Star_System::Step_Effects()
 {
-	Effects.erase(remove_if(Effects.begin(), Effects.end(),
-							[&](Effect& effect)
-	{
-		effect.Step();
-		return get<Animation>(effect.sprite.graphics).to_be_deleted;
-	}),
-				  Effects.end());
+	for (auto& effect : Effects) effect.Step();
+	std::erase_if(Effects, [](const Effect& effect) { return get<Animation>(effect.sprite.graphics).to_be_deleted; });
 }
 
 void Component::Star_System::Step_Ordnance()
 {
-	// Projectiles
-	Projectiles.erase(remove_if(Projectiles.begin(), Projectiles.end(),
-								[&](Projectile& projectile)
-	{
-		return projectile.Step();
-	}),
-					  Projectiles.end());
-
-	// Missiles
-	Missiles.erase(remove_if(Missiles.begin(), Missiles.end(),
-							 [&](Missile& missile)
-	{
-		return missile.Step();
-	}),
-				   Missiles.end());
-
-	// Beams
-	Beams.erase(remove_if(Beams.begin(), Beams.end(),
-						  [&](Beam& beam)
-	{
-		return beam.Step();
-	}),
-				Beams.end());
+	auto advance = [](auto& shots) {
+		for (auto& shot : shots) shot.expired = shot.Step();
+		std::erase_if(shots, [](const auto& shot) { return shot.expired; });
+	};
+	advance(Projectiles);
+	advance(Missiles);
+	advance(Beams);
 }
 
 // star system draw functions
@@ -1570,7 +1539,7 @@ void Entity::Draw()
 	{
 		if (holds_alternative<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon)) //polygon
 		{
-			vector<Vector2d> polygon = get<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon);
+			const auto& polygon = get<vector<Vector2d>>(c_collidable_ptr->radius_or_polygon);
 
 			vector<Vector2d> worldspace_polygon;
 			worldspace_polygon.reserve(polygon.size());

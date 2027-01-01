@@ -277,7 +277,7 @@ The R entries track follow-up changes, one per commit. Earlier fixes are identif
 - **Templates.** **R9 fixed.** The template supplies the optional icon and caches collision coordinates normalized against its own source dimensions. `construction_template` checks 2,500 maximum HP, 20 starting charge, crew, a custom icon and a 60 × 40 outline. New builds still start with one HP of work, as specified by G5.
 - **Weapons.** **R10 fixed.** Both creation paths use the grid balance. Cannon and missile reloads take 30 ticks and deal 10 damage per hit. The beam reloads in 480 ticks and deals 1 per hit tick. `local_combat` and `construction_lifecycle` verify damage and reloads.
 - **UI.** **R11 fixed.** G7 computes menu size at layout. User names and generated text are rendered literally. Each order has a stable tree ID. `order_labels` renders percent signs, identical commands and a changing state across ImGui frames.
-- **Per-tick work.** `ECS.h:537–555` emits exhaust even when stationary, provided the main sprite is active. The 100-ship grid produced 1,200 particles in the first tick. Decide whether idle thrust is intentional, then budget cosmetic work separately. In `ECS.h:860–907` separate advancing elements from removing expired ones so predicates only inspect state. Avoid copying collision polygons for debug outlines at lines 1616–1631.
+- **Per-tick work.** **R12 fixed.** Only active thrust emits exhaust and its light. Each system holds up to 12,000 particles. Effects, particles and ordnance advance before read-only expiry checks. Debug outlines read the original polygon. `exhaust_budget` covers 100 idle ships, saturation and expiry. `zoom_independent_combat` still checks different cosmetic loads.
 
 ### `Functions.h`
 

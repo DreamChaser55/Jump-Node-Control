@@ -442,6 +442,7 @@ public:
 	{}
 
 
+	bool expired = false;
 	bool Step(); // return true if projectile needs to be destroyed
 	void Enqueue() { sprite.Enqueue(); light.Enqueue(); }
 
@@ -490,6 +491,7 @@ public:
 		owning_system(owning_system_arg)
 	{}
 
+	bool expired = false;
 	bool Step(); // return true if missile needs to be destroyed
 	void Enqueue() { sprite.Enqueue(); light.Enqueue(); }
 };
@@ -526,6 +528,7 @@ public:
 	Beam()
 	{}
 
+	bool expired = false;
 	bool Step(); // return true if beam needs to be destroyed
 	void Enqueue() { muzzle_glow.Enqueue(); sprite.Enqueue(); light.Enqueue(); }
 };

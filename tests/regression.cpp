@@ -788,6 +788,10 @@ void zoom_independent_combat()
 		cosmetic_random.seed(1983275292);
 		const auto world_state = world_random;
 		shooter->c_drawable_ptr->prepare_sprite();
+		const auto cosmetics = cosmetic_random;
+		shooter->c_engines_ptr->Step();
+		CHECK(system->Particles.empty() && cosmetic_random == cosmetics);
+		shooter->c_engines_ptr->destination = Vector2d{10000, 0};
 		shooter->c_engines_ptr->Step();
 		auto ref = target->get_reference();
 		auto weapons = shooter->c_weapons_ptr;
@@ -1314,6 +1318,21 @@ void order_labels()
 	ImGui::DestroyContext();
 }
 
+void exhaust_budget()
+{
+	reset_test_world();
+	spawn_spacecraft_grid({0, 0}, 10);
+	auto& system = *Systems.front()->c_star_system_ptr;
+	for (auto ship : system.spacecraft_entity_ptrs) ship->c_engines_ptr->Step();
+	CHECK(system.Particles.empty());
+	auto engine = system.spacecraft_entity_ptrs.front()->c_engines_ptr;
+	engine->destination = Vector2d{50000, 0};
+	for (int i = 0; i < 1100; ++i) engine->Step();
+	CHECK(system.Particles.size() == 12000);
+	for (int i = 0; i < 10; ++i) system.Step_Particles();
+	CHECK(system.Particles.empty());
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1363,6 +1382,7 @@ int main() try
 	cancel_active_leaf();
 	construction_template();
 	order_labels();
+	exhaust_budget();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
