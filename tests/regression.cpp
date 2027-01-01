@@ -1533,6 +1533,19 @@ void rectangle_intersection()
 	CHECK(other.get_intersection_with_rect(box) == overlap);
 }
 
+void rectangle_bounds()
+{
+	const IntRect reversed{{10, 10}, {-10, -10}};
+	CHECK(reversed.contains_point({3, 4}) && !reversed.contains_point({10, 4}));
+	CHECK(reversed.intersects_line_segment({-2, 4}, {12, 4}));
+	CHECK(reversed.intersects_line_segment({10, 12}, {10, 5}));
+	CHECK(reversed.intersects_line_segment({10, 10}, {10, 10}));
+	CHECK(!reversed.intersects_line_segment({-1, 0}, {-1, 12}));
+	CHECK(!reversed.intersects_line_segment({4, -10}, {20, 1}));
+	CHECK(!reversed.intersects_rect({{12, 2}, {-2, 3}}));
+	CHECK(reversed.get_intersection_with_rect({{4, 4}, {-2, -2}}) == IntRect({2, 2}, {2, 2}));
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1594,6 +1607,7 @@ int main() try
 	annulus_sampling();
 	matrix_arithmetic();
 	rectangle_intersection();
+	rectangle_bounds();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
