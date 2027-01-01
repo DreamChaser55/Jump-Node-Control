@@ -156,6 +156,7 @@
       <Filter>Source Files\imgui</Filter>
     </None>
     <None Include="README.md" />
+    <None Include="ShaderInterface.hlsli" />
   </ItemGroup>
   <ItemGroup>
     <Natvis Include="imgui-master\imgui.natvis">

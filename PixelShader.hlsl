@@ -1,4 +1,4 @@
-#define MAX_LIGHTS 1024
+#include "ShaderInterface.hlsli"
 
 struct Light
 {
@@ -16,7 +16,7 @@ struct Light
 
 cbuffer PS_constant_buffer
 {
-	Light Lights[MAX_LIGHTS];
+	Light Lights[JNC_MAX_LIGHTS];
 	int4 number_of_active_lights; //only the first int is used, the rest is padding
 };
 
@@ -227,20 +227,6 @@ float4 texture_sample(int id, float2 texcoord)
 		break;
 	}
 }
-
-struct VS_OUTPUT
-{
-	int texture_ID : TEXID;
-	int lighting_mode : LIGHTING;
-	float2 position : POSITIONW;
-
-	float4 color : COLOR;
-
-	float2 uv_diffuse : UVDIFF;
-	float2 uv_glow : UVGLOW;
-
-	float4 SS_position : SV_POSITION;		// screen space position of the vertex: x, y, z-buffer, w-buffer
-};
 
 float dist_to_segment(float2 v, float2 w, float2 p)
 {

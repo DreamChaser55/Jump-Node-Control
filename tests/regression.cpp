@@ -874,8 +874,8 @@ void scene_snapshot()
 			CHECK(center(Drawing_Layers[int(Draw_Layer::Effects_Higher)].trianglelist_alpha) == 10);
 			CHECK(ship->c_collidable_ptr->point_collides({10, 0}));
 			CHECK(!ship->c_collidable_ptr->point_collides({0, 0}));
-			const auto& lights = PS_constant_buffer.Lights;
-			CHECK(std::any_of(lights.begin(), lights.begin() + number_of_active_lights, [](const Light_HLSL& light) {
+			const auto& lights = pixel_shader_constants.Lights;
+			CHECK(std::any_of(lights.begin(), lights.begin() + number_of_active_lights, [](const GpuLight& light) {
 				return light.type == float(Light_Type::tube) && light.position1.x == 10 && light.position2.x == 300;
 			}));
 		}
@@ -1445,6 +1445,20 @@ void unsupported_order()
 	CHECK(!attack.target.resolve() && attack.get_string() == label);
 }
 
+void shader_layout()
+{
+	auto blob = load_shader(runtime_root() / "Shaders" / "PixelShader.cso");
+	ComPtr<ID3D11ShaderReflection> reflection;
+	check_hresult(D3DReflect(blob->GetBufferPointer(), blob->GetBufferSize(), IID_PPV_ARGS(reflection.GetAddressOf())),
+		"Reflect pixel shader");
+	auto buffer = reflection->GetConstantBufferByName("PS_constant_buffer");
+	D3D11_SHADER_BUFFER_DESC desc{};
+	CHECK(SUCCEEDED(buffer->GetDesc(&desc)) && desc.Size == sizeof(PS_Constant_Buffer));
+	D3D11_SHADER_VARIABLE_DESC count{};
+	CHECK(SUCCEEDED(buffer->GetVariableByName("number_of_active_lights")->GetDesc(&count)));
+	CHECK(count.StartOffset == offsetof(PS_Constant_Buffer, number_of_active_lights));
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1501,6 +1515,7 @@ int main() try
 	debug_shortcuts();
 	unsupported_order();
 	run_math_tests();
+	shader_layout();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

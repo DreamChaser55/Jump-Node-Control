@@ -2,9 +2,11 @@
 
 #define NOMINMAX
 
-//constants
-constexpr int MAX_LIGHTS = 1024; // light limit, also change in PixelShader.hlsl;
-constexpr int TEXTURE_SLOTS = 32;
+#include <cstddef>
+#include "ShaderInterface.hlsli"
+
+constexpr int MAX_LIGHTS = JNC_MAX_LIGHTS;
+constexpr int TEXTURE_SLOTS = JNC_TEXTURE_SLOTS;
 // Larger queues are split at primitive boundaries by draw_vertex_batches.
 constexpr int max_quads_per_batch = 4096;
 constexpr double AU = 149597870700.0; // in meters;
@@ -156,7 +158,7 @@ enum class Draw_Layer
 // *** Classes declarations *** //
 
 class Vertex;
-class Light_HLSL;
+class GpuLight;
 class VS_Constant_Buffer;
 class PS_Constant_Buffer;
 class Camera;
@@ -1166,7 +1168,7 @@ void bind_textures()
 	D3D11_Device_Context->PSSetShaderResources(0, TEXTURE_SLOTS, slots.data());
 }
 
-class Light_HLSL final //members must be aligned to float4, otherwise padded
+class GpuLight final //members must be aligned to float4, otherwise padded
 {
 public:
 	XMFLOAT3 color;
@@ -1180,17 +1182,25 @@ public:
 	float type;
 	float padding;
 
-	Light_HLSL()
-	{}
 };
 
 class PS_Constant_Buffer final
 {
 public:
-	array<Light_HLSL, MAX_LIGHTS> Lights;
+	array<GpuLight, MAX_LIGHTS> Lights;
 	DirectX::XMINT4 number_of_active_lights; //only the first int is used, the rest is padding
 };
-PS_Constant_Buffer PS_constant_buffer;
+PS_Constant_Buffer pixel_shader_constants{};
+
+static_assert(sizeof(Vertex) == 48 && offsetof(Vertex, texture_ID) == 0 && offsetof(Vertex, lighting_mode) == 4);
+static_assert(offsetof(Vertex, position) == 8 && offsetof(Vertex, color) == 16);
+static_assert(offsetof(Vertex, uv_diffuse) == 32 && offsetof(Vertex, uv_glow) == 40);
+static_assert(sizeof(GpuLight) == 48 && offsetof(GpuLight, falloff_exp) == 12);
+static_assert(offsetof(GpuLight, position1) == 16 && offsetof(GpuLight, position2) == 24);
+static_assert(offsetof(GpuLight, direction) == 32 && offsetof(GpuLight, type) == 40);
+static_assert(offsetof(PS_Constant_Buffer, number_of_active_lights) == MAX_LIGHTS * sizeof(GpuLight));
+static_assert(sizeof(PS_Constant_Buffer) == MAX_LIGHTS * sizeof(GpuLight) + 16);
+static_assert(sizeof(PS_Constant_Buffer) <= D3D11_REQ_CONSTANT_BUFFER_ELEMENT_COUNT * 16);
 
 enum class Key_Event
 {
@@ -1610,13 +1620,13 @@ void Light::Enqueue()
 	{
 		if (number_of_active_lights < MAX_LIGHTS)
 		{
-			PS_constant_buffer.Lights[number_of_active_lights].position1 = XMFLOAT2(position1.x - camera.position.x, position1.y - camera.position.y);
-			PS_constant_buffer.Lights[number_of_active_lights].position2 = XMFLOAT2(position2.x - camera.position.x, position2.y - camera.position.y);
-			PS_constant_buffer.Lights[number_of_active_lights].direction = direction;
-			PS_constant_buffer.Lights[number_of_active_lights].cone_exp = cone_exp;
-			PS_constant_buffer.Lights[number_of_active_lights].color = XMFLOAT3(color.getR() * intensity, color.getG() * intensity, color.getB() * intensity);
-			PS_constant_buffer.Lights[number_of_active_lights].falloff_exp = falloff_exp;
-			PS_constant_buffer.Lights[number_of_active_lights].type = float(type);
+			pixel_shader_constants.Lights[number_of_active_lights].position1 = XMFLOAT2(position1.x - camera.position.x, position1.y - camera.position.y);
+			pixel_shader_constants.Lights[number_of_active_lights].position2 = XMFLOAT2(position2.x - camera.position.x, position2.y - camera.position.y);
+			pixel_shader_constants.Lights[number_of_active_lights].direction = direction;
+			pixel_shader_constants.Lights[number_of_active_lights].cone_exp = cone_exp;
+			pixel_shader_constants.Lights[number_of_active_lights].color = XMFLOAT3(color.getR() * intensity, color.getG() * intensity, color.getB() * intensity);
+			pixel_shader_constants.Lights[number_of_active_lights].falloff_exp = falloff_exp;
+			pixel_shader_constants.Lights[number_of_active_lights].type = float(type);
 
 			++number_of_active_lights;
 		}
@@ -2130,12 +2140,11 @@ void Render()
 
 	// Update and Set VS and PS Constant Buffers
 
-	// view-projection matrix identical to the projection matrix, since view matrix is fixed to identity matrix in a 2D game,
-	// so we pass the projection_matrix directly to VS Constant buffer
+	// CPU vertices are already camera-relative. The shader needs only the projection.
 	D3D11_Device_Context->UpdateSubresource(D3D11_VS_Constant_Buffer.Get(), 0, nullptr, &camera.projection_matrix, 0, 0);
 	D3D11_Device_Context->VSSetConstantBuffers(0, 1, D3D11_VS_Constant_Buffer.GetAddressOf());
 
-	D3D11_Device_Context->UpdateSubresource(D3D11_PS_Constant_Buffer.Get(), 0, nullptr, &PS_constant_buffer, 0, 0);
+	D3D11_Device_Context->UpdateSubresource(D3D11_PS_Constant_Buffer.Get(), 0, nullptr, &pixel_shader_constants, 0, 0);
 	D3D11_Device_Context->PSSetConstantBuffers(0, 1, D3D11_PS_Constant_Buffer.GetAddressOf());
 
 	number_of_active_lights = 0;

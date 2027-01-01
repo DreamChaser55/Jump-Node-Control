@@ -105,7 +105,7 @@
     <ClInclude Include="Matrix.h" />
     <ClInclude Include="Vector2.h" />
   </ItemGroup>
-  <ItemGroup Condition="'$(JncRegression)'!='true'">
+  <ItemGroup>
     <FxCompile Include="PixelShader.hlsl">
       <ShaderType>Pixel</ShaderType>
     </FxCompile>
@@ -116,6 +116,7 @@
   <ItemGroup>
     <None Include="imgui-master\imgui.natstepfilter" Condition="Exists('imgui-master\imgui.natstepfilter')" />
     <None Include="README.md" />
+    <None Include="ShaderInterface.hlsli" />
     <CopyFileToFolders Include="settings.json" />
     <CopyFileToFolders Include="stars.json" />
   </ItemGroup>

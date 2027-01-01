@@ -920,7 +920,7 @@ void DrawGUI()
 void Draw_Frame()
 {
 	enqueue_scene();
-	PS_constant_buffer.number_of_active_lights.x = number_of_active_lights;
+	pixel_shader_constants.number_of_active_lights.x = number_of_active_lights;
 	DrawGUI();
 
 	if (show_demo_window) ImGui::ShowDemoWindow(&show_demo_window);
