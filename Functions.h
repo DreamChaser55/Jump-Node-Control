@@ -278,17 +278,17 @@ string order_data::colonize::get_string() const
 
 void order_data::colonize::clear(Entity* parent_entity_arg)
 {
-	print(runtime("order_data::colonize::clear" + NEWL));
+	std::cout << "order_data::colonize::clear" + NEWL;
 }
 
 void order_data::colonize::execute(Entity* parent_entity_arg)
 {
-	print(runtime("order_data::colonize::execute" + NEWL));
+	std::cout << "order_data::colonize::execute" + NEWL;
 }
 
 bool order_data::colonize::is_finished(Entity* parent_entity_arg) const
 {
-	print(runtime("order_data::colonize::is_finished" + NEWL));
+	std::cout << "order_data::colonize::is_finished" + NEWL;
 	return false;
 }
 
@@ -306,7 +306,7 @@ void order_data::construct::execute(Entity* parent_entity_arg)
 	if (construction_started) return;
 	auto builder = parent_entity_arg->c_constructor_ptr;
 	construction_started = builder && builder->Build(entity_template, location);
-	if (!construction_started) print("Construction request rejected.\n");
+	if (!construction_started) std::cout << "Construction request rejected.\n";
 }
 
 bool order_data::construct::is_finished(Entity* parent_entity_arg) const
@@ -693,7 +693,7 @@ void spawn_spacecraft()
 void SpawnEntities()
 {
 	// *** Spawn Entities *** //
-	print(runtime(NEWL + "Spawning entities: " + NEWL));
+	std::cout << NEWL + "Spawning entities: " + NEWL;
 
 	double gal_size = system_radius * 4.5 * sqrt(max(num_of_systems, 5));
 	galaxy_size.x = gal_size;
@@ -752,7 +752,7 @@ void SpawnEntities()
 
 void Initialize_game()
 {
-	print(runtime(NEWL + "Initialize_game()" + NEWL));
+	std::cout << NEWL + "Initialize_game()" + NEWL;
 
 	if (!IMGUI_CHECKVERSION() || !ImGui::CreateContext())
 		throw std::runtime_error("ImGui context initialization failed");
@@ -1023,7 +1023,7 @@ void DrawGUI()
 					else // context menu on empty space
 					{
 						const auto context_world_position = Context_Menu::world_position;
-						string context_menu_string = format(runtime("Empty space:" + NEWL + "{:.1f}" + NEWL + "{:.1f}"),
+						string context_menu_string = format("Empty space:\n{:.1f}\n{:.1f}",
 															context_world_position.x,
 															context_world_position.y);
 
@@ -1361,7 +1361,7 @@ void Process_Keyboard_Input()
 	{
 		if (!find_system_at(mouse.world_position))
 		{
-			print("Construction requires a location inside a star system.\n");
+			std::cout << "Construction requires a location inside a star system.\n";
 			return;
 		}
 		for (Entity* selected_entity : selection.selected_entities_ptrs)
@@ -1646,7 +1646,7 @@ void spawn_systems()
 		}
 	}
 
-	print(runtime("	Spawning systems finished. Final # of System entities: " + to_string(system_entity_ptrs.size()) + NEWL));
+	std::cout << "	Spawning systems finished. Final # of System entities: " + to_string(system_entity_ptrs.size()) + NEWL;
 }
 
 void spawn_celestial_bodies()

@@ -21,6 +21,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="DirectXTK-main\Src\WICTextureLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\regression.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="Main.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -116,7 +122,5 @@
     <Natvis Include="imgui-master\imgui.natvis">
       <Filter>Source Files\imgui</Filter>
     </Natvis>
-    <Natvis Include="BoostCircularBuffer.natvis" />
-    <Natvis Include="BoostVariant.natvis" />
   </ItemGroup>
 </Project>

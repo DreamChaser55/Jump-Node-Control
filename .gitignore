@@ -1,0 +1,33 @@
+# Visual Studio and MSBuild outputs
+.vs/
+Bin/
+Intermediate/
+Shaders/
+*.VC.db
+*.vcxproj.user
+*.pdb
+*.pch
+*.obj
+*.tlog
+
+# Local copies of obsolete libraries and the generated fmt build tree
+/FW1FontWrapper-1.1/
+/fmt11.1.1/
+/BoostCircularBuffer.natvis
+/BoostVariant.natvis
+
+# The application only uses the WIC subset of the DirectX Tool Kit checkout.
+/DirectXTK-main/*
+!/DirectXTK-main/LICENSE
+!/DirectXTK-main/Inc/
+!/DirectXTK-main/Src/
+/DirectXTK-main/Inc/*
+!/DirectXTK-main/Inc/WICTextureLoader.h
+!/DirectXTK-main/Inc/DDSTextureLoader.h
+!/DirectXTK-main/Inc/DirectXHelpers.h
+/DirectXTK-main/Src/*
+!/DirectXTK-main/Src/WICTextureLoader.cpp
+!/DirectXTK-main/Src/pch.h
+!/DirectXTK-main/Src/LoaderHelpers.h
+!/DirectXTK-main/Src/PlatformHelpers.h
+!/DirectXTK-main/Src/DDS.h

@@ -1119,6 +1119,8 @@ void camera_picking()
 
 int main() try
 {
+	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
+	Application_Lifetime suite;
 	screen_resolution = {1280, 720};
 	camera.position = {-4 * AU, -4 * AU};
 	camera.refresh();

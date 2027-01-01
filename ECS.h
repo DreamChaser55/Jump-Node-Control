@@ -1,6 +1,6 @@
 #include <typeinfo>
 #include <limits>
-#include <D:\Programming\CPP\Sources\plf_colony-master\plf_colony.h>
+#include <plf_colony/plf_colony.h>
 #include "Classes.h"
 
 using plf::colony;
@@ -244,7 +244,7 @@ namespace Component // add new component here
 		bool under_construction = false;
 		float construction_progress = 0;
 		bool operational() const { return !under_construction && !is_destroyed(); }
-		deque<Order> Orders;
+		std::deque<Order> Orders;
 		Order* current_order = nullptr;
 
 		Spacecraft(Entity* parent_entity_ptr_arg,

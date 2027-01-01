@@ -14,23 +14,28 @@ An early prototype for a real-time two-dimensional 4X space strategy game with a
 - **Data-Driven Content:** Engine settings and star names are defined in JSON for easy modding and extension.
 - **Entity Templates:** Add new ship types or weapons via entity templates.
 
-### Prerequisites
+## Building on Windows
 
-- Visual Studio 2022
-- Windows 10/11
-- DirectX 11 SDK
-- [Boost](https://www.boost.org/)
-- [FMT](https://fmt.dev/)
-- [RapidJSON](https://rapidjson.org/)
-- [ImGui](https://github.com/ocornut/imgui)
-- [DirectXTK](https://github.com/microsoft/DirectXTK)
+1. Install Visual Studio 2022 with **Desktop development with C++**, the MSVC v143 x64 tools and a Windows 10 or 11 SDK with the FXC shader compiler.
+2. Clone the repository and open `DirectX_Game.sln`. Select **x64** and **Debug**, **Profile** or **Release**.
+3. Choose **Build Solution**. The executable is `Bin\<Configuration>\DirectX_Game_<Configuration>.exe`.
 
-### Building
+The equivalent command in a Visual Studio Developer PowerShell is `msbuild DirectX_Game.sln /p:Platform=x64 /p:Configuration=Release`.
 
-1. Clone the repository.
-2. Open `DirectX_Game.vcxproj` in Visual Studio 2022.
-3. Ensure all library dependencies are available and paths are set in project properties.
-4. Build the solution.
+### Dependencies
+
+Git pins the source snapshots in the checkout. The solution builds offline without additional package installs, sibling projects or changes to Visual Studio paths.
+
+| Directory | Source included |
+| --- | --- |
+| `imgui-master/` | [Dear ImGui](https://github.com/ocornut/imgui) 1.91.6 WIP, including the Win32 and D3D11 backends. Its debugger files are optional. |
+| `DirectXTK-main/` | [DirectX Tool Kit](https://github.com/microsoft/DirectXTK) WIC texture loader and the headers it uses. |
+| `third_party/rapidjson/` | [RapidJSON](https://github.com/Tencent/rapidjson) 1.1.0 headers. |
+| `third_party/plf_colony/` | [PLF Colony](https://github.com/mattreecebentley/plf_colony) 2024 header. |
+
+### Regression tests
+
+From PowerShell in the repository root, run `.\tests\run.ps1` for Release or `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild` for all configurations. The script finds MSBuild, builds the game and shaders, then builds and runs the test program in `Bin\Tests\<Configuration>`. The graphics tests use the Direct3D WARP software renderer.
 
 ### Running
 
@@ -55,4 +60,4 @@ An early prototype for a real-time two-dimensional 4X space strategy game with a
 
 ## License
 
-All content and source code for this game are subject to the terms of the MIT License.
+The game source is available under the [MIT License](LICENSE). Third-party sources retain their respective licenses and notices in the directories listed above.

@@ -6,20 +6,10 @@
 #include <string>
 #include <random>
 #include <vector>
-#include <boost/circular_buffer.hpp>
+#include <deque>
+#include <format>
+#include <iostream>
 #include <numeric>
-
-#include <D:\Programming\CPP\Sources\fmt-master11.1.1\include\fmt\core.h>
-#include <D:\Programming\CPP\Sources\fmt-master11.1.1\include\fmt\ranges.h>
-#include <D:\Programming\CPP\Sources\fmt-master11.1.1\include\fmt\format.h>
-
-#ifdef BUILD_CONFIG_DEBUG
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\fmt11.1.1\\Debug\\fmtd.lib")
-#elif BUILD_CONFIG_PROFILE
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\fmt11.1.1\\RelWithDebInfo\\fmt.lib")
-#elif BUILD_CONFIG_RELEASE
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\fmt11.1.1\\Release\\fmt.lib")
-#endif
 
 #define NEWL std::string("\n")
 
@@ -29,9 +19,7 @@ using std::chrono::high_resolution_clock;
 using std::chrono::nanoseconds;
 using std::chrono::microseconds;
 using std::chrono::duration_cast;
-using fmt::print;
-using fmt::format;
-using fmt::runtime;
+using std::format;
 
 class Benchmark_Timer
 {
@@ -48,7 +36,7 @@ public:
 	void benchmark_end(string label) const
 	{
 		auto elapsed = duration_cast<microseconds>(clock.now() - benchmark_start_time);
-		print(runtime(label + " - time (us): {}" + NEWL), elapsed.count());
+		std::cout << label << " - time (us): " << elapsed.count() << '\n';
 	}
 };
 
@@ -103,7 +91,7 @@ class Moving_average_timer
 {
 public:
 	Stopwatch stopwatch;
-	boost::circular_buffer<nanoseconds> buffer{100};
+	std::deque<nanoseconds> buffer;
 
 	void start()
 	{
@@ -112,13 +100,14 @@ public:
 
 	void end()
 	{
+		if (buffer.size() == 100) buffer.pop_front();
 		buffer.push_back(stopwatch.restart());
 	}
 
 	nanoseconds get_moving_average()
 	{
 		nanoseconds sum = std::accumulate(buffer.begin(), buffer.end(), nanoseconds());
-		return sum / buffer.size();
+		return buffer.empty() ? nanoseconds::zero() : sum / static_cast<int64_t>(buffer.size());
 	}
 };
 

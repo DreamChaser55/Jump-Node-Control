@@ -28,7 +28,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 		InitializeDirect3d11App();
 		Initialize_game();
 
-		print(runtime(NEWL + NEWL + "*** Entering main loop.. ***" + NEWL));
+		std::cout << NEWL + NEWL + "*** Entering main loop.. ***" + NEWL;
 		Simulation_Clock simulation;
 		auto previous = std::chrono::steady_clock::now();
 		while (drain_window_messages())
@@ -64,7 +64,7 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 			Draw_Frame();
 			Render();
 		}
-		print(runtime(NEWL + "*** Main loop terminated. ***" + NEWL));
+		std::cout << NEWL + "*** Main loop terminated. ***" + NEWL;
 		return EXIT_SUCCESS;
 	}
 	catch (const std::exception& error)

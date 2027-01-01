@@ -408,7 +408,7 @@ public:
 		order_data::colonize,
 		order_data::attack
 			> data;
-	deque<Order> Suborders;
+	std::vector<Order> Suborders;
 
 	template <typename T>
 	Order(const Order_Type type_a, T variant_arg) : type(type_a), data(variant_arg)

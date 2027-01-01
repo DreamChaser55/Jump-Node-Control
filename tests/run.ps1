@@ -1,25 +1,44 @@
-# Run from a Visual Studio x64 developer shell with the game dependencies installed.
+# Build the application and its regression harness with the same project settings.
 param(
-    [string]$ImGuiDir = (Join-Path $PSScriptRoot '..\imgui-master'),
-    [string]$BoostDir = 'D:\Programming\CPP\Sources\boost'
+    [ValidateSet('Debug', 'Profile', 'Release')]
+    [string[]]$Configuration = @('Release'),
+    [switch]$Rebuild
 )
 
 $ErrorActionPreference = 'Stop'
-$ImGuiDir = (Resolve-Path -LiteralPath $ImGuiDir).Path
-$imguiSources = 'imgui', 'imgui_demo', 'imgui_draw', 'imgui_impl_dx11', 'imgui_impl_win32', 'imgui_tables', 'imgui_widgets' |
-    ForEach-Object { Join-Path $ImGuiDir "$_.cpp" }
-$build = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("jnc-tests-" + [guid]::NewGuid()))
-Push-Location -LiteralPath $build.FullName
-try {
-    & cl.exe /nologo /std:c++20 /utf-8 /EHsc /MT /MP4 /DBUILD_CONFIG_RELEASE /DUNICODE /D_UNICODE /D_SILENCE_CXX17_OLD_ALLOCATOR_MEMBERS_DEPRECATION_WARNING /wd4244 /wd4267 /wd4305 "/I$BoostDir" "/I$(Split-Path -Parent $ImGuiDir)" "$PSScriptRoot\regression.cpp" @imguiSources /Fe:regression.exe /link /SUBSYSTEM:CONSOLE user32.lib gdi32.lib ole32.lib shell32.lib imm32.lib
-    if ($LASTEXITCODE -ne 0) { throw 'Regression build failed' }
-    Copy-Item -LiteralPath "$PSScriptRoot\..\settings.json", "$PSScriptRoot\..\stars.json" -Destination $build.FullName
-    & .\regression.exe
-    if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed' }
+$root = Split-Path -Parent $PSScriptRoot
+$vswhere = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio\Installer\vswhere.exe'
+$msbuild = if (Test-Path -LiteralPath $vswhere) {
+    & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild\Current\Bin\MSBuild.exe' |
+        Select-Object -First 1
 }
-finally {
-    Pop-Location
-    # Delete only the compiler output files in this run's private directory.
-    Get-ChildItem -LiteralPath $build.FullName -File | Remove-Item
-    Remove-Item -LiteralPath $build.FullName
+if (!$msbuild) { $msbuild = (Get-Command MSBuild.exe -ErrorAction SilentlyContinue).Source }
+if (!$msbuild) { throw 'Install Visual Studio 2022 with the Desktop development with C++ workload.' }
+
+function Build-Jnc([string]$Config, [bool]$Regression) {
+    $target = if ($Rebuild) { 'Rebuild' } else { 'Build' }
+    & $msbuild "$root\DirectX_Game.sln" /nologo /v:minimal /clp:ErrorsOnly "/t:$target" "/p:Configuration=$Config" /p:Platform=x64 "/p:JncRegression=$Regression"
+    if ($LASTEXITCODE -ne 0) { throw "$Config build failed (JncRegression=$Regression)" }
+}
+
+foreach ($config in $Configuration) {
+    Write-Host "Building and testing x64 $config"
+    Build-Jnc $config $false
+    $game = "$root\Bin\$config\DirectX_Game_$config.exe"
+    foreach ($output in $game, "$root\Shaders\$config\PixelShader_$config.cso", "$root\Shaders\$config\VertexShader_$config.cso") {
+        if (!(Test-Path -LiteralPath $output -PathType Leaf)) { throw "Missing build output $output" }
+    }
+    Build-Jnc $config $true
+    $work = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ("jnc-tests-" + [guid]::NewGuid()))
+    Push-Location -LiteralPath $work.FullName
+    try {
+        Copy-Item -LiteralPath "$root\settings.json", "$root\stars.json" -Destination $work.FullName
+        & "$root\Bin\Tests\$config\JNC_Regression.exe"
+        if ($LASTEXITCODE -ne 0) { throw "$config regression tests failed with exit code $LASTEXITCODE" }
+    }
+    finally {
+        Pop-Location
+        Get-ChildItem -LiteralPath $work.FullName -File | Remove-Item
+        Remove-Item -LiteralPath $work.FullName
+    }
 }

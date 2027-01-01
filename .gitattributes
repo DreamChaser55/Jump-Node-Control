@@ -1,0 +1,6 @@
+# Keep upstream whitespace intact when checking patches.
+imgui-master/** text eol=lf -whitespace linguist-vendored
+DirectXTK-main/** text eol=lf -whitespace linguist-vendored
+third_party/** text eol=lf -whitespace linguist-vendored
+*.png binary
+*.ttf binary

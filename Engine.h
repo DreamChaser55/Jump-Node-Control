@@ -28,9 +28,6 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <cstring>
 #include <variant>
 
-//boost
-#include <boost\container\deque.hpp> // must be boost::deque, std::deque does not allow incomplete types which are required for deque<Order> Order::Suborders
-
 //directx
 #include <d3d11.h>
 #include <wrl/client.h>
@@ -40,9 +37,8 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <DirectXMath.h>
 #include <tchar.h>
 
-#include <D:\Programming\CPP\VS_Solutions\DirectXTK-main\Inc\WICTextureLoader.h>
-#include <D:\Programming\CPP\VS_Solutions\FW1FontWrapper-1.1\Source\FW1FontWrapper.h>
-#include <D:\Programming\CPP\Sources\rapidjson-master\include\rapidjson\document.h>
+#include <WICTextureLoader.h>
+#include <rapidjson/document.h>
 
 // Rect
 #include "Rect.h"
@@ -51,23 +47,6 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include "imgui-master\imgui.h"
 #include "imgui-master\imgui_impl_win32.h"
 #include "imgui-master\imgui_impl_dx11.h"
-
-// Link libraries (alternative to Properties->Linker->Input->Additional dependencies)
-#pragma comment(lib, "d3d11.lib")
-#pragma comment(lib, "dinput8.lib")
-#pragma comment(lib, "dxguid.lib")
-#pragma comment(lib, "d3dcompiler.lib")
-
-#ifdef BUILD_CONFIG_DEBUG
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\FW1FontWrapper-1.1\\Bin\\Debug\\FW1FontWrapper_Debug.lib")
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\DirectXTK-main\\Bin\\Desktop_2022\\x64\\Debug\\DirectXTK.lib")
-#elif BUILD_CONFIG_PROFILE
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\FW1FontWrapper-1.1\\Bin\\Profile\\FW1FontWrapper_Profile.lib")
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\DirectXTK-main\\Bin\\Desktop_2022\\x64\\Profile\\DirectXTK.lib")
-#elif BUILD_CONFIG_RELEASE
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\FW1FontWrapper-1.1\\Bin\\Release\\FW1FontWrapper_Release.lib")
-	#pragma comment (lib, "D:\\Programming\\CPP\\VS_Solutions\\DirectXTK-main\\Bin\\Desktop_2022\\x64\\Release\\DirectXTK.lib")
-#endif
 
 using std::vector;
 using std::array;
@@ -85,8 +64,6 @@ using std::optional;
 using std::clamp;
 using std::variant;
 using std::holds_alternative;
-
-using boost::container::deque;
 
 using DirectX::XMFLOAT4;
 using DirectX::XMFLOAT3;
@@ -120,12 +97,11 @@ ComPtr<ID3D11SamplerState> TextureSamplerState;
 ComPtr<ID3D11Buffer> VertexBuffer;
 ComPtr<ID3D11Buffer> IndexBuffer;
 ComPtr<IDirectInput8> DirectInput;
-ComPtr<IFW1FontWrapper> pFontWrapper;
 
 void check_hresult(HRESULT result, std::string_view operation)
 {
 	if (FAILED(result))
-		throw std::runtime_error(fmt::format("{} failed (HRESULT 0x{:08X})", operation, static_cast<unsigned>(result)));
+		throw std::runtime_error(std::format("{} failed (HRESULT 0x{:08X})", operation, static_cast<unsigned>(result)));
 }
 
 void check_win32(BOOL success, const char* operation)
@@ -133,7 +109,7 @@ void check_win32(BOOL success, const char* operation)
 	if (!success)
 	{
 		const auto code = GetLastError();
-		throw std::runtime_error(fmt::format("{} failed (Win32 error {})", operation, code));
+		throw std::runtime_error(std::format("{} failed (Win32 error {})", operation, code));
 	}
 }
 
@@ -209,7 +185,6 @@ void Draw_Frame();
 void Render();
 void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
-wstring string_to_wstring(const string& input);
 string wstring_to_string(const wstring& input);
 Vector2d WorldToSpriteCoords(const Vector2d& point, Sprite& sprite);
 Vector2d SpriteToWorldCoords(const Vector2d& point, Sprite& sprite);
@@ -220,7 +195,6 @@ void spawn_systems();
 void Parse_data();
 void spawn_celestial_bodies();
 void DrawGUI();
-void draw_deferred_strings();
 
 // *** Variables declarations *** //
 
@@ -253,7 +227,7 @@ struct Frame_Pacing
 };
 Frame_Pacing frame_pacing;
 nanoseconds average_frame_time;
-boost::circular_buffer<nanoseconds> past_frametimes{60};
+std::deque<nanoseconds> past_frametimes;
 
 int num_of_systems;
 Vector2d galaxy_size; //determined dynamically based on num_of_systems
@@ -315,7 +289,7 @@ public:
 
 	inline void print_rgba() const
 	{
-		print(runtime("R:{}, G:{}, B:{}, A:{}" + NEWL), r, g, b, a);
+		std::cout << format("R:{}, G:{}, B:{}, A:{}\n", r, g, b, a);
 	}
 
 private:
@@ -928,13 +902,6 @@ public:
 	void Enqueue();
 };
 
-//color code for use in Deferred String color
-unsigned long get_string_color(int a, int b, int g, int r)
-{
-	return ((a & 0xff) << 24) + ((b & 0xff) << 16) + ((g & 0xff) << 8)
-		+ (r & 0xff);
-}
-
 class Particle
 {
 public:
@@ -980,32 +947,6 @@ public:
 
 	void Step();
 };
-
-class Deferred_String
-{
-public:
-	wstring str;
-	float font_size;
-	Vector2f screen_position;
-	unsigned int color = 0xff66cd00;
-
-	Deferred_String(wstring str_arg,
-					float font_size_arg,
-					Vector2f screen_position_arg,
-					unsigned int color_arg) :
-		str(str_arg),
-		font_size(font_size_arg),
-		screen_position(screen_position_arg),
-		color(color_arg)
-	{}
-};
-
-vector<Deferred_String> strings_to_draw;
-
-void draw_string_deferred(string& str, float font_size, float screen_pos_x, float screen_pos_y, unsigned int color = 0xff66cd00)
-{
-	strings_to_draw.emplace_back(string_to_wstring(str), font_size, Vector2f(screen_pos_x, screen_pos_y), color);
-}
 
 class Vertex final
 {
@@ -1412,17 +1353,11 @@ void Print_DX_Matrix(const XMMATRIX& m, const int decimals)
 	{
 		for (int j = 0; j < 4; ++j)
 		{
-			print("{:.{}}", XMVectorGetByIndex(m.r[i], j), decimals);
-			print("  ");
+			std::cout << format("{:.{}}", XMVectorGetByIndex(m.r[i], j), decimals);
+			std::cout << "  ";
 		}
-		print(NEWL);
+		std::cout << NEWL;
 	}
-}
-
-// string to wstring
-wstring string_to_wstring(const string& input)
-{
-	return wstring(input.begin(), input.end());
 }
 
 // wstring to string
@@ -1896,10 +1831,6 @@ void Light::Enqueue()
 
 			++number_of_active_lights;
 		}
-		//else
-		//{
-		//	print("WARNING: too many lights! Some wont be rendered. Light limit:{}" + NEWL, MAX_LIGHTS);
-		//}
 	}
 }
 
@@ -2193,11 +2124,6 @@ void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_dev
 	// Set our Render Target
 	D3D11_Device_Context->OMSetRenderTargets(1, BackBuffer_RTV.GetAddressOf(), NULL); //depth-stencil view is NULL
 	D3D11_Device_Context->RSSetState(NonecullMode.Get()); //No Culling
-
-	ComPtr<IFW1Factory> factory;
-	check_hresult(FW1CreateFactory(FW1_VERSION, factory.GetAddressOf()), "FW1CreateFactory");
-	check_hresult(factory->CreateFontWrapper(D3D11_Device.Get(), L"Arial", pFontWrapper.GetAddressOf()),
-		"CreateFontWrapper");
 }
 
 string read_from_file(string path)
@@ -2207,7 +2133,7 @@ string read_from_file(string path)
 	ifstream myfilein(path);
 	if (myfilein.is_open())
 	{
-		print(runtime(path + " successfully opened." + NEWL));
+		std::cout << path + " successfully opened." + NEWL;
 		string line;
 		while (getline(myfilein, line))
 		{
@@ -2216,7 +2142,7 @@ string read_from_file(string path)
 		}
 		myfilein.close();
 	}
-	else { print(runtime("Unable to open " + path + "!!!" + NEWL)); }
+	else { std::cout << "Unable to open " + path + "!!!" + NEWL; }
 
 	return text;
 }
@@ -2242,7 +2168,7 @@ void Load_Texture_Atlas(string name, LPCWSTR texture_path, string json_path)
 		throw std::runtime_error("Invalid atlas size in " + json_path);
 
 	Texture_Atlases.emplace_back(next_texture_slot(), name, texture_path, Vector2i{texture_width, texture_height});
-	print(runtime("Loaded texture atlas: " + name + NEWL));
+	std::cout << "Loaded texture atlas: " + name + NEWL;
 
 	// get texture subrects
 	auto subrect_array = document["frames"].GetArray();
@@ -2275,7 +2201,7 @@ void Load_Texture_Animated(string name, LPCWSTR texture_path,
 						   Vector2i frame_dimensions_arg, bool animated_arg)
 {
 	Animated_Textures.emplace_back(next_texture_slot(), name, texture_path, dimensions_arg, last_frame_index_arg, animation_speed_arg, frame_dimensions_arg);
-	print(runtime("Loaded animated texture: " + name + NEWL));
+	std::cout << "Loaded animated texture: " + name + NEWL;
 
 	Animations.emplace_back(&Animated_Textures.back(), animated_arg);
 	name_animation_map[name] = &Animations.back();
@@ -2283,7 +2209,7 @@ void Load_Texture_Animated(string name, LPCWSTR texture_path,
 
 void LoadResources()
 {
-	print(runtime("Loading textures..." + NEWL));
+	std::cout << "Loading textures..." + NEWL;
 
 	Load_Texture_Atlas("texture_atlas_1", L"Textures//texture_atlas_1.png", "Textures//texture_atlas_1.json"); // texture1 atlas
 
@@ -2306,7 +2232,7 @@ void LoadResources()
 			throw std::runtime_error(string("Missing atlas region ") + region);
 	}
 	bind_textures();
-	print(runtime(NEWL));
+	std::cout << NEWL;
 }
 
 // Each stage can fail independently. Shut down only completed stages, in dependency order.
@@ -2332,7 +2258,6 @@ void CleanUp()
 	Texture_Atlases.clear();
 	Animated_Textures.clear();
 
-	pFontWrapper.Reset();
 	BackBuffer_RTV.Reset();
 	VertexBuffer.Reset();
 	IndexBuffer.Reset();
@@ -2445,18 +2370,6 @@ void Parse_data()
 	parse_game_data(read_from_file("settings.json"), read_from_file("stars.json"));
 }
 
-void draw_deferred_strings()
-{
-	for (Deferred_String& defstr : strings_to_draw)
-	{
-		pFontWrapper->DrawString(D3D11_Device_Context.Get(),
-								 defstr.str.c_str(),
-								 defstr.font_size, defstr.screen_position.x, defstr.screen_position.y, defstr.color, FW1_RESTORESTATE);
-	}
-
-	strings_to_draw.clear();
-}
-
 void Render()
 {
 	// Clearing the render target is commented out because it is unnecessary, since we overwrite it entirely during rendering
@@ -2480,8 +2393,6 @@ void Render()
 		layer.Draw();
 	}
 
-	draw_deferred_strings();
-
 	ImGui::Render();
 	ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
@@ -2503,6 +2414,7 @@ void Render()
 			(frame_time < frame_pacing.interval);
 	}
 
+	if (past_frametimes.size() == 60) past_frametimes.pop_front();
 	past_frametimes.push_back(Stopwatch_FPS_limit.restart());
 
 	if (Second.get_elapsed_time().count() > NS_IN_SEC / 2)

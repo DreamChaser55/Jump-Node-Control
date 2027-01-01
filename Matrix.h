@@ -218,14 +218,14 @@ public:
 		{
 			for (int j = 0; j < 3; ++j)
 			{
-				print("{}  ", matrix[i][j]);
+				std::cout << matrix[i][j] << "  ";
 				if (j == 2)
 				{
-					print(NEWL);
+					std::cout << NEWL;
 				}
 			}
 		}
-		print(NEWL);
+		std::cout << NEWL;
 	}
 };
 

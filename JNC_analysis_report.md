@@ -2,18 +2,17 @@
 
 The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. All 7 gameplay and rendering issues are also fixed, each in a separate commit on the same branch. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. All 7 gameplay and rendering issues are also fixed, each in a separate commit on the same branch. B1 is fixed. B2 remains open.
 
 ## Verification after the fixes
 
 - All 19 regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
 - At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 162 damage in both views. The scene test checked queued vertex positions and lights before GPU submission.
 - The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
-- The Release suite also passed with MSVC AddressSanitizer. Extra container annotations for `std::string` and `std::vector` were disabled to match the prebuilt FW1FontWrapper and DirectXTK libraries.
-- All three application configurations compiled and linked directly with MSVC 14.44, local dependencies and ImGui 1.91.6 WIP, using `/Z7` and `/DEBUG:NONE`. The Debug linker issued LNK4075 for the prebuilt FW1FontWrapper library's Edit and Continue setting. The stock solution still has the external path requirements in B1.
-- The graphics tests used Direct3D WARP, generated atlas files and real buffer readback. The missing `Textures/` directory still prevents checking the shipped artwork or running the game end to end.
+- The earlier H and G Release suite also passed under MSVC AddressSanitizer with the prebuilt dependencies. The B1 build was verified separately using MSBuild with the checked-in sources.
+- A clean copy of the B1 Git index in a path containing spaces built both shaders, the game and the regression executable with Visual Studio 2022 and the Windows 10.0.26100 SDK. All 19 groups passed in x64 Debug, Profile and Release without external project paths, extra include settings, debugger visualizers or the texture pack.
 
-To rerun the Release suite, open an x64 Visual Studio developer PowerShell in the project root and run `.\tests\run.ps1`. Supply `-ImGuiDir` for an external `imgui-master` directory and `-BoostDir` for a different Boost include root. The game headers still require the other paths listed in B1. The runner builds in a temporary directory, copies both JSON files, runs the checks and removes its outputs.
+To repeat the build and tests from PowerShell in the repository root, run `.\tests\run.ps1 -Configuration Debug,Profile,Release -Rebuild`. Omitting `-Configuration` runs Release only. The runner finds MSBuild and keeps the generated fixtures in a temporary directory.
 
 ## Original priorities
 
@@ -32,7 +31,7 @@ Two failures stand out in the simulation. A destroyed ship can leave a live beam
 
 ## Verification
 
-The following checks describe the original checkout before the H and G fixes.
+The following checks describe the original checkout before the H, G and B fixes.
 
 I read the README first and traced startup, input, order execution, collision, combat, component deletion and rendering through the source. The original snapshot had no tracked test suite. I used Visual Studio 2022, MSVC 14.44, the Windows 10.0.26100 SDK, FXC, and temporary C++20 console programs. Build outputs and test fixtures were kept outside the checkout.
 
@@ -53,9 +52,13 @@ I read the README first and traced startup, input, order execution, collision, c
 
 ### B1 · The repository depends on a particular workstation
 
+**Fixed in B1.** `DirectX_Game.sln` now builds one x64 project with shared settings for all configurations. The repository pins source snapshots of ImGui and its backends, the DirectXTK WIC loader, RapidJSON and PLF Colony. C++20 formatting and standard containers replace fmt and Boost. The unused FW1FontWrapper renderer and obsolete project references have been removed. The ImGui debugger files are optional.
+
+**Regression coverage.** `tests/run.ps1` builds the game, checks both compiled shaders and builds the tests through the same solution in a separate output directory. Running the optimized tests exposed a COM lifetime problem between graphics fixtures. The suite keeps COM initialized while DirectXTK reuses its cached WIC factory. The build instructions and source inventory are in `README.md`.
+
 **Reproduced.** `DirectX_Game.sln:6–27` expects sibling projects for FW1FontWrapper, DirectXTK and fmt. `DirectX_Game.vcxproj:62–90,244–265,296–305` expects a specific ImGui directory layout, two Boost visualizers and machine-specific directories. `Engine.h:35–61`, `Utilities.h:7–20` and `ECS.h:2` embed absolute header or library paths. Changing the Visual Studio include paths alone cannot redirect absolute includes. `README.md:17–34` omits FW1FontWrapper and PLF Colony and mixes opening a project with building a solution.
 
-**Fix.** Choose one supported build entry point. Pin the dependencies and describe how to obtain them, including ImGui's backend sources. Use project-relative includes, project references or a shared property sheet for all three configurations. Make debugger visualizers optional. A fresh checkout on a machine without the author's directory layout should compile from the documented steps.
+**Original recommendation.** Choose one supported build entry point. Pin the dependencies and describe how to obtain them, including ImGui's backend sources. Use project-relative includes, project references or a shared property sheet for all three configurations. Make debugger visualizers optional. A fresh checkout on a machine without the author's directory layout should compile from the documented steps.
 
 ### B2 · Linking still leaves launch-time files missing
 
