@@ -695,6 +695,7 @@ void install_test_regions()
 	static Texture_Atlas_Subrect region{nullptr, {0, 0}, {1, 1}};
 	for (const char* name : required_atlas_regions)
 		name_texture_atlas_subrect_map.emplace(name, &region);
+	entityTemplateMap["GTSC Faustus"] = make_faustus_template();
 }
 
 void reset_test_world()
@@ -1354,6 +1355,29 @@ void fleet_command()
 	keyboard.Key_A.key_event = Key_Event::None;
 }
 
+void ship_parity()
+{
+	reset_test_world();
+	spawn_spacecraft_grid({0, 0}, 6);
+	auto& ships = Systems.front()->c_star_system_ptr->spacecraft_entity_ptrs;
+	auto grid = ships.front();
+	CHECK(!grid->c_jump_inhibition_field_ptr && ships.back()->c_jump_inhibition_field_ptr->active);
+	auto builder = grid->c_constructor_ptr;
+	CHECK(builder->Build("GTSC Faustus", {8000, 0}));
+	auto hull = builder->build_target.resolve();
+	CHECK(hull->c_jump_inhibition_field_ptr && !hull->c_jump_inhibition_field_ptr->active);
+	builder->construction_speed_multiplier = 1000;
+	builder->Step();
+	CHECK(hull->c_jump_inhibition_field_ptr->active && hull->c_spacecraft_ptr->operational());
+	CHECK(hull->c_spacecraft_ptr->hull_points == grid->c_spacecraft_ptr->hull_points);
+	CHECK(hull->c_jump_drive_ptr->max_range == grid->c_jump_drive_ptr->max_range);
+	CHECK(hull->c_weapons_ptr->Turrets.size() == grid->c_weapons_ptr->Turrets.size());
+	const auto& outline = get<vector<Vector2d>>(grid->c_collidable_ptr->radius_or_polygon);
+	CHECK(outline == get<vector<Vector2d>>(hull->c_collidable_ptr->radius_or_polygon));
+	auto edges = std::minmax_element(outline.begin(), outline.end(), [](auto a, auto b) { return a.y < b.y; });
+	CHECK(edges.first->y == -0.5 && edges.second->y > 0.49);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1405,6 +1429,7 @@ int main() try
 	order_labels();
 	exhaust_budget();
 	fleet_command();
+	ship_parity();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

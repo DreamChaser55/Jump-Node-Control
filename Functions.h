@@ -578,105 +578,49 @@ bool Beam::Step()
 	return false;
 }
 
+EntityTemplate make_faustus_template()
+{
+	EntityTemplate ship;
+	ship.name = "GTSC Faustus";
+	// The atlas outline spans rows 0 through 421. World dimensions are independent of pixel size.
+	ship.set_collision_polygon({
+		{64, 206}, {17, 201}, {1, 192}, {3, 105}, {13, 94}, {155, 101},
+		{166, 120}, {166, 175}, {174, 174}, {179, 180}, {180, 195}, {199, 195},
+		{199, 0}, {256, 0}, {255, 188}, {266, 196}, {278, 196}, {279, 176},
+		{293, 167}, {336, 173}, {336, 144}, {550, 140}, {549, 290}, {336, 287},
+		{335, 264}, {296, 267}, {278, 259}, {279, 239}, {257, 241}, {254, 421},
+		{200, 421}, {198, 240}, {179, 239}, {177, 258}, {166, 259}, {166, 320},
+		{153, 332}, {12, 336}, {1, 328}, {1, 239}, {11, 233}, {61, 231}
+	}, {556, 422});
+	ship.icon = name_texture_atlas_subrect_map.at("icon_cruiser");
+	ship.scaling = {556, 442};
+	ship.graphics = name_texture_atlas_subrect_map.at("faustus");
+	ship.glowmap_subrect_ptr = name_texture_atlas_subrect_map.at("faustus_glow");
+	ship.crew = 300;
+	ship.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 20.f / 60.f, 1000., system_radius / 5., true};
+	ship.engines = Spacecraft_Component_Definition::Engines{2., 0.1, deg_to_rad(2)};
+	ship.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500.};
+	ship.constructor = Spacecraft_Component_Definition::Constructor{1.f};
+	ship.Turrets = {
+		{"turret1MD", Weapon_Name::Ravager_Cannon, {0.3, 0.05}},
+		{"turret2MD", Weapon_Name::Ravager_Cannon, {0.3, -0.05}},
+		{"turret3ML", Weapon_Name::Stinger_Missile, {0.2, 0.0}},
+		{"turret4BE", Weapon_Name::Winter_King_Beam, {-0.2, 0.0}}
+	};
+	return ship;
+}
+
 void spawn_spacecraft_grid(Vector2d position, int spawn_num)
 {
-	vector<Vector2d> collision_polygon_texture_coords; 
-	collision_polygon_texture_coords.reserve(41);
-
-	collision_polygon_texture_coords.emplace_back(64, 206);
-	collision_polygon_texture_coords.emplace_back(17, 201);
-	collision_polygon_texture_coords.emplace_back(1, 192);
-	collision_polygon_texture_coords.emplace_back(3, 105);
-	collision_polygon_texture_coords.emplace_back(13, 94);
-	collision_polygon_texture_coords.emplace_back(155, 101);
-	collision_polygon_texture_coords.emplace_back(166, 120);
-	collision_polygon_texture_coords.emplace_back(166, 175);
-	collision_polygon_texture_coords.emplace_back(174, 174);
-	collision_polygon_texture_coords.emplace_back(179, 180);
-	collision_polygon_texture_coords.emplace_back(180, 195);
-	collision_polygon_texture_coords.emplace_back(199, 195);
-	collision_polygon_texture_coords.emplace_back(199, 0);
-	collision_polygon_texture_coords.emplace_back(256, 0);
-	collision_polygon_texture_coords.emplace_back(255, 188);
-	collision_polygon_texture_coords.emplace_back(266, 196);
-	collision_polygon_texture_coords.emplace_back(278, 196);
-	collision_polygon_texture_coords.emplace_back(279, 176);
-	collision_polygon_texture_coords.emplace_back(293, 167);
-	collision_polygon_texture_coords.emplace_back(336, 173);
-	collision_polygon_texture_coords.emplace_back(336, 144);
-	collision_polygon_texture_coords.emplace_back(550, 140);
-	collision_polygon_texture_coords.emplace_back(549, 290); //middle
-	collision_polygon_texture_coords.emplace_back(336, 287);
-	collision_polygon_texture_coords.emplace_back(335, 264);
-	collision_polygon_texture_coords.emplace_back(296, 267);
-	collision_polygon_texture_coords.emplace_back(278, 259);
-	collision_polygon_texture_coords.emplace_back(279, 239);
-	collision_polygon_texture_coords.emplace_back(257, 241);
-	collision_polygon_texture_coords.emplace_back(254, 421);
-	collision_polygon_texture_coords.emplace_back(200, 421);
-	collision_polygon_texture_coords.emplace_back(198, 240);
-	collision_polygon_texture_coords.emplace_back(179, 239);
-	collision_polygon_texture_coords.emplace_back(177, 258);
-	collision_polygon_texture_coords.emplace_back(166, 259);
-	collision_polygon_texture_coords.emplace_back(166, 320);
-	collision_polygon_texture_coords.emplace_back(153, 332);
-	collision_polygon_texture_coords.emplace_back(12, 336);
-	collision_polygon_texture_coords.emplace_back(1, 328);
-	collision_polygon_texture_coords.emplace_back(1, 239);
-	collision_polygon_texture_coords.emplace_back(11, 233);
-	collision_polygon_texture_coords.emplace_back(61, 231);
-
-	for (auto& polygon : collision_polygon_texture_coords)
-	{
-		polygon.y += 8.0;
-	}
-
+	const auto& design = entityTemplateMap.at("GTSC Faustus");
 	for (int i = 0; i < spawn_num; ++i)
-	{
 		for (int j = 0; j < spawn_num; ++j)
 		{
-			Vector2d spawn_position{position.x + 1000.0*i, position.y + 1000.0*j};
-
-			auto entity_it = Entity::Colony.emplace();
-			entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
-																			  Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, name_texture_atlas_subrect_map.at("faustus"),
-																			  Blend_Mode::Alpha, spawn_position, 0, Vector2d(556, 442), name_texture_atlas_subrect_map.at("faustus_glow")},
-																			  Icon{Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive,
-																			  name_texture_atlas_subrect_map.at("icon_cruiser"),
-																			  Vector2d(screen_resolution.x * 0.036, screen_resolution.y * 0.032)});
-			entity_it->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*entity_it,
-																				  CollisionPolygonToSpriteCoords(collision_polygon_texture_coords, {556, 442}));
-			entity_it->c_dynamic_ptr = &*Component::Dynamic::Colony.emplace(&*entity_it,
-																			Vector2d{0.0, 0.0}, 0);
-			entity_it->c_engines_ptr = &*Component::Engines::Colony.emplace(&*entity_it,
-																			2, 0.1, deg_to_rad(2));
-			entity_it->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*entity_it,
-																				  "USS Marha " + to_string(i) + to_string(j));
-			entity_it->c_spacecraft_ptr = &*Component::Spacecraft::Colony.emplace(&*entity_it,
-																				  300);
-			entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
-
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Ravager_Cannon, &*entity_it, Vector2d{0.3, 0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
-
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Ravager_Cannon, &*entity_it, Vector2d{0.3, -0.05}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
-
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Stinger_Missile, &*entity_it, Vector2d{0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
-
-			entity_it->c_weapons_ptr->Turrets.emplace_back(Turret{Weapon_Name::Winter_King_Beam, &*entity_it, Vector2d{-0.2, 0.0}, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50.0, 50.0}});
-
-			entity_it->c_jump_drive_ptr = &*Component::Jump_Drive::Colony.emplace(&*entity_it,
-																				  0.0f, 20.0f / 60.0f, 1000.0, system_radius / 5.0, true);
-
-			if (i == 5 and j == 5)
-			{
-				entity_it->c_jump_inhibition_field_ptr = &*Component::Jump_Inhibition_Field::Colony.emplace(&*entity_it,
-																											1500.0, true);
-			}
-
-			entity_it->c_constructor_ptr = &*Component::Constructor::Colony.emplace(&*entity_it);
-
+			// Only the central grid ship starts with an active inhibitor.
+			const auto start = i == 5 && j == 5 ? ShipStart::Ready : ShipStart::ReadyWithoutInhibitor;
+			create_spacecraft(design, position + Vector2d{1000. * i, 1000. * j}, start,
+				"USS Marha " + to_string(i) + to_string(j));
 		}
-	}
 }
 
 void spawn_spacecraft()
@@ -697,51 +641,6 @@ void SpawnEntities()
 	spawn_celestial_bodies();
 	spawn_spacecraft();
 
-	vector<Vector2d> collision_polygon_local;
-	collision_polygon_local.reserve(41);
-
-	collision_polygon_local.emplace_back(64, 206);
-	collision_polygon_local.emplace_back(17, 201);
-	collision_polygon_local.emplace_back(1, 192);
-	collision_polygon_local.emplace_back(3, 105);
-	collision_polygon_local.emplace_back(13, 94);
-	collision_polygon_local.emplace_back(155, 101);
-	collision_polygon_local.emplace_back(166, 120);
-	collision_polygon_local.emplace_back(166, 175);
-	collision_polygon_local.emplace_back(174, 174);
-	collision_polygon_local.emplace_back(179, 180);
-	collision_polygon_local.emplace_back(180, 195);
-	collision_polygon_local.emplace_back(199, 195);
-	collision_polygon_local.emplace_back(199, 0);
-	collision_polygon_local.emplace_back(256, 0);
-	collision_polygon_local.emplace_back(255, 188);
-	collision_polygon_local.emplace_back(266, 196);
-	collision_polygon_local.emplace_back(278, 196);
-	collision_polygon_local.emplace_back(279, 176);
-	collision_polygon_local.emplace_back(293, 167);
-	collision_polygon_local.emplace_back(336, 173);
-	collision_polygon_local.emplace_back(336, 144);
-	collision_polygon_local.emplace_back(550, 140);
-	collision_polygon_local.emplace_back(549, 290);//stred
-	collision_polygon_local.emplace_back(336, 287);
-	collision_polygon_local.emplace_back(335, 264);
-	collision_polygon_local.emplace_back(296, 267);
-	collision_polygon_local.emplace_back(278, 259);
-	collision_polygon_local.emplace_back(279, 239);
-	collision_polygon_local.emplace_back(257, 241);
-	collision_polygon_local.emplace_back(254, 421);
-	collision_polygon_local.emplace_back(200, 421);
-	collision_polygon_local.emplace_back(198, 240);
-	collision_polygon_local.emplace_back(179, 239);
-	collision_polygon_local.emplace_back(177, 258);
-	collision_polygon_local.emplace_back(166, 259);
-	collision_polygon_local.emplace_back(166, 320);
-	collision_polygon_local.emplace_back(153, 332);
-	collision_polygon_local.emplace_back(12, 336);
-	collision_polygon_local.emplace_back(1, 328);
-	collision_polygon_local.emplace_back(1, 239);
-	collision_polygon_local.emplace_back(11, 233);
-	collision_polygon_local.emplace_back(61, 231);
 }
 
 void Initialize_game()
@@ -780,116 +679,7 @@ void Initialize_game()
 	background_sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe, name_texture_atlas_subrect_map.at("background_milkyway_4K"), Blend_Mode::Opaque,
 		camera.position, 0.0, camera.scaling};
 
-	/// Faustus EntityTemplate
-
-	EntityTemplate faustus;
-	faustus.name = "GTSC Faustus";
-
-	vector<Vector2d> hull_outline;
-	hull_outline.reserve(42);
-
-	hull_outline.emplace_back(64, 206);
-	hull_outline.emplace_back(17, 201);
-	hull_outline.emplace_back(1, 192);
-	hull_outline.emplace_back(3, 105);
-	hull_outline.emplace_back(13, 94);
-	hull_outline.emplace_back(155, 101);
-	hull_outline.emplace_back(166, 120);
-	hull_outline.emplace_back(166, 175);
-	hull_outline.emplace_back(174, 174);
-	hull_outline.emplace_back(179, 180);
-	hull_outline.emplace_back(180, 195);
-	hull_outline.emplace_back(199, 195);
-	hull_outline.emplace_back(199, 0);
-	hull_outline.emplace_back(256, 0);
-	hull_outline.emplace_back(255, 188);
-	hull_outline.emplace_back(266, 196);
-	hull_outline.emplace_back(278, 196);
-	hull_outline.emplace_back(279, 176);
-	hull_outline.emplace_back(293, 167);
-	hull_outline.emplace_back(336, 173);
-	hull_outline.emplace_back(336, 144);
-	hull_outline.emplace_back(550, 140);
-	hull_outline.emplace_back(549, 290); //middle
-	hull_outline.emplace_back(336, 287);
-	hull_outline.emplace_back(335, 264);
-	hull_outline.emplace_back(296, 267);
-	hull_outline.emplace_back(278, 259);
-	hull_outline.emplace_back(279, 239);
-	hull_outline.emplace_back(257, 241);
-	hull_outline.emplace_back(254, 421);
-	hull_outline.emplace_back(200, 421);
-	hull_outline.emplace_back(198, 240);
-	hull_outline.emplace_back(179, 239);
-	hull_outline.emplace_back(177, 258);
-	hull_outline.emplace_back(166, 259);
-	hull_outline.emplace_back(166, 320);
-	hull_outline.emplace_back(153, 332);
-	hull_outline.emplace_back(12, 336);
-	hull_outline.emplace_back(1, 328);
-	hull_outline.emplace_back(1, 239);
-	hull_outline.emplace_back(11, 233);
-	hull_outline.emplace_back(61, 231);
-
-	faustus.set_collision_polygon(hull_outline, {556, 442});
-	faustus.icon = name_texture_atlas_subrect_map.at("icon_cruiser");
-	faustus.scaling = Vector2d(556, 442);
-	faustus.graphics = name_texture_atlas_subrect_map.at("faustus");
-	faustus.glowmap_subrect_ptr = name_texture_atlas_subrect_map.at("faustus_glow");
-	faustus.crew = 300;
-	faustus.max_hull_points = 1000.0f;
-
-	Spacecraft_Component_Definition::Jump_Drive jd;
-	jd.charge = 0.0f;
-	jd.charge_rate = 20.0f / 60.0f;
-	jd.min_range = 1000.0;
-	jd.max_range = system_radius / 5.0;
-	jd.intersystem = true;
-	faustus.jump_drive = jd;
-
-	Spacecraft_Component_Definition::Engines engines;
-	engines.max_speed = 2.0;
-	engines.acceleration = 0.1;
-	engines.max_angular_velocity = deg_to_rad(2);
-	faustus.engines = engines;
-
-	Spacecraft_Component_Definition::Jump_Inhibition_Field ji_field;
-	ji_field.radius = 1500.0;
-	faustus.ji_field = ji_field;
-
-	Spacecraft_Component_Definition::Constructor constructor;
-	constructor.construction_speed_multiplier = 1.0f;
-	faustus.constructor = constructor;
-
-	TurretTemplate turret1;
-	turret1.name = "turret1MD";
-	turret1.weapon_id = Weapon_Name::Ravager_Cannon;
-	turret1.mount_offset_local = Vector2d{0.3, 0.05};
-
-	TurretTemplate turret2;
-	turret2.name = "turret2MD";
-	turret2.weapon_id = Weapon_Name::Ravager_Cannon;
-	turret2.mount_offset_local = Vector2d{0.3, -0.05};
-
-	TurretTemplate turret3;
-	turret3.name = "turret3ML";
-	turret3.weapon_id = Weapon_Name::Stinger_Missile;
-	turret3.mount_offset_local = Vector2d{0.2, 0.0};
-
-	TurretTemplate turret4;
-	turret4.name = "turret4BE";
-	turret4.weapon_id = Weapon_Name::Winter_King_Beam;
-	turret4.mount_offset_local = Vector2d{-0.2, 0.0};
-
-	faustus.Turrets.emplace_back(turret1);
-	faustus.Turrets.emplace_back(turret2);
-	faustus.Turrets.emplace_back(turret3);
-	faustus.Turrets.emplace_back(turret4);
-
-	entityTemplateMap["GTSC Faustus"] = faustus;
-
-	///
-
+	entityTemplateMap["GTSC Faustus"] = make_faustus_template();
 	SpawnEntities();
 
 	camera.position = Systems[0]->c_drawable_ptr->sprite.getPosition() + Vector2d(system_radius / 5, system_radius / 5);

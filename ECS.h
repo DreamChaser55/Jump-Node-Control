@@ -1376,7 +1376,69 @@ void Component::Jump_Inhibition_Field::Destroy()
 		std::erase(system->c_star_system_ptr->jump_inhibition_entity_ptrs, parent_entity_ptr);
 }
 
-// Component::Constructor
+enum class ShipStart { UnderConstruction, Ready, ReadyWithoutInhibitor };
+
+Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d location, ShipStart start, const string& name = {})
+{
+	const auto& drive = entity_template.jump_drive;
+	auto entity_it = Entity::Colony.emplace();
+	optional<Icon> icon;
+	if (entity_template.icon)
+		icon.emplace(Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, entity_template.icon,
+			Vector2d{screen_resolution.x * 0.036, screen_resolution.y * 0.032});
+	entity_it->c_drawable_ptr = &*Component::Drawable::Colony.emplace(&*entity_it,
+		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
+			Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr}, icon);
+	entity_it->c_collidable_ptr = &*Component::Collidable::Colony.emplace(&*entity_it, entity_template.collision_polygon_local);
+	entity_it->c_dynamic_ptr = &*Component::Dynamic::Colony.emplace(&*entity_it,
+			Vector2d{0.0, 0.0}, 0);
+	if (entity_template.engines)
+	{
+		entity_it->c_engines_ptr = &*Component::Engines::Colony.emplace(&*entity_it,
+			entity_template.engines->max_speed,
+			entity_template.engines->acceleration,
+			entity_template.engines->max_angular_velocity);
+	}
+	entity_it->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*entity_it,
+			  name.empty() ? entity_template.name + to_string(entity_it->id) : name);
+
+	entity_it->c_spacecraft_ptr = &*Component::Spacecraft::Colony.emplace(&*entity_it, entity_template.crew);
+	auto& hull = *entity_it->c_spacecraft_ptr;
+	hull.under_construction = start == ShipStart::UnderConstruction;
+	hull.max_hull_points = entity_template.max_hull_points;
+	hull.hull_points = hull.construction_progress =
+		hull.under_construction ? min(1.f, hull.max_hull_points) : hull.max_hull_points;
+
+	if (!entity_template.Turrets.empty())
+	{
+		entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
+
+		for (const auto& turret : entity_template.Turrets)
+			entity_it->c_weapons_ptr->Turrets.emplace_back(turret.weapon_id, &*entity_it,
+				turret.mount_offset_local, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50, 50});
+	}
+
+	if (drive)
+	{
+		entity_it->c_jump_drive_ptr = &*Component::Jump_Drive::Colony.emplace(&*entity_it,
+			drive->charge, drive->charge_rate, drive->min_range, drive->max_range, drive->intersystem);
+	}
+
+	if (entity_template.ji_field && start != ShipStart::ReadyWithoutInhibitor)
+	{
+		entity_it->c_jump_inhibition_field_ptr = &*Component::Jump_Inhibition_Field::Colony.emplace(&*entity_it,
+			entity_template.ji_field->radius, !hull.under_construction);
+
+	}
+
+	if (entity_template.constructor)
+	{
+		entity_it->c_constructor_ptr = &*Component::Constructor::Colony.emplace(&*entity_it);
+		entity_it->c_constructor_ptr->construction_speed_multiplier = entity_template.constructor->construction_speed_multiplier;
+	}
+
+	return &*entity_it;
+}
 
 bool Component::Constructor::Build(const string& entity_template_arg, Vector2d location)
 {
@@ -1394,62 +1456,8 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	const auto& drive = entity_template.jump_drive;
 	if (drive && !Jump_Drive::valid_range(drive->min_range, drive->max_range)) return false;
 
-	auto entity_it = Entity::Colony.emplace();
-	build_target = entity_it->get_reference();
-	optional<Icon> icon;
-	if (entity_template.icon)
-		icon.emplace(Colors::Green, Draw_Layer::Spacecrafts, Blend_Mode::Additive, entity_template.icon,
-			Vector2d{screen_resolution.x * 0.036, screen_resolution.y * 0.032});
-	entity_it->c_drawable_ptr = &*Drawable::Colony.emplace(&*entity_it,
-		Sprite{Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Spacecrafts, entity_template.graphics,
-			Blend_Mode::Alpha, location, 0, entity_template.scaling, entity_template.glowmap_subrect_ptr}, icon);
-	entity_it->c_collidable_ptr = &*Collidable::Colony.emplace(&*entity_it, entity_template.collision_polygon_local);
-	entity_it->c_dynamic_ptr = &*Component::Dynamic::Colony.emplace(&*entity_it,
-																	Vector2d{0.0, 0.0}, 0);
-	if (entity_template.engines)
-	{
-		entity_it->c_engines_ptr = &*Component::Engines::Colony.emplace(&*entity_it,
-																		entity_template.engines->max_speed,
-																		entity_template.engines->acceleration,
-																		entity_template.engines->max_angular_velocity);
-	}
-	entity_it->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*entity_it,
-																		  entity_template_arg + to_string(entity_it->id));
-
-	entity_it->c_spacecraft_ptr = &*Spacecraft::Colony.emplace(&*entity_it, entity_template.crew);
-	auto& hull = *entity_it->c_spacecraft_ptr;
-	hull.under_construction = true;
-	hull.max_hull_points = entity_template.max_hull_points;
-	hull.hull_points = hull.construction_progress = min(1.f, hull.max_hull_points);
-
-	if (entity_template.Turrets.empty() == false)
-	{
-		entity_it->c_weapons_ptr = &*Component::Weapons::Colony.emplace(&*entity_it);
-
-		for (const auto& turret : entity_template.Turrets)
-			entity_it->c_weapons_ptr->Turrets.emplace_back(turret.weapon_id, &*entity_it,
-				turret.mount_offset_local, name_texture_atlas_subrect_map.at("faustus"), Vector2d{50, 50});
-	}
-
-	if (drive)
-	{
-		entity_it->c_jump_drive_ptr = &*Jump_Drive::Colony.emplace(&*entity_it,
-			drive->charge, drive->charge_rate, drive->min_range, drive->max_range, drive->intersystem);
-	}
-
-	if (entity_template.ji_field)
-	{
-		entity_it->c_jump_inhibition_field_ptr = &*Component::Jump_Inhibition_Field::Colony.emplace(&*entity_it,
-																									entity_template.ji_field->radius, false);
-
-	}
-
-	if (entity_template.constructor)
-	{
-		entity_it->c_constructor_ptr = &*Component::Constructor::Colony.emplace(&*entity_it);
-		entity_it->c_constructor_ptr->construction_speed_multiplier = entity_template.constructor->construction_speed_multiplier;
-	}
-
+	auto ship = create_spacecraft(entity_template, location, ShipStart::UnderConstruction);
+	build_target = ship->get_reference();
 	return true;
 }
 
