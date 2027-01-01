@@ -508,16 +508,16 @@ bool Projectile::Step()
 		return true;
 	}
 
-	if (target_entity.is_valid())
+	if (Entity* target = target_entity.resolve())
 	{
-		const bool target_hit = target_entity.ptr->c_collidable_ptr->point_collides(sprite.getPosition());
+		const bool target_hit = target->c_collidable_ptr->point_collides(sprite.getPosition());
 
 		if (target_hit)
 		{
 			owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
-			target_entity.ptr->c_spacecraft_ptr->hull_points -= damage;
+			target->c_spacecraft_ptr->hull_points -= damage;
 
 			return true;
 		}
@@ -529,7 +529,8 @@ bool Projectile::Step()
 
 bool Missile::Step()
 {
-	if (target_entity.is_valid() == false)
+	Entity* target = target_entity.resolve();
+	if (!target)
 	{
 		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 												Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
@@ -538,7 +539,7 @@ bool Missile::Step()
 	}
 
 	Vector2d current_pos = sprite.getPosition();
-	Vector2d direction_to_target = target_entity.ptr->c_drawable_ptr->sprite.getPosition() - current_pos;
+	Vector2d direction_to_target = target->c_drawable_ptr->sprite.getPosition() - current_pos;
 
 	double angle_to_target = vector_to_angle_rad(direction_to_target);
 
@@ -575,14 +576,14 @@ bool Missile::Step()
 	}
 
 
-	const bool target_hit = target_entity.ptr->c_collidable_ptr->point_collides(sprite.getPosition());
+	const bool target_hit = target->c_collidable_ptr->point_collides(sprite.getPosition());
 
 	if (target_hit)
 	{
 		owning_system->Effects.emplace_back(Effect{sprite.getPosition(), get_random_real_in_range(0.0, 3.0), {130.0, 130.0}, Colors::White, name_animation_map["exp_1"],
 														Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 800.0f});
 
-		target_entity.ptr->c_spacecraft_ptr->hull_points -= damage;
+		target->c_spacecraft_ptr->hull_points -= damage;
 
 		return true;
 	}
@@ -634,8 +635,9 @@ bool Beam::Step()
 {
 	remaining_lifetime--;
 
-	if (remaining_lifetime <= 0 || !origin_entity.is_valid() || !target_entity.is_valid() ||
-		origin_entity.ptr->c_spacecraft_ptr->is_destroyed() || target_entity.ptr->c_spacecraft_ptr->is_destroyed())
+	Entity* source = origin_entity.resolve();
+	Entity* target = target_entity.resolve();
+	if (remaining_lifetime <= 0 || !source || !target)
 	{
 		return true;
 	}
@@ -643,7 +645,7 @@ bool Beam::Step()
 	float beam_progress = 1.0f - (remaining_lifetime / lifetime);
 	current_endpoint_offset = lerp_vectors(endpoint1_offset, endpoint2_offset, beam_progress);
 
-	Vector2d origin = SpriteToWorldCoords(mount_offset_local, origin_entity.ptr->c_drawable_ptr->sprite);
+	Vector2d origin = SpriteToWorldCoords(mount_offset_local, source->c_drawable_ptr->sprite);
 
 	muzzle_glow.setPosition(origin);
 
@@ -654,8 +656,8 @@ bool Beam::Step()
 	}
 
 
-	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target_entity.ptr->c_drawable_ptr->sprite);
-	const bool target_hit = target_entity.ptr->c_collidable_ptr->point_collides(endpoint);
+	Vector2d endpoint = SpriteToWorldCoords(Vector2d(current_endpoint_offset), target->c_drawable_ptr->sprite);
+	const bool target_hit = target->c_collidable_ptr->point_collides(endpoint);
 
 	Vector2d long_dimension;
 	Vector2d position;
@@ -673,7 +675,7 @@ bool Beam::Step()
 															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 350.0f});
 		}
 
-		target_entity.ptr->c_spacecraft_ptr->hull_points -= damage;
+		target->c_spacecraft_ptr->hull_points -= damage;
 	}
 	else
 	{

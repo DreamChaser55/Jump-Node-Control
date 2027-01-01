@@ -343,7 +343,7 @@ public:
 	Entity() :
 		id(++id_counter)
 	{
-		Valid_ids.insert(id);
+		live_entities.emplace(id, this);
 	}
 
 	Entity_Ref get_reference()
@@ -357,11 +357,11 @@ public:
 	void Erase_Components();
 
 	static colony<Entity> Colony;
-	static unordered_set<int64_t> Valid_ids;
+	static unordered_map<int64_t, Entity*> live_entities;
 };
 int64_t Entity::id_counter = 0;
 colony<Entity> Entity::Colony;
-unordered_set<int64_t> Entity::Valid_ids;
+unordered_map<int64_t, Entity*> Entity::live_entities;
 
 
 //Definitions
@@ -842,9 +842,16 @@ void Component::Selectable::Destroy()
 	selection.deselect(parent_entity_ptr); // deselect
 }
 
-bool Entity_Ref::is_valid() const
+Entity* Entity_Ref::resolve() const
 {
-	return Entity::Valid_ids.count(id) == 1;
+	if (id == 0) return nullptr;
+
+	const auto it = Entity::live_entities.find(id);
+	if (it == Entity::live_entities.end() || it->second != ptr) return nullptr;
+
+	Entity* entity = it->second;
+	if (entity->c_spacecraft_ptr && entity->c_spacecraft_ptr->is_destroyed()) return nullptr;
+	return entity;
 }
 
 Component::Star_System::Star_System(Entity* parent_entity_ptr_arg,
@@ -1027,11 +1034,11 @@ void Component::Weapons::Step()
 		turret.reload_timer = clamp(turret.reload_timer, 0.0f, turret.reload_time);
 		
 
-		if (turret.target_entity.ptr != nullptr)
+		if (turret.target_entity.id != 0)
 		{
-			if (turret.target_entity.is_valid())
+			if (Entity* target = turret.target_entity.resolve())
 			{
-				Vector2d target_position = turret.target_entity.ptr->c_drawable_ptr->sprite.getPosition();
+				Vector2d target_position = target->c_drawable_ptr->sprite.getPosition();
 				Vector2d vector_to_target = target_position - turret_position;
 				double angle_to_target = vector_to_angle_rad(vector_to_target);
 
@@ -1123,13 +1130,13 @@ void Component::Weapons::Step()
 					turret.reload_timer = turret.reload_time;
 				}
 			}
-			else // target entity is invalid, set target pointer to null
+			else
 			{
-				turret.target_entity.ptr = nullptr;
+				turret.target_entity = {};
 			}
 		}
 
-		if (turret.target_entity.ptr == nullptr)
+		if (turret.target_entity.id == 0)
 		{
 			turret.sprite.setRotation(parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
 		}
@@ -1153,8 +1160,7 @@ void Component::Weapons::Stop()
 {
 	for (Turret& turret : Turrets)
 	{
-		turret.target_entity.ptr = nullptr;
-		turret.target_entity.id = 0;
+		turret.target_entity = {};
 	}
 }
 
@@ -1759,7 +1765,7 @@ void Process_ECS()
 		{
 			it->Destroy_Components();
 			it->Erase_Components();
-			Entity::Valid_ids.erase(it->id);
+			Entity::live_entities.erase(it->id);
 			it = Entity::Colony.erase(it);
 		}
 		else

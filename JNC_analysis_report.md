@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 1 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 2 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -65,6 +65,8 @@ With a zero-hull ship, ready turrets and a live attack target, one `Process_ECS(
 **Fix.** Stop processing a dead ship immediately. Resolve both ends of a beam before accessing either. Store the mount's local offset by value if it stays fixed, or resolve a mount ID through the live ship. Defer erasure to a consistent point in the tick and expire beams when their source disappears. Test both a kill on the firing tick and a kill midway through a beam.
 
 ### H2 · New turrets read an uninitialized target
+
+**Fixed in H2.** New references start empty. A live-ID lookup rejects missing, mismatched and destroyed entities. Turrets clear their entire target on stop or invalidation. `idle_turret` exercises idle, assigned, stopped and destroyed targets.
 
 **Source.** `Classes.h:10–17,613–631` gives `Entity_Ref::ptr` and `id` no defaults. The turret constructor at `Functions.h:487–497` omits `target_entity`. `ECS.h:1030–1034` reads its pointer before any attack order is required. Random memory can be interpreted as a target. `Entity_Ref::is_valid()` at `ECS.h:845–848` checks only whether the ID exists.
 

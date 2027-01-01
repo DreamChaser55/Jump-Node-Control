@@ -53,6 +53,30 @@ void beam_lifetime()
 	CHECK(target->c_spacecraft_ptr->hull_points == 999.f);
 }
 
+void idle_turret()
+{
+	auto ship = make_ship({300, 0});
+	auto& weapons = *Weapons::Colony.emplace(ship);
+	ship->c_weapons_ptr = &weapons;
+	auto& turret = weapons.Turrets.emplace_back(Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam,
+											  1.f, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
+	CHECK(turret.target_entity.id == 0 && !turret.target_entity.ptr);
+	weapons.Step();
+	CHECK(Systems.front()->c_star_system_ptr->Beams.empty());
+
+	auto target = make_ship({400, 0});
+	auto ref = target->get_reference();
+	weapons.Attack_Entity(ref);
+	CHECK(turret.target_entity.resolve() == target);
+	weapons.Stop();
+	CHECK(!turret.target_entity.is_valid() && turret.target_entity.id == 0);
+	weapons.Attack_Entity(ref);
+	target->c_spacecraft_ptr->hull_points = 0;
+	Process_ECS();
+	CHECK(turret.target_entity.id == 0 && !turret.target_entity.ptr);
+	CHECK(!ref.is_valid());
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -66,5 +90,6 @@ int main()
 	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, AU);
 
 	beam_lifetime();
+	idle_turret();
 	std::cout << "Regression tests passed\n";
 }

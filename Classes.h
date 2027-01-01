@@ -10,10 +10,11 @@ namespace Component { class Star_System; }
 class Entity_Ref
 {
 public:
-	Entity* ptr;
-	int64_t id;
+	Entity* ptr = nullptr;
+	int64_t id = 0;
 
-	bool is_valid() const;
+	Entity* resolve() const;
+	bool is_valid() const { return resolve() != nullptr; }
 };
 
 namespace Context_Menu
