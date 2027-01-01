@@ -237,7 +237,7 @@ const double icon_culling_view_size{AU * 8};
 
 const double minimum_light_intensity = 0.05; // lights weaker than this get culled if outside the camera rectangle
 
-vector<string> magnitudes; //Star magnitudes and constellation names
+vector<string> greek_letter_names; // The public stars.json key remains "magnitudes".
 vector<string> constellations;
 
 // Class representing a color. Channels: Red/Green/Blue/Alpha, represented as floats from 0.0f to 1.0f
@@ -2112,7 +2112,7 @@ void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json"
 		}
 		return result;
 	};
-	auto new_magnitudes = names("magnitudes");
+	auto new_greek_letters = names("magnitudes");
 	auto new_constellations = names("constellations");
 
 	// Commit both files together so failed validation leaves the previous configuration intact.
@@ -2122,7 +2122,7 @@ void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json"
 	camera_scrolling_speed = scroll_speed;
 	camera_smoothing_factor = smoothing;
 	num_of_systems = system_count;
-	magnitudes = std::move(new_magnitudes);
+	greek_letter_names = std::move(new_greek_letters);
 	constellations = std::move(new_constellations);
 }
 

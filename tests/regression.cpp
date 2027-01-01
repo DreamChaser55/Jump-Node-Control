@@ -342,7 +342,7 @@ void configuration()
 		Parse_data("jnc-test-settings.json", "jnc-test-stars.json");
 	};
 	Parse_data();
-	CHECK(num_of_systems > 0 && !magnitudes.empty() && !constellations.empty());
+	CHECK(num_of_systems > 0 && !greek_letter_names.empty() && !constellations.empty());
 	const string settings = R"({"screen_resolution.x":1280,"screen_resolution.y":720,"windowed":true,
 		"camera_scrolling_speed":10,"camera_smoothing_factor":8,"fps_cap":0,"num_of_systems":10})";
 	const string stars = R"({"magnitudes":["Alpha"],"constellations":["Ori"]})";
@@ -369,7 +369,7 @@ void configuration()
 	CHECK(throws_runtime_error([&] { parse_game_data("{", stars); }));
 	CHECK(throws_runtime_error([&] { parse_game_data(settings, R"({"magnitudes":[],"constellations":["Ori"]})"); }));
 	CHECK(throws_runtime_error([&] { parse_game_data(settings, R"({"magnitudes":["Beta"],"constellations":[1]})"); }));
-	CHECK(magnitudes.size() == 1 && magnitudes.front() == "Alpha" && num_of_systems == 10);
+	CHECK(greek_letter_names.size() == 1 && greek_letter_names.front() == "Alpha" && num_of_systems == 10);
 }
 
 HRESULT WINAPI fail_device_creation(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT,
@@ -1378,6 +1378,40 @@ void ship_parity()
 	CHECK(edges.first->y == -0.5 && edges.second->y > 0.49);
 }
 
+void system_generation()
+{
+	reset_test_world();
+	auto home = Systems.front();
+	home->c_selectable_ptr = &*Selectable::Colony.emplace(home, "Alpha Ori");
+	greek_letter_names = {"Alpha"};
+	constellations = {"Ori"};
+	CHECK(name_system(false) == "Alpha Ori");
+	CHECK(throws_runtime_error([] { name_system(true); }));
+
+	home->c_drawable_ptr->sprite.setPosition({-1.26 * AU, -1.26 * AU});
+	auto add = [](double x, double y) {
+		auto system = make_body({x * AU, y * AU});
+		system->c_star_system_ptr = &*Star_System::Colony.emplace(system, AU);
+		return system;
+	};
+	auto east = add(1.26, -1.26);
+	auto north = add(-1.26, 1.26);
+	add(1.26, 1.26);
+	galaxy_size = {10.06 * AU, 10.06 * AU};
+	auto placement = place_system();
+	CHECK(galaxy_size.x > 10.06 * AU && placement.nearest == east);
+	CHECK(placement.nearest_squared >= min_system_spacing * min_system_spacing);
+	CHECK(placement.nearest_squared <= max_lane_length * max_lane_length);
+	name_animation_map["warpmap"] = &Animations.front();
+	create_jump_lane(home, east);
+	create_jump_lane(east, north);
+	auto path = find_route(home, north);
+	CHECK(path && *path == vector<Entity*>({east, north}));
+	create_jump_lane(home, north);
+	CHECK(find_route(home, north)->size() == 1);
+	jump_node_lines.vertices.clear();
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1430,6 +1464,7 @@ int main() try
 	exhaust_budget();
 	fleet_command();
 	ship_parity();
+	system_generation();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

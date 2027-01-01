@@ -1221,31 +1221,25 @@ void Refresh_Input(nanoseconds elapsed)
 	if (mouse.sample_valid) mouse.Refresh_Movement();
 }
 
-//returns random system name - you dont want unique for large number of systems
 string name_system(bool unique)
 {
-	bool already_exists;
-	string name;
-	do
-	{
-		already_exists = false;
+	if (greek_letter_names.empty() || constellations.empty())
+		throw std::runtime_error("No system names in stars.json");
+	const auto first = get_random_int_in_range<size_t>(world_random, 0, greek_letter_names.size() - 1);
+	const auto second = get_random_int_in_range<size_t>(world_random, 0, constellations.size() - 1);
+	if (!unique) return greek_letter_names[first] + " " + constellations[second];
 
-		name = magnitudes[get_random_int_in_range<int>(world_random, 0, magnitudes.size() - 1)] + " " + constellations[get_random_int_in_range<int>(world_random, 0, constellations.size() - 1)];
-
-		if (unique)
+	unordered_set<string> used;
+	for (auto system : Systems)
+		if (system->c_selectable_ptr) used.insert(system->c_selectable_ptr->name);
+	for (size_t i = 0; i < greek_letter_names.size(); ++i)
+		for (size_t j = 0; j < constellations.size(); ++j)
 		{
-			for (Entity* star_system_ptr : Systems)
-			{
-				if (name == star_system_ptr->c_selectable_ptr->name)
-				{
-					already_exists = true;
-					break;
-				}
-			}
+			auto candidate = greek_letter_names[(first + i) % greek_letter_names.size()] + " " +
+				constellations[(second + j) % constellations.size()];
+			if (!used.contains(candidate)) return candidate;
 		}
-	}
-	while (already_exists == true);
-	return name;
+	throw std::runtime_error("All unique system names in stars.json are in use");
 }
 
 void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_system_entity_ptr)
@@ -1332,67 +1326,75 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 	}
 }
 
+struct SystemPlacement
+{
+	Vector2d position;
+	Entity* nearest = nullptr;
+	Entity* second = nullptr;
+	double nearest_squared = std::numeric_limits<double>::infinity();
+	double second_squared = std::numeric_limits<double>::infinity();
+};
+
+SystemPlacement nearest_systems(Vector2d position)
+{
+	SystemPlacement result{position};
+	for (auto system : Systems)
+	{
+		auto distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
+		if (distance < result.nearest_squared)
+		{
+			result.second = result.nearest;
+			result.second_squared = result.nearest_squared;
+			result.nearest = system;
+			result.nearest_squared = distance;
+		}
+		else if (distance < result.second_squared)
+		{
+			result.second = system;
+			result.second_squared = distance;
+		}
+	}
+	return result;
+}
+
+constexpr double min_system_spacing = 2.5 * AU;
+constexpr double max_lane_length = 10 * AU;
+
+SystemPlacement place_system()
+{
+	const double x = galaxy_size.x / 2 - min_system_spacing;
+	const double y = galaxy_size.y / 2 - min_system_spacing;
+	for (int attempt = 0; attempt < 256 && x > 0 && y > 0; ++attempt)
+	{
+		auto candidate = nearest_systems({get_random_real_in_range(world_random, -x, x),
+			get_random_real_in_range(world_random, -y, y)});
+		if (!candidate.nearest || (candidate.nearest_squared >= min_system_spacing * min_system_spacing &&
+			candidate.nearest_squared <= max_lane_length * max_lane_length)) return candidate;
+	}
+
+	// Extending east from the rightmost system guarantees both clearance and a reachable lane.
+	Vector2d position{0, 0};
+	if (!Systems.empty())
+	{
+		position = Systems.front()->c_drawable_ptr->sprite.getPosition();
+		for (auto system : Systems)
+		{
+			const auto center = system->c_drawable_ptr->sprite.getPosition();
+			if (center.x > position.x) position = center;
+		}
+		position.x += min_system_spacing + 1.;
+	}
+	galaxy_size.x = max(galaxy_size.x, 2 * (std::abs(position.x) + min_system_spacing));
+	galaxy_size.y = max(galaxy_size.y, 2 * (std::abs(position.y) + min_system_spacing));
+	return nearest_systems(position);
+}
+
 void spawn_systems()
 {
-	class SystemSortingClass //define a sorting class that accepts point coordinates and returns true if system at first offset is closer
-	{
-	public:
-		Vector2d point;
-
-		SystemSortingClass(Vector2d point_arg) : point(point_arg)
-		{}
-
-		bool operator() (Entity* system1, Entity* system2)
-		{
-			return point_squared_distance(point, system1->c_drawable_ptr->sprite.getPosition()) <
-				   point_squared_distance(point, system2->c_drawable_ptr->sprite.getPosition());
-		}
-	};
-
-	//Entity::Colony.reserve(num_of_systems * 2 + 1);
-
-	vector<Entity*> system_entity_ptrs;
-	system_entity_ptrs.reserve(num_of_systems);
-
-	double min_distance = AU * 2.5; //minimum and maximum distance between systems
-	double max_distance = AU * 10;
-	Vector2d generated_pos;
-	bool bad_position;
-
 	for (int i = 0; i < num_of_systems; ++i)
 	{
-		do
-		{
-			generated_pos.x = get_random_real_in_range(world_random, -(galaxy_size.x / 2), galaxy_size.x / 2); //generate new random coordinates
-			generated_pos.y = get_random_real_in_range(world_random, -(galaxy_size.y / 2), galaxy_size.y / 2);
-
-			bad_position = false;
-
-			if (generated_pos.x < -(galaxy_size.x / 2) + min_distance or
-				generated_pos.x >(galaxy_size.x / 2 - min_distance) or
-				generated_pos.y < -(galaxy_size.y / 2) + min_distance or
-				generated_pos.y >(galaxy_size.y / 2 - min_distance)) //check if too close to boundary
-			{
-				bad_position = true;
-			}
-			else if (Systems.empty() == false) //check if too close to other systems, if they exist
-			{
-				sort(system_entity_ptrs.begin(), system_entity_ptrs.end(), SystemSortingClass(generated_pos));
-
-				Vector2d closest_system_pos = system_entity_ptrs[0]->c_drawable_ptr->sprite.getPosition();
-
-				auto distance_to_closest = point_distance(generated_pos, closest_system_pos);
-				if (distance_to_closest < min_distance or distance_to_closest > max_distance)
-				{
-					bad_position = true;
-				}
-			}
-
-		}
-		while (bad_position); //if its too close, repeat coordinate generation and check again
-
-		//spawn system
-		
+		const auto placement = place_system();
+		const auto generated_pos = placement.position;
 		auto entity_it = Entity::Colony.emplace();
 		entity_it->c_drawable_ptr =
 			&*Component::Drawable::Colony.emplace(&*entity_it,
@@ -1409,28 +1411,11 @@ void spawn_systems()
 			&*Component::Star_System::Colony.emplace(&*entity_it,
 													AU);
 
-		
-
-		Entity* just_created_system = &*entity_it;
-
-		system_entity_ptrs.emplace_back(just_created_system);
-
-		if (Systems.size() > 1)
-		{
-			create_jump_lane(just_created_system, system_entity_ptrs[0]); //connect to closest system
-
-			if (Systems.size() > 2)
-			{
-				if (get_random_real_in_range(world_random, 0.0f, 1.0f) < 0.333f and
-					point_distance(just_created_system->c_drawable_ptr->sprite.getPosition(), system_entity_ptrs[1]->c_drawable_ptr->sprite.getPosition()) < max_distance)
-				{
-					create_jump_lane(just_created_system, system_entity_ptrs[1]); //connect to second closest system
-				}
-			}
-		}
+		if (placement.nearest) create_jump_lane(&*entity_it, placement.nearest);
+		if (placement.second && placement.second_squared < max_lane_length * max_lane_length &&
+			get_random_real_in_range(world_random, 0.f, 1.f) < 0.333f)
+			create_jump_lane(&*entity_it, placement.second);
 	}
-
-	std::cout << "	Spawning systems finished. Final # of System entities: " + to_string(system_entity_ptrs.size()) + NEWL;
 }
 
 void spawn_celestial_bodies()
