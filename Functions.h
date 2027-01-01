@@ -951,22 +951,22 @@ void DrawGUI()
 
 		ImGui::Begin("Debug", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize);
 		
-		ImGui::Text(("FPS: " + format("{:.2f}", average_fps) + " Frame time: " + format("{:.2f}", double(average_frame_time.count()) / 1000000.0)).c_str());
-		ImGui::Text(("Cam coords: " + format("{:.3f}", camera.position.x / 1000.0) + " | " +
+		ImGui::TextUnformatted(("FPS: " + format("{:.2f}", average_fps) + " Frame time: " + format("{:.2f}", double(average_frame_time.count()) / 1000000.0)).c_str());
+		ImGui::TextUnformatted(("Cam coords: " + format("{:.3f}", camera.position.x / 1000.0) + " | " +
 					 format("{:.3f}", camera.position.y / 1000.0) + " km" + NEWL).c_str());
-		ImGui::Text(("Cam size.x: " + format("{:.3f}", camera.relative_rectangle.size.x / 1000.0) + " | " +
+		ImGui::TextUnformatted(("Cam size.x: " + format("{:.3f}", camera.relative_rectangle.size.x / 1000.0) + " | " +
 					 format("{:.3f}", camera.relative_rectangle.size.y / 1000.0)).c_str());
-		ImGui::Text(("Cam zoom: " + format("{:.3f}", camera.get_zoom())).c_str());
+		ImGui::TextUnformatted(("Cam zoom: " + format("{:.3f}", camera.get_zoom())).c_str());
 
-		ImGui::Text(("Screen mouse pos in pixels: " + format("{:.3f}", mouse.screen_position_in_pixels.x) +
+		ImGui::TextUnformatted(("Screen mouse pos in pixels: " + format("{:.3f}", mouse.screen_position_in_pixels.x) +
 					 " | " + format("{:.3f}", mouse.screen_position_in_pixels.y)).c_str());
-		ImGui::Text(("Screen mouse pos ImGui: " + format("{:.3f}", mouse.screen_position_for_imgui.x) +
+		ImGui::TextUnformatted(("Screen mouse pos ImGui: " + format("{:.3f}", mouse.screen_position_for_imgui.x) +
 					 " | " + format("{:.3f}", mouse.screen_position_for_imgui.y)).c_str());
-		ImGui::Text(("Mouse pos world: " + format("{:.3f}", mouse.world_position.x) +
+		ImGui::TextUnformatted(("Mouse pos world: " + format("{:.3f}", mouse.world_position.x) +
 					 " | " + format("{:.3f}", mouse.world_position.y)).c_str());
 
-		ImGui::Text(("Particles: " + to_string(Systems[0]->c_star_system_ptr->Particles.size())).c_str());
-		ImGui::Text(("Lights: " + to_string(number_of_active_lights)).c_str());
+		ImGui::TextUnformatted(("Particles: " + to_string(Systems[0]->c_star_system_ptr->Particles.size())).c_str());
+		ImGui::TextUnformatted(("Lights: " + to_string(number_of_active_lights)).c_str());
 
 		ImGui::End();
 	}
@@ -1023,7 +1023,7 @@ void DrawGUI()
 															context_world_position.y);
 
 						ImGui::Begin("Context_Menu");
-						ImGui::Text(context_menu_string.c_str());
+						ImGui::TextUnformatted(context_menu_string.c_str());
 						ImGui::End();
 
 						if (selected_entity_ptr->c_engines_ptr or selected_entity_ptr->c_jump_drive_ptr)
@@ -1043,7 +1043,7 @@ void DrawGUI()
 		else //multiple entities selected
 		{
 			ImGui::Begin("Sidebar");
-			ImGui::Text((to_string(selection.selected_entities_ptrs.size()) + " SELECTED").c_str());
+			ImGui::TextUnformatted((to_string(selection.selected_entities_ptrs.size()) + " SELECTED").c_str());
 			ImGui::End();
 		}
 

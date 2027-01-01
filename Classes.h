@@ -323,7 +323,9 @@ string get_order_state_string(const Order_Status state)
 
 class Order final
 {
+	inline static uint64_t next_id = 0;
 public:
+	uint64_t id = ++next_id;
 	Order_Status state{Order_Status::Pending};
 	using Payload = variant<
 		order_data::move,

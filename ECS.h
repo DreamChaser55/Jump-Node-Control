@@ -622,7 +622,7 @@ void draw_order_treenode(const Order& order)
 {
 	auto order_str = order.get_string();
 
-	ImVec4 color;
+	ImVec4 color{1, 1, 1, 1};
 
 	switch (order.type())
 	{
@@ -665,7 +665,7 @@ void draw_order_treenode(const Order& order)
 
 	ImGui::PushStyleColor(ImGuiCol_Text, color);
 
-	if (ImGui::TreeNode(order_str.c_str()))
+	if (ImGui::TreeNode(to_string(order.id).c_str(), "%s", order_str.c_str()))
 	{
 		ImGui::PopStyleColor();
 
@@ -695,25 +695,25 @@ void Component::Selectable::Draw_Sidebar_Info()
 
 	ImGui::SetCursorPosX((sidebar_width - text_width) * 0.5f);
 
-	ImGui::TextColored({1.0f, 0.5f, 0.25f, 1.0f}, name_c_str);
+	ImGui::TextColored({1.0f, 0.5f, 0.25f, 1.0f}, "%s", name_c_str);
 	ImGui::Text(" ");
 
 	Drawable* drawable = parent_entity_ptr->c_drawable_ptr;
 
 	ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Position:");
 	ImGui::SameLine();
-	ImGui::Text((format("{:.1f}", drawable->sprite.getPosition().x) + " | " + format("{:.1f}", drawable->sprite.getPosition().y) + NEWL).c_str());
+	ImGui::TextUnformatted((format("{:.1f}", drawable->sprite.getPosition().x) + " | " + format("{:.1f}", drawable->sprite.getPosition().y) + NEWL).c_str());
 
 	ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Orientation:");
 	ImGui::SameLine();
-	ImGui::Text((format("{:.3f}", drawable->sprite.getRotation()) + NEWL).c_str());
+	ImGui::TextUnformatted((format("{:.3f}", drawable->sprite.getRotation()) + NEWL).c_str());
 
 	ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "In System:");
 	ImGui::SameLine();
 
 	if (drawable->in_system_ptr != nullptr)
 	{
-		ImGui::Text(drawable->in_system_ptr->c_selectable_ptr->name.c_str());
+		ImGui::TextUnformatted(drawable->in_system_ptr->c_selectable_ptr->name.c_str());
 	}
 	else
 	{
@@ -724,7 +724,7 @@ void Component::Selectable::Draw_Sidebar_Info()
 	{
 		ImGui::TextColored({0.65f, 0.65f, 1.0f, 1.0f}, "Velocity:");
 		ImGui::SameLine();
-		ImGui::Text((format("{:.3f}", parent_entity_ptr->c_dynamic_ptr->velocity.get_length())).c_str());
+		ImGui::TextUnformatted((format("{:.3f}", parent_entity_ptr->c_dynamic_ptr->velocity.get_length())).c_str());
 	}
 
 	if (parent_entity_ptr->c_engines_ptr != nullptr)
@@ -736,7 +736,7 @@ void Component::Selectable::Draw_Sidebar_Info()
 		if (destination_opt)
 		{
 			Vector2d destination = destination_opt.value();
-			ImGui::Text((format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y)).c_str());
+			ImGui::TextUnformatted((format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y)).c_str());
 		}
 		else
 		{
@@ -748,7 +748,7 @@ void Component::Selectable::Draw_Sidebar_Info()
 	{
 		ImGui::TextColored({0.0f, 0.0f, 1.0f, 1.0f}, "Jump drive charge:");
 		ImGui::SameLine();
-		ImGui::Text(format("{:.2f}", parent_entity_ptr->c_jump_drive_ptr->charge).c_str());
+		ImGui::TextUnformatted(format("{:.2f}", parent_entity_ptr->c_jump_drive_ptr->charge).c_str());
 
 		ImGui::TextColored({0.0f, 0.0f, 1.0f, 1.0f}, "Jump Destination:");
 		ImGui::SameLine();
@@ -757,12 +757,12 @@ void Component::Selectable::Draw_Sidebar_Info()
 		if (holds_alternative<Vector2d>(destination_variant))
 		{
 			Vector2d& destination = get<Vector2d>(destination_variant);
-			ImGui::Text((format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y)).c_str());
+			ImGui::TextUnformatted((format("{:.1f}", destination.x) + " | " + format("{:.1f}", destination.y)).c_str());
 		}
 		else if (holds_alternative<Entity*>(destination_variant))
 		{
 			Entity* dest_system = get<Entity*>(destination_variant);
-			ImGui::Text(dest_system->c_selectable_ptr->name.c_str());
+			ImGui::TextUnformatted(dest_system->c_selectable_ptr->name.c_str());
 		}
 		else // nullptr_t
 		{
@@ -774,11 +774,11 @@ void Component::Selectable::Draw_Sidebar_Info()
 	{
 		ImGui::TextColored({1.0f, 0.2f, 0.2f, 1.0f}, "Crew:");
 		ImGui::SameLine();
-		ImGui::Text(to_string(parent_entity_ptr->c_spacecraft_ptr->crew).c_str());
+		ImGui::TextUnformatted(to_string(parent_entity_ptr->c_spacecraft_ptr->crew).c_str());
 
 		ImGui::TextColored({1.0f, 0.2f, 0.2f, 1.0f}, "HP:");
 		ImGui::SameLine();
-		ImGui::Text(format("{:.2f}", parent_entity_ptr->c_spacecraft_ptr->hull_points).c_str());
+		ImGui::TextUnformatted(format("{:.2f}", parent_entity_ptr->c_spacecraft_ptr->hull_points).c_str());
 
 		if (auto hull = parent_entity_ptr->c_spacecraft_ptr; hull->under_construction)
 			ImGui::Text("Construction %.1f%%", 100.f * hull->construction_progress / hull->max_hull_points);
@@ -803,7 +803,7 @@ void Component::Selectable::Draw_Sidebar_Info()
 	{
 		ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Construction speed mult:");
 		ImGui::SameLine();
-		ImGui::Text(format("{:.2f}", parent_entity_ptr->c_constructor_ptr->construction_speed_multiplier).c_str());
+		ImGui::TextUnformatted(format("{:.2f}", parent_entity_ptr->c_constructor_ptr->construction_speed_multiplier).c_str());
 
 		ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Constructee:");
 		ImGui::SameLine();
@@ -840,7 +840,7 @@ void Component::Selectable::Draw_Sidebar_Info()
 			"Effects: " + to_string(num_effects) + NEWL +
 			"Particles: " + to_string(num_particles);
 
-		ImGui::Text(objects_str.c_str());
+		ImGui::TextUnformatted(objects_str.c_str());
 	}
 
 	ImGui::End();

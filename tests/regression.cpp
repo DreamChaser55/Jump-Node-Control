@@ -1282,6 +1282,38 @@ void construction_template()
 	reset_test_world();
 }
 
+void order_labels()
+{
+	reset_test_world();
+	ImGui::CreateContext();
+	auto& io = ImGui::GetIO();
+	io.DisplaySize = {1280, 720};
+	io.IniFilename = nullptr;
+	CHECK(io.Fonts->Build());
+	ImGui::NewFrame();
+	auto system = Systems.front();
+	system->c_selectable_ptr = &*Selectable::Colony.emplace(system, "Sector 100% %s");
+	auto ship = make_ship({0, 0});
+	ship->c_selectable_ptr = &*Selectable::Colony.emplace(ship, "%s 50%");
+	ship->c_selectable_ptr->Draw_Sidebar_Info();
+	Order first{order_data::move{{1, 1}}}, second{order_data::move{{1, 1}}};
+	ImGui::Begin("Orders test");
+	draw_order_treenode(first);
+	auto id = ImGui::GetItemID();
+	draw_order_treenode(second);
+	CHECK(id != 0 && id != ImGui::GetItemID());
+	ImGui::End();
+	ImGui::EndFrame();
+	first.state = Order_Status::In_Progress;
+	ImGui::NewFrame();
+	ImGui::Begin("Orders test");
+	draw_order_treenode(first);
+	CHECK(ImGui::GetItemID() == id);
+	ImGui::End();
+	ImGui::EndFrame();
+	ImGui::DestroyContext();
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1330,6 +1362,7 @@ int main() try
 	order_kinds();
 	cancel_active_leaf();
 	construction_template();
+	order_labels();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
