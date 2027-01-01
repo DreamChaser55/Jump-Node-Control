@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 6 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 7 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -113,6 +113,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 **Fix.** If the ship is already inside the safety margin, approach by sublight. Otherwise calculate the first entry along the direction of travel, check the result count and reject any child that repeats its parent or makes no progress. The general overlap helper can also return fewer than two points. Test both starts, a tangent and overlapping fields.
 
 ### H7 · A mobile inhibitor tries to escape its own field
+
+**Fixed in H7.** An active inhibitor affects other ships only. Planning and execution share the same query and check both ends while charging. Ships leave external fields towards their goal. `mobile_inhibitors` covers self-exclusion, disabled fields and activation during charge.
 
 **Reproduced.** `Functions.h:135–181,794–798` includes the emitting ship in its own inhibitor query. At the field center the fallback uses ship heading. The field follows the ship, so it remains at the center after every escape. A test ship starting at `(30000, 0)`, facing positive X and ordered to `(30000, 10000)`, reached `(38050, 0)` after 4,100 ticks. Its distance to the goal increased from 10,000 m to about 12,838 m.
 

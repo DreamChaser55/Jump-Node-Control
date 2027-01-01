@@ -1182,6 +1182,23 @@ Component::Jump_Drive::Jump_Drive(Entity* parent_entity_ptr_arg,
 	intersystem(intersystem_arg)
 {}
 
+Entity* inhibiting_field_at(const Entity& ship, Vector2d position)
+{
+	auto system = ship.c_drawable_ptr->in_system_ptr;
+	if (!system) return nullptr;
+
+	// An emitter can use its own drive. Its field still blocks other ships.
+	for (Entity* emitter : system->c_star_system_ptr->jump_inhibition_entity_ptrs)
+	{
+		auto field = emitter->c_jump_inhibition_field_ptr;
+		if (emitter == &ship || !field->active) continue;
+		if (emitter->c_spacecraft_ptr && emitter->c_spacecraft_ptr->is_destroyed()) continue;
+		if (point_in_circle(position, emitter->c_drawable_ptr->sprite.getPosition(), field->radius))
+			return emitter;
+	}
+	return nullptr;
+}
+
 void Component::Jump_Drive::Step()
 {
 	if (charge < 100.0f) // recharging
@@ -1206,14 +1223,9 @@ void Component::Jump_Drive::Step()
 		{
 			auto distance = point_distance(current_position, destination_position);
 
-			auto& jump_inhib_fields = parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs;
-			bool destination_inhibited = std::any_of(jump_inhib_fields.begin(), jump_inhib_fields.end(), [&](Entity* ji_field_entity_ptr)
-			{
-				auto dist = point_distance(destination_position, ji_field_entity_ptr->c_drawable_ptr->sprite.getPosition());
-				return (dist <= ji_field_entity_ptr->c_jump_inhibition_field_ptr->radius);
-			});
-
-			if (destination_inhibited or
+			// A mobile field may have reached either endpoint while the drive charged.
+			if (inhibiting_field_at(*parent_entity_ptr, current_position) ||
+				inhibiting_field_at(*parent_entity_ptr, destination_position) ||
 				distance < min_range or
 				distance > max_range) // destination NOT valid
 			{
@@ -1440,6 +1452,7 @@ Order* Component::Spacecraft::get_current_order()
 
 void Component::Jump_Inhibition_Field::Draw()
 {
+	if (!active) return;
 	Linelist{Colors::Orange, Draw_Layer::GUI_Lower, Blend_Mode::Additive,
 		GetCircleVertices(parent_entity_ptr->c_drawable_ptr->sprite.getPosition(), radius, 128)}.Enqueue();
 }

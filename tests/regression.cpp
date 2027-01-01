@@ -224,6 +224,37 @@ void inhibited_approach()
 	overlap->c_jump_inhibition_field_ptr->Destroy();
 }
 
+void mobile_inhibitors()
+{
+	auto ship = make_traveler({30000, 0});
+	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 1500., true);
+	Vector2d goal{30000, 10000};
+	auto& orders = ship->c_spacecraft_ptr->Orders;
+	orders.emplace_back(Order_Type::move, order_data::move{goal});
+	for (int i = 0; i < 10 && !orders.empty(); ++i) travel_tick(ship);
+	CHECK(orders.empty());
+	CHECK(ship->c_drawable_ptr->sprite.getPosition() == goal);
+
+	auto other = make_traveler({30000, 10000});
+	CHECK(inhibiting_field_at(*other, goal) == ship);
+	ship->c_jump_inhibition_field_ptr->active = false;
+	CHECK(!inhibiting_field_at(*other, goal));
+	auto drive = other->c_jump_drive_ptr;
+	drive->charge = 0;
+	drive->charge_rate = 50;
+	drive->destination = Vector2d{40000, 10000};
+	drive->Step();
+	CHECK(holds_alternative<Vector2d>(drive->destination));
+	ship->c_jump_inhibition_field_ptr->active = true;
+	drive->Step();
+	CHECK(holds_alternative<std::nullptr_t>(drive->destination));
+	CHECK(other->c_drawable_ptr->sprite.getPosition() == goal);
+	ship->c_jump_inhibition_field_ptr->active = false;
+	drive->destination = Vector2d{40000, 10000};
+	drive->Step();
+	CHECK(other->c_drawable_ptr->sprite.getPosition().x == 40000);
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -242,5 +273,6 @@ int main()
 	construction_sites();
 	bounded_jump_plan();
 	inhibited_approach();
+	mobile_inhibitors();
 	std::cout << "Regression tests passed\n";
 }
