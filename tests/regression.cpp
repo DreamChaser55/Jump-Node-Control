@@ -1194,6 +1194,18 @@ void effect_lighting()
 	CHECK(effect.light.position1 == Vector2d(4, 6) && effect.light.position1 == effect.sprite.getPosition());
 }
 
+void sprite_precision()
+{
+	Matrix3x3d transform;
+	transform.matrix[0] = {0, -3, 1e16};
+	transform.matrix[1] = {5, 0, -1e16};
+	const auto corners = sprite_corners(transform, {1e16, -1e16});
+	CHECK(corners[0] == Vector2d(1.5, -2.5));
+	CHECK(corners[1] == Vector2d(1.5, 2.5));
+	CHECK(corners[2] == Vector2d(-1.5, -2.5));
+	CHECK(corners[3] == Vector2d(-1.5, 2.5));
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1237,6 +1249,7 @@ int main() try
 	reset_test_world();
 	camera_picking();
 	effect_lighting();
+	sprite_precision();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

@@ -1484,237 +1484,72 @@ Animation::Animation(Texture_Animated* texture, bool looping_arg) :
 		throw std::runtime_error("Invalid animation frames or speed");
 }
 
-inline array<Vector2d, 4> get_transformed_cam_relative_verts(const Matrix3x3d& sprite_transform, const Vector2d& cam_position)
+// Subtract the origin in double precision before adding small rotated corner offsets.
+array<Vector2d, 4> sprite_corners(const Matrix3x3d& transform, Vector2d origin)
 {
-	double val_00_plus = sprite_transform.matrix[0][0] * 0.5;
-	double val_00_minus = sprite_transform.matrix[0][0] * (-0.5);
-
-	double val_01_plus = sprite_transform.matrix[0][1] * 0.5;
-	double val_01_minus = sprite_transform.matrix[0][1] * (-0.5);
-
-	double val_10_plus = sprite_transform.matrix[1][0] * 0.5;
-	double val_10_minus = sprite_transform.matrix[1][0] * (-0.5);
-
-	double val_11_plus = sprite_transform.matrix[1][1] * 0.5;
-	double val_11_minus = sprite_transform.matrix[1][1] * (-0.5);
-
-	double val_02 = sprite_transform.matrix[0][2];
-	double val_12 = sprite_transform.matrix[1][2];
-
-	return {
-	Vector2d(
-			(val_00_minus + val_01_minus + val_02) - cam_position.x,
-			(val_10_minus + val_11_minus + val_12) - cam_position.y
-			),
-
-	Vector2d(
-			(val_00_plus + val_01_minus + val_02) - cam_position.x,
-			(val_10_plus + val_11_minus + val_12) - cam_position.y
-			),
-
-	Vector2d(
-			(val_00_minus + val_01_plus + val_02) - cam_position.x,
-			(val_10_minus + val_11_plus + val_12) - cam_position.y
-			),
-
-	Vector2d(
-			(val_00_plus + val_01_plus + val_02) - cam_position.x,
-			(val_10_plus + val_11_plus + val_12) - cam_position.y
-			)
-	};
+	const auto& m = transform.matrix;
+	const Vector2d center{m[0][2] - origin.x, m[1][2] - origin.y};
+	const Vector2d x{m[0][0] * 0.5, m[1][0] * 0.5};
+	const Vector2d y{m[0][1] * 0.5, m[1][1] * 0.5};
+	return {center - x - y, center + x - y, center - x + y, center + x + y};
 }
 
-inline array<Vector2d, 4> get_transformed_world_verts(const Matrix3x3d& sprite_transform)
+vector<Vertex>& quad_batch(Drawing_Layer& layer, Blend_Mode blend)
 {
-	double val_00_plus = sprite_transform.matrix[0][0] * 0.5;
-	double val_00_minus = sprite_transform.matrix[0][0] * (-0.5);
+	switch (blend)
+	{
+	case Blend_Mode::Opaque: return layer.trianglelist_opaque;
+	case Blend_Mode::Alpha: return layer.trianglelist_alpha;
+	case Blend_Mode::Additive: return layer.trianglelist_additive;
+	}
+	throw std::runtime_error("Invalid sprite blend mode");
+}
 
-	double val_01_plus = sprite_transform.matrix[0][1] * 0.5;
-	double val_01_minus = sprite_transform.matrix[0][1] * (-0.5);
+template<class SpriteType>
+void enqueue_sprite(SpriteType& sprite, const Texture_Atlas_Subrect* glow)
+{
+	const auto corners = sprite_corners(sprite.getTransformation(), camera.position);
+	const auto bounds = get_bounding_box(corners);
+	if (bounds.size.x <= camera.get_zoom() || !camera.relative_rectangle.intersects_rect(bounds)) return;
 
-	double val_10_plus = sprite_transform.matrix[1][0] * 0.5;
-	double val_10_minus = sprite_transform.matrix[1][0] * (-0.5);
+	int texture_id;
+	Vector2f uv, size;
+	if (const auto* animation = std::get_if<Animation>(&sprite.graphics))
+	{
+		auto texture = animation->texture_animated;
+		const auto& frame = texture->frames.at(static_cast<size_t>(animation->current_frame));
+		texture_id = texture->id;
+		uv = frame.topleft;
+		size = frame.size;
+	}
+	else
+	{
+		const auto* region = get<Texture_Atlas_Subrect*>(sprite.graphics);
+		texture_id = region->texture_atlas->id;
+		uv = region->topleft;
+		size = region->size;
+	}
 
-	double val_11_plus = sprite_transform.matrix[1][1] * 0.5;
-	double val_11_minus = sprite_transform.matrix[1][1] * (-0.5);
-
-	double val_02 = sprite_transform.matrix[0][2];
-	double val_12 = sprite_transform.matrix[1][2];
-
-	return {
-	Vector2d(
-			val_00_minus + val_01_minus + val_02,
-			val_10_minus + val_11_minus + val_12
-			),
-
-	Vector2d(
-			val_00_plus + val_01_minus + val_02,
-			val_10_plus + val_11_minus + val_12
-			),
-
-	Vector2d(
-			val_00_minus + val_01_plus + val_02,
-			val_10_minus + val_11_plus + val_12
-			),
-
-	Vector2d(
-			val_00_plus + val_01_plus + val_02,
-			val_10_plus + val_11_plus + val_12
-			),
-	};
+	auto& batch = quad_batch(Drawing_Layers[int(sprite.drawing_layer)], sprite.blending_mode);
+	for (size_t i = 0; i < corners.size(); ++i)
+	{
+		const float x = float(i % 2), y = float(i / 2);
+		XMFLOAT2 diffuse{uv.x + x * size.x, uv.y + y * size.y};
+		XMFLOAT2 glow_uv{-1.f, -1.f};
+		if (glow) glow_uv = {glow->topleft.x + x * glow->size.x, glow->topleft.y + y * glow->size.y};
+		batch.emplace_back(texture_id, int32_t(sprite.shader_lighting_mode),
+			XMFLOAT2(float(corners[i].x), float(corners[i].y)), sprite.color, diffuse, glow_uv);
+	}
 }
 
 void Sprite::Enqueue()
 {
-	const Matrix3x3d& transform_matrix = getTransformation();
-
-	array<Vector2d, 4> verts = get_transformed_cam_relative_verts(transform_matrix, camera.position);
-
-	DoubleRect sprite_bb = get_bounding_box(verts); //sprite bounding box
-
-	if (sprite_bb.size.x / camera.relative_rectangle.size.x > 1.0 / double(screen_resolution.x) and
-		camera.relative_rectangle.intersects_rect(sprite_bb))
-	{
-		Vector2f subrect_topleft;
-		Vector2f subrect_size;
-		int texture_id;
-
-		switch (graphics.index()) // returns the index of the type contained in the graphics variant: 0: Texture_Atlas_Subrect, 1: Animation
-		{
-			case 0: // static Texture_Atlas_Subrect
-			{
-				Texture_Atlas_Subrect* texture_atlas_subrect = get<Texture_Atlas_Subrect*>(graphics);
-
-				subrect_topleft = texture_atlas_subrect->topleft;
-				subrect_size = texture_atlas_subrect->size;
-
-				texture_id = texture_atlas_subrect->texture_atlas->id;
-			}
-			break;
-
-			case 1: // Animation
-			{
-				Animation& animation = get<Animation>(graphics);
-
-				subrect_topleft = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].topleft;
-				subrect_size = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].size;
-
-				texture_id = animation.texture_animated->id;
-			}
-			break;
-		}
-
-		float min_x = subrect_topleft.x;
-		float min_y = subrect_topleft.y;
-		float max_x = subrect_topleft.x + subrect_size.x;
-		float max_y = subrect_topleft.y + subrect_size.y;
-
-		float glow_min_x = -1.0f;
-		float glow_min_y = -1.0f;
-		float glow_max_x = -1.0f;
-		float glow_max_y = -1.0f;
-
-		if (glowmap_subrect)
-		{
-			glow_min_x = glowmap_subrect->topleft.x;
-			glow_min_y = glowmap_subrect->topleft.y;
-			glow_max_x = glowmap_subrect->topleft.x + glowmap_subrect->size.x;
-			glow_max_y = glowmap_subrect->topleft.y + glowmap_subrect->size.y;
-		}
-
-		vector<Vertex>* vertex_vect = nullptr;
-		switch (blending_mode)
-		{
-			case Blend_Mode::Opaque:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_opaque;
-				break;
-
-			case Blend_Mode::Alpha:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_alpha;
-				break;
-
-			case Blend_Mode::Additive:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_additive;
-				break;
-		}
-
-		// emplace quad vertices into vector of vertices to draw
-		// texture_ID, lighting_mode, position, color, texture UV diffuse, texture UV glow
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[0].x, verts[0].y), color, XMFLOAT2(min_x, min_y), XMFLOAT2(glow_min_x, glow_min_y));	// 0
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[1].x, verts[1].y), color, XMFLOAT2(max_x, min_y), XMFLOAT2(glow_max_x, glow_min_y));	// 1
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[2].x, verts[2].y), color, XMFLOAT2(min_x, max_y), XMFLOAT2(glow_min_x, glow_max_y));	// 2
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[3].x, verts[3].y), color, XMFLOAT2(max_x, max_y), XMFLOAT2(glow_max_x, glow_max_y));	// 3
-	}
+	enqueue_sprite(*this, glowmap_subrect);
 }
 
 void Sprite_Translatable_Only::Enqueue()
 {
-	const Matrix3x3d& transform_matrix = getTransformation();
-
-	array<Vector2d, 4> verts = get_transformed_cam_relative_verts(transform_matrix, camera.position);
-
-	DoubleRect sprite_bb = get_bounding_box(verts); //sprite bounding box
-
-	if (sprite_bb.size.x / camera.relative_rectangle.size.x > 1.0 / double(screen_resolution.x) and
-		camera.relative_rectangle.intersects_rect(sprite_bb))
-	{
-		Vector2f subrect_topleft;
-		Vector2f subrect_size;
-		int texture_id;
-
-		switch (graphics.index()) // returns the index of the type contained in the graphics variant: 0: Texture_Atlas_Subrect, 1: Animation
-		{
-			case 0: // static Texture_Atlas_Subrect
-			{
-				Texture_Atlas_Subrect* texture_atlas_subrect = get<Texture_Atlas_Subrect*>(graphics);
-
-				subrect_topleft = texture_atlas_subrect->topleft;
-				subrect_size = texture_atlas_subrect->size;
-
-				texture_id = texture_atlas_subrect->texture_atlas->id;
-			}
-			break;
-
-			case 1: // Animation
-			{
-				Animation& animation = get<Animation>(graphics);
-
-				subrect_topleft = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].topleft;
-				subrect_size = animation.texture_animated->frames[static_cast<size_t>(animation.current_frame)].size;
-
-				texture_id = animation.texture_animated->id;
-			}
-			break;
-		}
-
-		float min_x = subrect_topleft.x;
-		float min_y = subrect_topleft.y;
-		float max_x = subrect_topleft.x + subrect_size.x;
-		float max_y = subrect_topleft.y + subrect_size.y;
-
-		vector<Vertex>* vertex_vect = nullptr;
-		switch (blending_mode)
-		{
-			case Blend_Mode::Opaque:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_opaque;
-				break;
-
-			case Blend_Mode::Alpha:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_alpha;
-				break;
-
-			case Blend_Mode::Additive:
-				vertex_vect = &Drawing_Layers[int(drawing_layer)].trianglelist_additive;
-				break;
-		}
-
-		// emplace quad vertices into vector of vertices to draw
-		// texture_ID, lighting_mode, position, color, texture UV diffuse, texture UV glow
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[0].x, verts[0].y), color, XMFLOAT2(min_x, min_y), XMFLOAT2(-1.0f, -1.0f));	// 0
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[1].x, verts[1].y), color, XMFLOAT2(max_x, min_y), XMFLOAT2(-1.0f, -1.0f));	// 1
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[2].x, verts[2].y), color, XMFLOAT2(min_x, max_y), XMFLOAT2(-1.0f, -1.0f));	// 2
-		vertex_vect->emplace_back(texture_id, int32_t(shader_lighting_mode), XMFLOAT2(verts[3].x, verts[3].y), color, XMFLOAT2(max_x, max_y), XMFLOAT2(-1.0f, -1.0f));	// 3
-	}
+	enqueue_sprite(*this, nullptr);
 }
 
 void Linelist::Enqueue()
@@ -2503,10 +2338,10 @@ DoubleRect Sprite::get_sprite_bounding_box(bool world_coords)
 
 	if (world_coords == false)
 	{
-		return get_bounding_box(get_transformed_cam_relative_verts(matrix, camera.position)); //camera-relative sprite bounding box
+		return get_bounding_box(sprite_corners(matrix, camera.position)); //camera-relative sprite bounding box
 	}
 	else
 	{
-		return get_bounding_box(get_transformed_world_verts(matrix)); //sprite bounding box in world coords
+		return get_bounding_box(sprite_corners(matrix, {0, 0})); //sprite bounding box in world coords
 	}
 }
