@@ -281,14 +281,14 @@ string order_data::construct::get_string() const
 void order_data::construct::execute(Entity* parent_entity_arg, Order& order)
 {
 	if (construction_started) return;
-	auto builder = parent_entity_arg->c_constructor_ptr;
+	auto builder = parent_entity_arg->c_builder_ptr;
 	construction_started = builder && builder->Build(entity_template, location);
 	if (!construction_started) std::cout << "Construction request rejected.\n";
 }
 
 bool order_data::construct::poll(Entity* parent_entity_arg, Order& order) const
 {
-	auto builder = parent_entity_arg->c_constructor_ptr;
+	auto builder = parent_entity_arg->c_builder_ptr;
 	if (!construction_started || !builder) return true;
 	// The hull owns the completion flag. Losing the hull also ends this command.
 	Entity* target = builder->build_target.resolve();
@@ -297,7 +297,7 @@ bool order_data::construct::poll(Entity* parent_entity_arg, Order& order) const
 
 void order_data::construct::clear(Entity* parent_entity_arg)
 {
-	if (auto builder = parent_entity_arg->c_constructor_ptr; construction_started && builder)
+	if (auto builder = parent_entity_arg->c_builder_ptr; construction_started && builder)
 	{
 		builder->cancel();
 	}
@@ -375,14 +375,14 @@ bool order_data::attack::poll(Entity* ship, Order& order) const
 	return true;
 }
 
-Turret::Turret(Weapon_Name id, Entity* parent_spacecraft_ptr_arg,
-			   Vector2d position_offset_local_arg, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg) :
+Turret::Turret(WeaponId id, Entity* parent_spacecraft_ptr_arg,
+			   Vector2d mount_offset, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg) :
 	weapon_id(id),
 	reload_timer(weapon_definition(id).reload_ticks),
 	parent_spacecraft_ptr(parent_spacecraft_ptr_arg),
-	position_offset_local(position_offset_local_arg),
+	mount_offset_local(mount_offset),
 	sprite(Shader_Lighting_Mode::normal_lighting, Colors::White, Draw_Layer::Effects_Higher, sprite_texture_subrect_arg, Blend_Mode::Alpha,
-		   SpriteToWorldCoords(position_offset_local_arg, parent_spacecraft_ptr_arg->c_drawable_ptr->sprite), parent_spacecraft_ptr_arg->c_drawable_ptr->sprite.getRotation(), sprite_scaling_arg)
+		   SpriteToWorldCoords(mount_offset, parent_spacecraft_ptr_arg->c_drawable_ptr->sprite), parent_spacecraft_ptr_arg->c_drawable_ptr->sprite.getRotation(), sprite_scaling_arg)
 {}
 
 bool hit_along_path(Entity& target, Component::Star_System& system, Vector2d start, Vector2d end, float damage)
@@ -570,12 +570,12 @@ EntityTemplate make_faustus_template()
 	ship.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 20.f / 60.f, 1000., system_radius / 5., true};
 	ship.engines = Spacecraft_Component_Definition::Engines{2., 0.1, deg_to_rad(2)};
 	ship.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500.};
-	ship.constructor = Spacecraft_Component_Definition::Constructor{1.f};
+	ship.builder = Spacecraft_Component_Definition::ShipBuilder{1.f};
 	ship.Turrets = {
-		{"turret1MD", Weapon_Name::Ravager_Cannon, {0.3, 0.05}},
-		{"turret2MD", Weapon_Name::Ravager_Cannon, {0.3, -0.05}},
-		{"turret3ML", Weapon_Name::Stinger_Missile, {0.2, 0.0}},
-		{"turret4BE", Weapon_Name::Winter_King_Beam, {-0.2, 0.0}}
+		{"turret1MD", WeaponId::Ravager_Cannon, {0.3, 0.05}},
+		{"turret2MD", WeaponId::Ravager_Cannon, {0.3, -0.05}},
+		{"turret3ML", WeaponId::Stinger_Missile, {0.2, 0.0}},
+		{"turret4BE", WeaponId::Winter_King_Beam, {-0.2, 0.0}}
 	};
 	return ship;
 }
@@ -659,13 +659,13 @@ void Initialize_game()
 	camera.refresh();
 
 	background_sprite = Sprite{Shader_Lighting_Mode::no_lighting, Color(1.0f, 1.0f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe, name_texture_atlas_subrect_map.at("background_milkyway_4K"), Blend_Mode::Opaque,
-		camera.position, 0.0, camera.scaling};
+		camera.position, 0.0, camera.view_size_world};
 
 	entityTemplateMap["GTSC Faustus"] = make_faustus_template();
 	SpawnEntities();
 
 	camera.position = Systems[0]->c_drawable_ptr->sprite.getPosition() + Vector2d(system_radius / 5, system_radius / 5);
-	camera.position_leading = camera.position;
+	camera.target_position = camera.position;
 }
 
 void apply_function_to_suborders_and_order(std::function<void(const Order&)> func, const Order& order)
@@ -708,7 +708,7 @@ void DrawGUI()
 
 	// The opaque background fills the viewport, so Render can skip clearing the back buffer.
 	background_sprite.setPosition(camera.position);
-	background_sprite.setScaling(camera.scaling);
+	background_sprite.setScaling(camera.view_size_world);
 	background_sprite.Enqueue();
 
 	if (debug)
@@ -819,7 +819,6 @@ void DrawGUI()
 
 			if (entity_ptr->c_spacecraft_ptr != nullptr)
 			{
-
 				vector<Vector2d> linestrip_vertices;
 				linestrip_vertices.emplace_back(entity_ptr->c_drawable_ptr->sprite.getPosition());
 
@@ -1117,7 +1116,7 @@ void Process_Keyboard_Input()
 		}
 		for (Entity* selected_entity : selection.selected_entities_ptrs)
 		{
-			if (selected_entity->c_spacecraft_ptr && selected_entity->c_spacecraft_ptr->operational() && selected_entity->c_constructor_ptr)
+			if (selected_entity->c_spacecraft_ptr && selected_entity->c_spacecraft_ptr->operational() && selected_entity->c_builder_ptr)
 			{
 				selected_entity->c_spacecraft_ptr->enqueue(order_data::construct{"GTSC Faustus",
 																	   mouse.world_position});
@@ -1128,17 +1127,16 @@ void Process_Keyboard_Input()
 
 void Process_Mouse_Movement()
 {
-
 	const double mouse_pos_relative_x = mouse.screen_position_in_pixels.x / (double(screen_resolution.x) * 0.5);
 
 	if (mouse_pos_relative_x < -0.95)
 	{
-		camera.position_leading.x -= camera.get_zoom() * camera_scrolling_speed;
+		camera.target_position.x -= camera.get_zoom() * camera_scrolling_speed;
 		Context_Menu::open = false;
 	}
 	else if (mouse_pos_relative_x > 0.95)
 	{
-		camera.position_leading.x += camera.get_zoom() * camera_scrolling_speed;
+		camera.target_position.x += camera.get_zoom() * camera_scrolling_speed;
 		Context_Menu::open = false;
 	}
 
@@ -1146,12 +1144,12 @@ void Process_Mouse_Movement()
 
 	if (mouse_pos_relative_y < -0.95)
 	{
-		camera.position_leading.y -= camera.get_zoom() * camera_scrolling_speed;
+		camera.target_position.y -= camera.get_zoom() * camera_scrolling_speed;
 		Context_Menu::open = false;
 	}
 	else if (mouse_pos_relative_y > 0.95)
 	{
-		camera.position_leading.y += camera.get_zoom() * camera_scrolling_speed;
+		camera.target_position.y += camera.get_zoom() * camera_scrolling_speed;
 		Context_Menu::open = false;
 	}
 }
@@ -1161,17 +1159,17 @@ void update_camera_and_pointer()
 	const auto& io = ImGui::GetIO();
 	if (!io.WantCaptureKeyboard)
 	{
-		if (keyboard.Key_ADD.key_event == Key_Event::Pressed) camera.zoom_leading *= 0.5;
-		if (keyboard.Key_SUBTRACT.key_event == Key_Event::Pressed) camera.zoom_leading *= 2.0;
+		if (keyboard.Key_ADD.key_event == Key_Event::Pressed) camera.target_world_units_per_pixel *= 0.5;
+		if (keyboard.Key_SUBTRACT.key_event == Key_Event::Pressed) camera.target_world_units_per_pixel *= 2.0;
 	}
 	if (mouse.sample_valid && !io.WantCaptureMouse)
 	{
 		if (mouse.wheel_turns != 0)
 		{
-			const double goal = Camera::bounded_zoom(camera.zoom_leading * std::pow(1.5, mouse.wheel_turns));
+			const double goal = Camera::bounded_zoom(camera.target_world_units_per_pixel * std::pow(1.5, mouse.wheel_turns));
 			// Pan by the change in scale so the pixel under the wheel stays anchored during smoothing.
-			camera.position_leading = camera.position + Vector2d(mouse.screen_position_in_pixels) * (camera.get_zoom() - goal);
-			camera.zoom_leading = goal;
+			camera.target_position = camera.position + Vector2d(mouse.screen_position_in_pixels) * (camera.get_zoom() - goal);
+			camera.target_world_units_per_pixel = goal;
 		}
 		Process_Mouse_Movement();
 	}
@@ -1209,7 +1207,6 @@ string name_system(bool unique)
 
 void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_system_entity_ptr)
 {
-
 	auto is_leading_to_dest_system = [=](Entity* jump_node_entity)
 	{
 		return jump_node_entity->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->in_system_ptr == destination_system_entity_ptr;
@@ -1221,7 +1218,6 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 
 	if (already_exists == false)
 	{
-
 		auto position_origin_node = random_point_inside_circle(origin_system_entity_ptr->c_drawable_ptr->sprite.getPosition(),
 													origin_system_entity_ptr->c_star_system_ptr->radius,
 													origin_system_entity_ptr->c_star_system_ptr->radius / 20);
@@ -1285,8 +1281,8 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 	}
 }
 
-constexpr double min_system_spacing = 2.5 * AU;
-constexpr double max_lane_length = 10 * AU;
+constexpr double min_system_spacing = 2.5 * meters_per_au;
+constexpr double max_lane_length = 10 * meters_per_au;
 
 SystemPlacement place_system()
 {
@@ -1328,7 +1324,7 @@ void spawn_systems()
 			&*Component::Drawable::Colony.emplace(&*entity_it,
 													Sprite{Shader_Lighting_Mode::no_lighting, Color(0.0f, 0.5f, 1.0f, 1.0f), Draw_Layer::Background_and_Universe,
 													name_texture_atlas_subrect_map.at("hex"), Blend_Mode::Alpha,
-													generated_pos, 0.0, Vector2d(2.1 * AU, 2.1 * AU * 1.15445321307779)});
+													generated_pos, 0.0, Vector2d(2.1 * meters_per_au, 2.1 * meters_per_au * 1.15445321307779)});
 		entity_it->c_collidable_ptr =
 			&*Component::Collidable::Colony.emplace(&*entity_it,
 													collision_square);
@@ -1337,7 +1333,7 @@ void spawn_systems()
 													name_system(false));
 		entity_it->c_star_system_ptr =
 			&*Component::Star_System::Colony.emplace(&*entity_it,
-													AU);
+													meters_per_au);
 
 		if (placement.nearest) create_jump_lane(&*entity_it, placement.nearest);
 		if (placement.second && placement.second_squared < max_lane_length * max_lane_length &&
@@ -1367,7 +1363,7 @@ void spawn_celestial_bodies()
 			star_entity->c_selectable_ptr = &*Component::Selectable::Colony.emplace(&*star_entity,
 																					"Star");
 			star_entity->c_star_ptr = &*Component::Star::Colony.emplace(&*star_entity,
-																		Light{false,  Color(1.0f, 1.0f, 1.0f), AU * 80'000.0f, 1.5f, system_center_pos});
+																		Light{false,  Color(1.0f, 1.0f, 1.0f), meters_per_au * 80'000.0f, 1.5f, system_center_pos});
 			system_entity_ptr->c_star_system_ptr->star_entity_ptrs.emplace_back(&*star_entity);
 		}
 

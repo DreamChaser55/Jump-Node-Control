@@ -35,8 +35,8 @@ namespace Component
 				 optional<Icon> icon_arg = std::nullopt);
 
 		void advance_animation();
-		void prepare_sprite();
-		void Enqueue();
+		void update_visual_state();
+		void enqueue_sprite();
 
 		static colony<Drawable> Colony;
 	};
@@ -120,7 +120,7 @@ namespace Component
 
 		void Step();
 
-		void Attack_Entity(Entity_Ref& entity_ref);
+		void Attack_Entity(EntityHandle& entity_ref);
 
 		void Stop();
 
@@ -315,13 +315,13 @@ namespace Component
 	};
 	colony<Jump_Inhibition_Field> Jump_Inhibition_Field::Colony;
 
-	class Constructor : public Component_Base
+	class ShipBuilder : public Component_Base
 	{
 	public:
-		Entity_Ref build_target;
+		EntityHandle build_target;
 		float construction_speed_multiplier = 1.0f;
 
-		Constructor(Entity* parent_entity_ptr_arg) :
+		ShipBuilder(Entity* parent_entity_ptr_arg) :
 			Component_Base(parent_entity_ptr_arg)
 		{}
 
@@ -330,9 +330,9 @@ namespace Component
 
 		void Step();
 
-		static colony<Constructor> Colony;
+		static colony<ShipBuilder> Colony;
 	};
-	colony<Constructor> Component::Constructor::Colony;
+	colony<ShipBuilder> Component::ShipBuilder::Colony;
 }
 
 class Entity final
@@ -354,17 +354,17 @@ public:
 	Component::Weapons*					c_weapons_ptr				= nullptr;
 	Component::Jump_Drive*				c_jump_drive_ptr		    = nullptr;
 	Component::Jump_Inhibition_Field*	c_jump_inhibition_field_ptr	= nullptr;
-	Component::Constructor*				c_constructor_ptr			= nullptr;
+	Component::ShipBuilder*				c_builder_ptr			= nullptr;
 
 	Entity() :
 		id(++id_counter)
 	{
-		live_entities.emplace(id, this);
+		live_entities_by_id.emplace(id, this);
 	}
 
-	Entity_Ref get_reference()
+	EntityHandle get_reference()
 	{
-		return Entity_Ref{id};
+		return EntityHandle{id};
 	}
 
 	void Step();
@@ -375,11 +375,11 @@ public:
 	void Erase_Components();
 
 	static colony<Entity> Colony;
-	static unordered_map<int64_t, Entity*> live_entities;
+	static unordered_map<int64_t, Entity*> live_entities_by_id;
 };
 int64_t Entity::id_counter = 0;
 colony<Entity> Entity::Colony;
-unordered_map<int64_t, Entity*> Entity::live_entities;
+unordered_map<int64_t, Entity*> Entity::live_entities_by_id;
 
 void Component::Drawable::advance_animation()
 {
@@ -390,17 +390,17 @@ void Component::Drawable::advance_animation()
 	}
 }
 
-void Component::Drawable::prepare_sprite()
+void Component::Drawable::update_visual_state()
 {
 	if (!icon) return;
 	icon->sprite.setPosition(sprite.getPosition());
 	icon->sprite.setScaling(icon->size_on_screen * camera.get_zoom());
-	if (camera.scaling.x >= icon_culling_view_size) active_sprite = Active_Sprite::None;
+	if (camera.view_size_world.x >= icon_culling_view_size) active_sprite = Active_Sprite::None;
 	else active_sprite = icon->sprite.getScaling().get_length() > sprite.getScaling().get_length()
 		? Active_Sprite::Icon : Active_Sprite::Normal;
 }
 
-void Component::Drawable::Enqueue()
+void Component::Drawable::enqueue_sprite()
 {
 	if (parent_entity_ptr->c_spacecraft_ptr && parent_entity_ptr->c_spacecraft_ptr->is_destroyed()) return;
 	if (active_sprite == Active_Sprite::Normal) sprite.Enqueue();
@@ -504,7 +504,6 @@ optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end
 
 void Component::Dynamic::Step()
 {
-
 	Sprite& drawable_sprite = parent_entity_ptr->c_drawable_ptr->sprite;
 
 	if (velocity.x != 0.0 or velocity.y != 0.0)
@@ -787,16 +786,16 @@ void Component::Selectable::Draw_Sidebar_Info()
 		}
 	}
 
-	if (parent_entity_ptr->c_constructor_ptr != nullptr)
+	if (parent_entity_ptr->c_builder_ptr != nullptr)
 	{
 		ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Construction speed mult:");
 		ImGui::SameLine();
-		ImGui::TextUnformatted(format("{:.2f}", parent_entity_ptr->c_constructor_ptr->construction_speed_multiplier).c_str());
+		ImGui::TextUnformatted(format("{:.2f}", parent_entity_ptr->c_builder_ptr->construction_speed_multiplier).c_str());
 
 		ImGui::TextColored({0.0f, 1.0f, 0.0f, 1.0f}, "Constructee:");
 		ImGui::SameLine();
 
-		Entity* target = parent_entity_ptr->c_constructor_ptr->build_target.resolve();
+		Entity* target = parent_entity_ptr->c_builder_ptr->build_target.resolve();
 		ImGui::TextUnformatted(target ? target->c_selectable_ptr->name.c_str() : "(none)");
 	}
 
@@ -886,12 +885,12 @@ void Component::Selectable::Destroy()
 	selection.deselect(parent_entity_ptr);
 }
 
-Entity* Entity_Ref::resolve() const
+Entity* EntityHandle::resolve() const
 {
 	if (id == 0) return nullptr;
 
-	const auto it = Entity::live_entities.find(id);
-	if (it == Entity::live_entities.end()) return nullptr;
+	const auto it = Entity::live_entities_by_id.find(id);
+	if (it == Entity::live_entities_by_id.end()) return nullptr;
 
 	Entity* entity = it->second;
 	if (entity->c_spacecraft_ptr && entity->c_spacecraft_ptr->is_destroyed()) return nullptr;
@@ -931,7 +930,6 @@ void Component::Star_System::Step_Ordnance()
 
 void Component::Star_System::EnqueueVisible()
 {
-
 	if (parent_entity_ptr->c_drawable_ptr->sprite.get_sprite_bounding_box(true).intersects_rect(camera.world_rectangle) == false)
 	{
 		return;
@@ -944,7 +942,7 @@ void Component::Star_System::EnqueueVisible()
 
 	for (Entity* entity_ptr : drawable_entity_ptrs)
 	{
-		entity_ptr->c_drawable_ptr->Enqueue();
+		entity_ptr->c_drawable_ptr->enqueue_sprite();
 	}
 
 	// draw star system radius circle
@@ -1031,7 +1029,7 @@ Component::Drawable::Drawable(Entity* parent_entity_ptr_arg,
 }
 
 // No pursuit through nodes. An in-flight weapon also belongs to its launch system.
-Entity* combat_target(Entity* source, Entity_Ref reference, const Component::Star_System* launch_system = nullptr)
+Entity* combat_target(Entity* source, EntityHandle reference, const Component::Star_System* launch_system = nullptr)
 {
 	Entity* target = reference.resolve();
 	if (!source || !source->c_spacecraft_ptr || !source->c_spacecraft_ptr->operational() ||
@@ -1049,7 +1047,7 @@ void Component::Weapons::Step()
 	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational()) return;
 	for (Turret& turret : Turrets)
 	{
-		Vector2d turret_position = SpriteToWorldCoords(turret.position_offset_local, parent_entity_ptr->c_drawable_ptr->sprite);
+		Vector2d turret_position = SpriteToWorldCoords(turret.mount_offset_local, parent_entity_ptr->c_drawable_ptr->sprite);
 
 		turret.sprite.setPosition(turret_position);
 
@@ -1068,7 +1066,7 @@ void Component::Weapons::Step()
 				{
 					switch (turret.weapon_id)
 					{
-					case Weapon_Name::Ravager_Cannon:
+					case WeaponId::Ravager_Cannon:
 					{
 						turret.sprite.setRotation(angle_to_target);
 
@@ -1087,7 +1085,7 @@ void Component::Weapons::Step()
 						);
 						break;
 					}
-					case Weapon_Name::Stinger_Missile:
+					case WeaponId::Stinger_Missile:
 					{
 						turret.sprite.setRotation(parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
 
@@ -1104,7 +1102,7 @@ void Component::Weapons::Step()
 						);
 						break;
 					}
-					case Weapon_Name::Winter_King_Beam:
+					case WeaponId::Winter_King_Beam:
 					{
 						turret.sprite.setRotation(angle_to_target);
 
@@ -1113,7 +1111,7 @@ void Component::Weapons::Step()
 						Vector2f endpoint2{get_random_real_in_range(combat_random, -0.5f, 0.5f), get_random_real_in_range(combat_random, -0.5f, 0.5f)};
 
 						beams_vect.emplace_back(
-							Beam{*parent_entity_ptr, turret.position_offset_local, *target, endpoint1, endpoint2, weapon.damage, 60.0f * 5,
+							Beam{*parent_entity_ptr, turret.mount_offset_local, *target, endpoint1, endpoint2, weapon.damage, 60.0f * 5,
 							Color{1.0f, 0.1f, 0.1f}, 1000.0f, Colors::Red,
 							parent_entity_ptr->c_drawable_ptr->in_system_ptr->c_star_system_ptr}
 						);
@@ -1137,7 +1135,7 @@ void Component::Weapons::Step()
 	}
 }
 
-void Component::Weapons::Attack_Entity(Entity_Ref& entity_ref)
+void Component::Weapons::Attack_Entity(EntityHandle& entity_ref)
 {
 	if (!combat_target(parent_entity_ptr, entity_ref)) return Stop();
 	for (Turret& turret : Turrets)
@@ -1333,7 +1331,7 @@ void Component::Spacecraft::Clear_Orders()
 	// Cancel the active engine destination, jump, build or weapon target before
 	// discarding its owner. Pending siblings have no component state to undo.
 	if (!queue.empty()) queue.front().active_leaf().Clear(parent_entity_ptr);
-	if (parent_entity_ptr->c_constructor_ptr) parent_entity_ptr->c_constructor_ptr->cancel();
+	if (parent_entity_ptr->c_builder_ptr) parent_entity_ptr->c_builder_ptr->cancel();
 	queue.clear();
 }
 
@@ -1416,16 +1414,16 @@ Entity* create_spacecraft(const EntityTemplate& entity_template, Vector2d locati
 
 	}
 
-	if (entity_template.constructor)
+	if (entity_template.builder)
 	{
-		entity_it->c_constructor_ptr = &*Component::Constructor::Colony.emplace(&*entity_it);
-		entity_it->c_constructor_ptr->construction_speed_multiplier = entity_template.constructor->construction_speed_multiplier;
+		entity_it->c_builder_ptr = &*Component::ShipBuilder::Colony.emplace(&*entity_it);
+		entity_it->c_builder_ptr->construction_speed_multiplier = entity_template.builder->construction_speed_multiplier;
 	}
 
 	return &*entity_it;
 }
 
-bool Component::Constructor::Build(const string& entity_template_arg, Vector2d location)
+bool Component::ShipBuilder::Build(const string& entity_template_arg, Vector2d location)
 {
 	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational() ||
 		!std::isfinite(construction_speed_multiplier) || construction_speed_multiplier <= 0) return false;
@@ -1446,7 +1444,7 @@ bool Component::Constructor::Build(const string& entity_template_arg, Vector2d l
 	return true;
 }
 
-void Component::Constructor::cancel()
+void Component::ShipBuilder::cancel()
 {
 	auto target = build_target.resolve();
 	build_target = {};
@@ -1454,7 +1452,7 @@ void Component::Constructor::cancel()
 		target->c_spacecraft_ptr->hull_points = 0;
 }
 
-void Component::Constructor::Step()
+void Component::ShipBuilder::Step()
 {
 	if (!parent_entity_ptr->c_spacecraft_ptr || !parent_entity_ptr->c_spacecraft_ptr->operational())
 		return cancel();
@@ -1515,7 +1513,7 @@ void Entity::Step()
 
 void Entity::Draw()
 {
-	if (c_drawable_ptr && !c_drawable_ptr->in_system_ptr) c_drawable_ptr->Enqueue();
+	if (c_drawable_ptr && !c_drawable_ptr->in_system_ptr) c_drawable_ptr->enqueue_sprite();
 	if (c_spacecraft_ptr && !c_spacecraft_ptr->operational()) return;
 	if (c_engines_ptr) c_engines_ptr->Draw();
 	if (c_star_system_ptr) c_star_system_ptr->EnqueueVisible();
@@ -1555,7 +1553,7 @@ void Entity::Draw()
 
 void Entity::Destroy_Components()
 {
-	if (c_constructor_ptr) c_constructor_ptr->cancel();
+	if (c_builder_ptr) c_builder_ptr->cancel();
 	if (c_selectable_ptr) c_selectable_ptr->Destroy();
 	// The explosion belongs to the old system.
 	if (c_spacecraft_ptr) c_spacecraft_ptr->Destroy();
@@ -1629,9 +1627,9 @@ void Entity::Erase_Components()
 		Component::Jump_Inhibition_Field::Colony.erase(Component::Jump_Inhibition_Field::Colony.get_iterator(c_jump_inhibition_field_ptr));
 	}
 
-	if (c_constructor_ptr != nullptr)
+	if (c_builder_ptr != nullptr)
 	{
-		Component::Constructor::Colony.erase(Component::Constructor::Colony.get_iterator(c_constructor_ptr));
+		Component::ShipBuilder::Colony.erase(Component::ShipBuilder::Colony.get_iterator(c_builder_ptr));
 	}
 
 	// Component pointers now dangle. Remove this entity from the live index and colony immediately.
@@ -1654,7 +1652,7 @@ void Process_ECS()
 	for (auto& weapons : Component::Weapons::Colony) weapons.Step();
 
 	// Resolve builder loss before erasure, even if a partial hull occupies an earlier colony slot.
-	for (auto& builder : Component::Constructor::Colony) builder.Step();
+	for (auto& builder : Component::ShipBuilder::Colony) builder.Step();
 
 	auto it = Entity::Colony.begin();
 	while (it != Entity::Colony.end())
@@ -1663,7 +1661,7 @@ void Process_ECS()
 		{
 			it->Destroy_Components();
 			it->Erase_Components();
-			Entity::live_entities.erase(it->id);
+			Entity::live_entities_by_id.erase(it->id);
 			it = Entity::Colony.erase(it);
 		}
 		else
@@ -1676,6 +1674,6 @@ void Process_ECS()
 void enqueue_scene()
 {
 	// Resolve icon sizes for all children before any system reads its drawable list.
-	for (auto& drawable : Component::Drawable::Colony) drawable.prepare_sprite();
+	for (auto& drawable : Component::Drawable::Colony) drawable.update_visual_state();
 	for (auto& entity : Entity::Colony) entity.Draw();
 }

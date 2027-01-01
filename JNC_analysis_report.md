@@ -340,9 +340,9 @@ Original recommendations follow.
 
 ## Naming
 
-Prioritize names that expose **units, ownership and side effects**. Use one convention in new code, for example `PascalCase` for types and `snake_case` for functions and variables. Apply these changes as the affected code is touched. Preserve public JSON keys or add an explicit migration.
+**R35 fixed.** Conversion factors, camera targets and frame layout now state their units or purpose. `EntityHandle` resolves through `live_entities_by_id`. `ShipBuilder` owns a `build_target` handle. `WeaponId` and `mount_offset_local` are shared across turret definitions and runtime state. Drawing now distinguishes `update_visual_state` and `enqueue_sprite`. Previous fixes introduced the other names below, using `poll` consistently across all order types. Tests use the renamed APIs and JSON keys are unchanged.
 
-| Current name and location | Suggested name | Reason |
+| Original name and location | Suggested name | Reason |
 | --- | --- | --- |
 | `AU`, `NS_IN_SEC`, `MAX_QUAD_INSTANCES` · `Engine.h:8–10` | `meters_per_au`, `nanoseconds_per_second`, `max_quads_per_batch` | The first two are conversion factors. The third counts indexed quads. |
 | `position_leading`, `zoom_leading`, `scaling` · `Engine.h:675–685` | `target_position`, `target_world_units_per_pixel`, `view_size_world` | A larger zoom value shows more world. The names distinguish the target from the actual view. |

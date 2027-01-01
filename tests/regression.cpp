@@ -28,7 +28,7 @@ void beam_lifetime()
 	auto shooter = make_ship({0, 0});
 	auto& weapons = *Weapons::Colony.emplace(shooter);
 	shooter->c_weapons_ptr = &weapons;
-	weapons.Turrets.emplace_back(Weapon_Name::Winter_King_Beam, shooter, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
+	weapons.Turrets.emplace_back(WeaponId::Winter_King_Beam, shooter, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
 	auto ref = target->get_reference();
 	weapons.Attack_Entity(ref);
 	shooter->c_spacecraft_ptr->hull_points = 0;
@@ -55,7 +55,7 @@ void idle_turret()
 	auto ship = make_ship({300, 0});
 	auto& weapons = *Weapons::Colony.emplace(ship);
 	ship->c_weapons_ptr = &weapons;
-	auto& turret = weapons.Turrets.emplace_back(Weapon_Name::Winter_King_Beam, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
+	auto& turret = weapons.Turrets.emplace_back(WeaponId::Winter_King_Beam, ship, Vector2d{0, 0}, nullptr, Vector2d{1, 1});
 	CHECK(turret.target_entity.id == 0);
 	weapons.Step();
 	CHECK(Systems.front()->c_star_system_ptr->Beams.empty());
@@ -76,7 +76,7 @@ void idle_turret()
 Entity* make_builder()
 {
 	auto ship = make_ship({500, 0});
-	ship->c_constructor_ptr = &*Constructor::Colony.emplace(ship);
+	ship->c_builder_ptr = &*ShipBuilder::Colony.emplace(ship);
 	return ship;
 }
 
@@ -86,7 +86,7 @@ void lost_build_target()
 	auto hull = make_ship({600, 0});
 	hull->c_spacecraft_ptr->under_construction = true;
 	auto ref = hull->get_reference();
-	builder->c_constructor_ptr->build_target = ref;
+	builder->c_builder_ptr->build_target = ref;
 	Context_Menu::open = true;
 	Context_Menu::entity_clicked_on = ref;
 	order_data::attack queued{ref};
@@ -99,22 +99,22 @@ void lost_build_target()
 	CHECK(!ref.resolve());
 	CHECK(!queued.target_position().has_value());
 	CHECK(!resolve_menu_target() && !Context_Menu::open && !Context_Menu::entity_clicked_on);
-	builder->c_constructor_ptr->Step();
-	CHECK(!builder->c_constructor_ptr->build_target.resolve());
+	builder->c_builder_ptr->Step();
+	CHECK(!builder->c_builder_ptr->build_target.resolve());
 	CHECK(replacement->c_spacecraft_ptr->hull_points == 25.f);
 }
 
 void construction_sites()
 {
 	auto ship = make_builder();
-	auto builder = ship->c_constructor_ptr;
+	auto builder = ship->c_builder_ptr;
 	EntityTemplate hull{};
 	hull.scaling = {20, 20};
 	hull.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500};
 	entityTemplateMap["fixture"] = hull;
 
 	size_t count = Entity::Colony.size();
-	Vector2d outside{AU + 1, 0};
+	Vector2d outside{meters_per_au + 1, 0};
 	selection.select(ship);
 	keyboard.Key_B.key_event = Key_Event::Pressed;
 	mouse.world_position = outside;
@@ -128,22 +128,22 @@ void construction_sites()
 	CHECK(queued.state == Order_Status::Finished);
 	CHECK(!builder->build_target.resolve());
 	CHECK(Entity::Colony.size() == count);
-	CHECK(builder->Build("fixture", {AU, 0}));
+	CHECK(builder->Build("fixture", {meters_per_au, 0}));
 	CHECK(Entity::Colony.size() == count + 1);
 	CHECK(builder->build_target.resolve()->c_drawable_ptr->in_system_ptr == Systems.front());
 }
 
 void bounded_jump_plan()
 {
-	auto builder = make_builder()->c_constructor_ptr;
+	auto builder = make_builder()->c_builder_ptr;
 	auto& hull = entityTemplateMap["traveler"];
 	hull.scaling = {20, 20};
-	hull.jump_drive = Spacecraft_Component_Definition::Jump_Drive{20.f, 100.f, 1000., AU / 5, true};
+	hull.jump_drive = Spacecraft_Component_Definition::Jump_Drive{20.f, 100.f, 1000., meters_per_au / 5, true};
 	hull.engines = Spacecraft_Component_Definition::Engines{2., 0.1, 0.1};
 	CHECK(builder->Build("traveler", {0, 0}));
 	auto ship = builder->build_target.resolve();
 	auto drive = ship->c_jump_drive_ptr;
-	CHECK(drive->min_range == 1000. && drive->max_range == AU / 5);
+	CHECK(drive->min_range == 1000. && drive->max_range == meters_per_au / 5);
 	CHECK(drive->charge == 20.f && drive->charge_rate == 100.f && drive->intersystem);
 	builder->construction_speed_multiplier = 1000.f;
 	builder->Step();
@@ -154,7 +154,7 @@ void bounded_jump_plan()
 	CHECK(orders.front().Suborders.size() == 1);
 	ship->c_spacecraft_ptr->Clear_Orders();
 
-	Vector2d goal{AU * 0.55, 0};
+	Vector2d goal{meters_per_au * 0.55, 0};
 	ship->c_spacecraft_ptr->enqueue(order_data::move{goal});
 	for (int i = 0; i < 30 && !orders.empty(); ++i)
 	{
@@ -167,7 +167,7 @@ void bounded_jump_plan()
 	hull.jump_drive->max_range = hull.jump_drive->min_range;
 	auto other = make_builder();
 	size_t count = Entity::Colony.size();
-	CHECK(!other->c_constructor_ptr->Build("traveler", {0, 0}));
+	CHECK(!other->c_builder_ptr->Build("traveler", {0, 0}));
 	CHECK(Entity::Colony.size() == count);
 }
 
@@ -176,7 +176,7 @@ Entity* make_traveler(Vector2d position)
 	auto ship = make_ship(position);
 	ship->c_dynamic_ptr = &*Dynamic::Colony.emplace(ship, Vector2d{0, 0}, 0.0);
 	ship->c_engines_ptr = &*Engines::Colony.emplace(ship, 2., 0.1, 0.1);
-	ship->c_jump_drive_ptr = &*Jump_Drive::Colony.emplace(ship, 100.f, 100.f, 1000., AU / 5, true);
+	ship->c_jump_drive_ptr = &*Jump_Drive::Colony.emplace(ship, 100.f, 100.f, 1000., meters_per_au / 5, true);
 	ship->c_drawable_ptr->active_sprite = Active_Sprite::Icon;
 	return ship;
 }
@@ -260,7 +260,7 @@ void movement_failures()
 	auto ship = make_traveler({0, 0});
 	auto& orders = ship->c_spacecraft_ptr->orders();
 	Vector2d valid{100, 0};
-	Vector2d gap{2 * AU, 0};
+	Vector2d gap{2 * meters_per_au, 0};
 	CHECK(issue_move(*ship, valid, false));
 	CHECK(!issue_move(*ship, gap, false));
 	CHECK(orders.size() == 1 && get<order_data::move>(orders.front().data).destination == valid);
@@ -291,9 +291,9 @@ void movement_failures()
 	ship->c_engines_ptr = engines;
 
 	auto home = Systems.front();
-	Vector2d remote{4 * AU, 0};
+	Vector2d remote{4 * meters_per_au, 0};
 	auto system = make_body(remote);
-	system->c_star_system_ptr = &*Star_System::Colony.emplace(system, AU);
+	system->c_star_system_ptr = &*Star_System::Colony.emplace(system, meters_per_au);
 	CHECK(find_route(home, home)->empty());
 	CHECK(!find_route(home, system));
 	CHECK(!issue_move(*ship, remote, false));
@@ -705,7 +705,7 @@ void reset_test_world()
 	Context_Menu::open = false;
 	Context_Menu::entity_clicked_on.reset();
 	Systems.clear();
-	Entity::live_entities.clear();
+	Entity::live_entities_by_id.clear();
 	Entity::Colony.clear();
 	Star_System::Colony.clear();
 	Drawable::Colony.clear();
@@ -720,20 +720,20 @@ void reset_test_world()
 	Spacecraft::Colony.clear();
 	Jump_Drive::Colony.clear();
 	Jump_Inhibition_Field::Colony.clear();
-	Constructor::Colony.clear();
+	ShipBuilder::Colony.clear();
 	CleanUp();
 	debug = false;
 	screen_resolution = {1280, 720};
-	camera.position = camera.position_leading = {-4 * AU, -4 * AU};
+	camera.position = camera.target_position = {-4 * meters_per_au, -4 * meters_per_au};
 	camera.set_zoom(1.);
-	camera.zoom_leading = 1.;
+	camera.target_world_units_per_pixel = 1.;
 	install_test_regions();
 	Animated_Textures.emplace_back(next_texture_slot(), "fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
 	Animations.emplace_back(&Animated_Textures.back(), true);
 	for (auto name : {"redbeamglow", "exp_1", "muzzle_flash", "missile_trail_1"})
 		name_animation_map[name] = &Animations.back();
 	auto home = make_body({0, 0});
-	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, AU);
+	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, meters_per_au);
 }
 
 void fixed_tick_timing()
@@ -786,7 +786,7 @@ void zoom_independent_combat()
 		combat_random.seed(1983275292);
 		cosmetic_random.seed(1983275292);
 		const auto world_state = world_random;
-		shooter->c_drawable_ptr->prepare_sprite();
+		shooter->c_drawable_ptr->update_visual_state();
 		const auto cosmetics = cosmetic_random;
 		shooter->c_engines_ptr->Step();
 		CHECK(system->Particles.empty() && cosmetic_random == cosmetics);
@@ -835,7 +835,7 @@ void scene_snapshot()
 		ship->c_drawable_ptr->sprite.graphics = region;
 		ship->c_dynamic_ptr = &*Dynamic::Colony.emplace(ship, Vector2d{10, 0}, 0.);
 		ship->c_weapons_ptr = &*Weapons::Colony.emplace(ship);
-		ship->c_weapons_ptr->Turrets.emplace_back(Weapon_Name::Winter_King_Beam, ship, Vector2d{0, 0}, region, Vector2d{2, 2});
+		ship->c_weapons_ptr->Turrets.emplace_back(WeaponId::Winter_King_Beam, ship, Vector2d{0, 0}, region, Vector2d{2, 2});
 		auto node = make_body({100, 0});
 		node->c_jump_node_ptr = &*Jump_Node::Colony.emplace(node, 100.f);
 		node->c_drawable_ptr->sprite.graphics = Animations.front();
@@ -910,15 +910,15 @@ void local_combat()
 		CHECK(system->Beams.front().damage == 1 && system->Missiles.front().damage == 10);
 		CHECK(system->Projectiles.front().damage == 10);
 		for (const auto& mount : weapons->Turrets)
-			CHECK(mount.reload_timer == (mount.weapon_id == Weapon_Name::Winter_King_Beam ? 480 : 30));
+			CHECK(mount.reload_timer == (mount.weapon_id == WeaponId::Winter_King_Beam ? 480 : 30));
 
 		auto traveler = move_target ? target : source;
-		auto remote = make_body({4 * AU, 0});
-		remote->c_star_system_ptr = &*Star_System::Colony.emplace(remote, AU);
+		auto remote = make_body({4 * meters_per_au, 0});
+		remote->c_star_system_ptr = &*Star_System::Colony.emplace(remote, meters_per_au);
 		auto entry = make_body(traveler->c_drawable_ptr->sprite.getPosition());
 		entry->c_collidable_ptr = &*Collidable::Colony.emplace(entry, 50.0);
 		entry->c_jump_node_ptr = &*Jump_Node::Colony.emplace(entry, 100.f);
-		entry->c_jump_node_ptr->destination_node_ptr = make_body({4 * AU, 0});
+		entry->c_jump_node_ptr->destination_node_ptr = make_body({4 * meters_per_au, 0});
 		system->jump_node_entity_ptrs.push_back(entry);
 		traveler->c_jump_drive_ptr->charge = 100;
 		traveler->c_jump_drive_ptr->destination = remote;
@@ -972,15 +972,15 @@ void construction_lifecycle()
 	design.scaling = {20, 20};
 	design.max_hull_points = 5.f;
 	design.engines = Spacecraft_Component_Definition::Engines{2., 0.1, 0.1};
-	design.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 1.f, 1000., AU / 5, true};
+	design.jump_drive = Spacecraft_Component_Definition::Jump_Drive{0.f, 1.f, 1000., meters_per_au / 5, true};
 	design.ji_field = Spacecraft_Component_Definition::Jump_Inhibition_Field{1500.};
-	design.constructor = Spacecraft_Component_Definition::Constructor{1.f};
-	design.Turrets.push_back({"beam", Weapon_Name::Winter_King_Beam, {0, 0}});
+	design.builder = Spacecraft_Component_Definition::ShipBuilder{1.f};
+	design.Turrets.push_back({"beam", WeaponId::Winter_King_Beam, {0, 0}});
 	entityTemplateMap["fixture"] = design;
 	auto start = [](Entity* builder) {
 		builder->c_spacecraft_ptr->enqueue(order_data::construct{"fixture", {0, 0}});
 		Process_ECS();
-		auto hull = builder->c_constructor_ptr->build_target.resolve();
+		auto hull = builder->c_builder_ptr->build_target.resolve();
 		CHECK(hull && hull->c_weapons_ptr->Turrets.front().reload_timer == 480);
 		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
 		CHECK(hull->c_spacecraft_ptr->construction_progress == 2);
@@ -993,7 +993,7 @@ void construction_lifecycle()
 	selection.select(hull);
 	CHECK(!issue_move(*hull, {200, 0}, false));
 	CHECK(!issue_attack(*hull, *builder, false));
-	CHECK(!hull->c_constructor_ptr->Build("fixture", {100, 0}));
+	CHECK(!hull->c_builder_ptr->Build("fixture", {100, 0}));
 	CHECK(!hull->c_jump_inhibition_field_ptr->active && !inhibiting_field_at(*builder, {0, 0}));
 	keyboard.Key_B.key_event = Key_Event::Pressed;
 	mouse.world_position = {0, 0};
@@ -1008,9 +1008,9 @@ void construction_lifecycle()
 	CHECK(hull->c_drawable_ptr->sprite.getPosition().x == 0 && hull->c_jump_drive_ptr->charge == 0);
 	CHECK(system->Beams.empty() && system->Particles.empty());
 	builder->c_spacecraft_ptr->Clear_Orders();
-	CHECK(!ref.resolve() && !builder->c_constructor_ptr->build_target.resolve());
+	CHECK(!ref.resolve() && !builder->c_builder_ptr->build_target.resolve());
 	Process_ECS();
-	CHECK(!Entity::live_entities.contains(ref.id) && selection.selected_entities_ptrs.empty());
+	CHECK(!Entity::live_entities_by_id.contains(ref.id) && selection.selected_entities_ptrs.empty());
 	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->jump_inhibition_entity_ptrs.empty());
 
 	hull = start(builder);
@@ -1023,7 +1023,7 @@ void construction_lifecycle()
 	system->Beams.emplace_back(*attacker, Vector2d{0, 0}, *builder, Vector2f{0, 0}, Vector2f{0, 0},
 		1000.f, 2.f, Colors::Red, 1000.f, Colors::Red, system);
 	Process_ECS();
-	CHECK(!Entity::live_entities.contains(ref.id));
+	CHECK(!Entity::live_entities_by_id.contains(ref.id));
 	CHECK(system->spacecraft_entity_ptrs.size() == 1 && system->spacecraft_entity_ptrs.front() == attacker);
 	CHECK(system->jump_inhibition_entity_ptrs.empty());
 
@@ -1123,9 +1123,9 @@ void camera_picking()
 	auto& io = ImGui::GetIO();
 	camera_smoothing_factor = 8;
 	camera_scrolling_speed = 10;
-	camera.position = camera.position_leading = {0, 0};
+	camera.position = camera.target_position = {0, 0};
 	camera.set_zoom(1.);
-	camera.zoom_leading = 2.;
+	camera.target_world_units_per_pixel = 2.;
 	mouse.current_state = {};
 	mouse.sample_valid = true;
 	mouse.wheel_turns = 0;
@@ -1143,14 +1143,14 @@ void camera_picking()
 	CHECK(mouse.world_position.x == 562.5);
 	CHECK(mouse.screen_position_for_imgui.x == 1140 && mouse.screen_position_for_imgui.y == 360);
 	CHECK(WorldToScreenPixel(mouse.world_position).x == 500);
-	camera.zoom_leading = camera.get_zoom();
+	camera.target_world_units_per_pixel = camera.get_zoom();
 	frame({500, 0}, Key_Event::Released);
 	CHECK(selection.is_selected(ship));
 
 	// No held frame between press and release, and the drag runs towards negative X and Y.
 	selection.clear();
 	camera.set_zoom(1.);
-	camera.zoom_leading = 1.;
+	camera.target_world_units_per_pixel = 1.;
 	frame({600, 40}, Key_Event::Pressed);
 	frame({400, -40}, Key_Event::Released);
 	CHECK(selection.is_selected(ship));
@@ -1165,8 +1165,8 @@ void camera_picking()
 	frame({200, 30}, Key_Event::None);
 	CHECK(Context_Menu::open && !Context_Menu::entity_clicked_on);
 	mouse.Wheel.key_event = Key_Event::None;
-	camera.position_leading = {400, 0};
-	camera.zoom_leading = 2.;
+	camera.target_position = {400, 0};
+	camera.target_world_units_per_pixel = 2.;
 	frame({200, 30}, Key_Event::None);
 	CHECK(mouse.world_position.x != 200);
 	CHECK(issue_menu_move(*ship, false));
@@ -1266,7 +1266,7 @@ void cancel_active_leaf()
 void construction_template()
 {
 	reset_test_world();
-	auto builder = make_builder()->c_constructor_ptr;
+	auto builder = make_builder()->c_builder_ptr;
 	auto& design = entityTemplateMap["heavy"];
 	design.scaling = {300, 200};
 	design.crew = 80;
@@ -1360,7 +1360,7 @@ void ship_parity()
 	auto& ships = Systems.front()->c_star_system_ptr->spacecraft_entity_ptrs;
 	auto grid = ships.front();
 	CHECK(!grid->c_jump_inhibition_field_ptr && ships.back()->c_jump_inhibition_field_ptr->active);
-	auto builder = grid->c_constructor_ptr;
+	auto builder = grid->c_builder_ptr;
 	CHECK(builder->Build("GTSC Faustus", {8000, 0}));
 	auto hull = builder->build_target.resolve();
 	CHECK(hull->c_jump_inhibition_field_ptr && !hull->c_jump_inhibition_field_ptr->active);
@@ -1386,18 +1386,18 @@ void system_generation()
 	CHECK(name_system(false) == "Alpha Ori");
 	CHECK(throws_runtime_error([] { name_system(true); }));
 
-	home->c_drawable_ptr->sprite.setPosition({-1.26 * AU, -1.26 * AU});
+	home->c_drawable_ptr->sprite.setPosition({-1.26 * meters_per_au, -1.26 * meters_per_au});
 	auto add = [](double x, double y) {
-		auto system = make_body({x * AU, y * AU});
-		system->c_star_system_ptr = &*Star_System::Colony.emplace(system, AU);
+		auto system = make_body({x * meters_per_au, y * meters_per_au});
+		system->c_star_system_ptr = &*Star_System::Colony.emplace(system, meters_per_au);
 		return system;
 	};
 	auto east = add(1.26, -1.26);
 	auto north = add(-1.26, 1.26);
 	add(1.26, 1.26);
-	galaxy_size = {10.06 * AU, 10.06 * AU};
+	galaxy_size = {10.06 * meters_per_au, 10.06 * meters_per_au};
 	auto placement = place_system();
-	CHECK(galaxy_size.x > 10.06 * AU && placement.nearest == east);
+	CHECK(galaxy_size.x > 10.06 * meters_per_au && placement.nearest == east);
 	CHECK(placement.nearest_squared >= min_system_spacing * min_system_spacing);
 	CHECK(placement.nearest_squared <= max_lane_length * max_lane_length);
 	name_animation_map["warpmap"] = &Animations.front();
@@ -1593,7 +1593,7 @@ int main() try
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
 	Application_Lifetime suite;
 	screen_resolution = {1280, 720};
-	camera.position = {-4 * AU, -4 * AU};
+	camera.position = {-4 * meters_per_au, -4 * meters_per_au};
 	camera.refresh();
 	debug = false;
 	install_test_regions();
@@ -1601,7 +1601,7 @@ int main() try
 	Animations.emplace_back(&Animated_Textures.back(), true);
 	name_animation_map["redbeamglow"] = name_animation_map["exp_1"] = &Animations.back();
 	auto home = make_body({0, 0});
-	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, AU);
+	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, meters_per_au);
 
 	beam_lifetime();
 	idle_turret();

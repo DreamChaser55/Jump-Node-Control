@@ -9,7 +9,7 @@ namespace Component { class Star_System; }
 
 // Only the ID survives a tick. A resolved pointer expires when the entity is erased,
 // even if a later allocation reuses the same colony slot.
-class Entity_Ref
+class EntityHandle
 {
 public:
 	int64_t id = 0;
@@ -23,7 +23,7 @@ namespace Context_Menu
 	bool open = false;
 	Vector2f screen_px_position{0, 0};
 	Vector2d world_position{0, 0};
-	optional<Entity_Ref> entity_clicked_on;
+	optional<EntityHandle> entity_clicked_on;
 }
 
 class Selection final
@@ -66,7 +66,7 @@ public:
 };
 Selection selection;
 
-enum class Weapon_Name
+enum class WeaponId
 {
 	Ravager_Cannon, Stinger_Missile, Winter_King_Beam
 };
@@ -77,13 +77,13 @@ struct WeaponDefinition
 	float damage; // Per impact, or per tick while a beam hits.
 };
 
-constexpr WeaponDefinition weapon_definition(Weapon_Name id)
+constexpr WeaponDefinition weapon_definition(WeaponId id)
 {
 	switch (id)
 	{
-	case Weapon_Name::Ravager_Cannon: return {30, 10.f};
-	case Weapon_Name::Stinger_Missile: return {30, 10.f};
-	case Weapon_Name::Winter_King_Beam: return {480, 1.f};
+	case WeaponId::Ravager_Cannon: return {30, 10.f};
+	case WeaponId::Stinger_Missile: return {30, 10.f};
+	case WeaponId::Winter_King_Beam: return {480, 1.f};
 	}
 	throw std::invalid_argument("Unknown weapon");
 }
@@ -91,7 +91,7 @@ constexpr WeaponDefinition weapon_definition(Weapon_Name id)
 struct TurretTemplate
 {
 	string name;
-	Weapon_Name weapon_id;
+	WeaponId weapon_id;
 	Vector2d mount_offset_local;
 };
 
@@ -118,7 +118,7 @@ namespace Spacecraft_Component_Definition
 		double radius;
 	};
 
-	struct Constructor
+	struct ShipBuilder
 	{
 		float construction_speed_multiplier;
 	};
@@ -150,7 +150,7 @@ struct EntityTemplate
 	optional<Spacecraft_Component_Definition::Engines> engines;
 	optional<Spacecraft_Component_Definition::Jump_Drive> jump_drive;
 	optional<Spacecraft_Component_Definition::Jump_Inhibition_Field> ji_field;
-	optional<Spacecraft_Component_Definition::Constructor> constructor;
+	optional<Spacecraft_Component_Definition::ShipBuilder> builder;
 
 };
 
@@ -277,8 +277,8 @@ namespace order_data
 	{
 	public:
 		static constexpr Order_Type kind = Order_Type::attack;
-		Entity_Ref target;
-		Entity_Ref system;
+		EntityHandle target;
+		EntityHandle system;
 		optional<Vector2d> target_position() const;
 
 		string get_string() const;
@@ -403,8 +403,8 @@ class Projectile
 {
 public:
 	Sprite_Translatable_Only sprite;
-	Entity_Ref origin_entity;
-	Entity_Ref target_entity;
+	EntityHandle origin_entity;
+	EntityHandle target_entity;
 	float damage;
 	Vector2d velocity;
 	float lifetime;
@@ -414,8 +414,8 @@ public:
 	Projectile()
 	{}
 
-	Projectile(Entity_Ref origin_entity_arg,
-			   Entity_Ref target_entity_arg,
+	Projectile(EntityHandle origin_entity_arg,
+			   EntityHandle target_entity_arg,
 			   float damage_arg,
 			   Vector2d& velocity_arg,
 			   float lifetime_arg,
@@ -449,8 +449,8 @@ class Missile
 {
 public:
 	Sprite sprite;
-	Entity_Ref origin_entity;
-	Entity_Ref target_entity;
+	EntityHandle origin_entity;
+	EntityHandle target_entity;
 	float damage;
 	double speed;
 	double turn_rate;
@@ -461,8 +461,8 @@ public:
 	Missile()
 	{}
 
-	Missile(Entity_Ref origin_entity_arg,
-			   Entity_Ref target_entity_arg,
+	Missile(EntityHandle origin_entity_arg,
+			   EntityHandle target_entity_arg,
 			   float damage_arg,
 			   double speed_arg,
 			   double turn_rate_arg,
@@ -497,9 +497,9 @@ class Beam
 {
 public:
 	Sprite sprite;
-	Entity_Ref origin_entity;
+	EntityHandle origin_entity;
 	Vector2d mount_offset_local;
-	Entity_Ref target_entity;
+	EntityHandle target_entity;
 	Vector2f endpoint1_offset;
 	Vector2f endpoint2_offset;
 	Vector2f current_endpoint_offset;
@@ -534,14 +534,14 @@ class Turret
 {
 public:
 	
-	Weapon_Name weapon_id;
+	WeaponId weapon_id;
 	int reload_timer;
 	float hit_points{100};
 	Entity* parent_spacecraft_ptr = nullptr;
-	Vector2d position_offset_local;
-	Entity_Ref target_entity;
+	Vector2d mount_offset_local;
+	EntityHandle target_entity;
 	Sprite sprite;
 
-	Turret(Weapon_Name id, Entity* parent_spacecraft_ptr_arg,
+	Turret(WeaponId id, Entity* parent_spacecraft_ptr_arg,
 		   Vector2d offset_arg, Texture_Atlas_Subrect* sprite_texture_subrect_arg, Vector2d sprite_scaling_arg);
 };

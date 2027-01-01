@@ -9,8 +9,8 @@ constexpr int MAX_LIGHTS = JNC_MAX_LIGHTS;
 constexpr int TEXTURE_SLOTS = JNC_TEXTURE_SLOTS;
 // Larger queues are split at primitive boundaries by draw_vertex_batches.
 constexpr int max_quads_per_batch = 4096;
-constexpr double AU = 149597870700.0; // in meters;
-constexpr double NS_IN_SEC = 1000000000.0;
+constexpr double meters_per_au = 149'597'870'700.0;
+constexpr double nanoseconds_per_second = 1'000'000'000.0;
 
 //std
 #include <iostream>
@@ -168,7 +168,7 @@ class Sprite;
 class Icon;
 class Particle;
 class Color;
-class Entity_Ref;
+class EntityHandle;
 
 class Texture_Atlas;
 class Texture_Animated;
@@ -236,9 +236,9 @@ std::deque<nanoseconds> past_frametimes;
 
 int num_of_systems;
 Vector2d galaxy_size; //determined dynamically based on num_of_systems
-const double system_radius{AU};
+const double system_radius{meters_per_au};
 const double jump_node_radius{1500.0};
-const double icon_culling_view_size{AU * 8};
+const double icon_culling_view_size{meters_per_au * 8};
 
 const double minimum_light_intensity = 0.05; // lights weaker than this get culled if outside the camera rectangle
 
@@ -260,7 +260,6 @@ public:
 
 	Color(unsigned int red, unsigned int green, unsigned int blue, unsigned int alpha = 255)
 	{
-
 		r = clamp(red, 0u, 255u) / 255.0f;
 		g = clamp(green, 0u, 255u) / 255.0f;
 		b = clamp(blue, 0u, 255u) / 255.0f;
@@ -662,15 +661,15 @@ private:
 public:
 	Vector2d position;
 
-	Vector2d position_leading;
-	double zoom_leading = 1.0;
+	Vector2d target_position;
+	double target_world_units_per_pixel = 1.0;
 
 	// Projection matrix, initialized as identity matrix
 	XMMATRIX projection_matrix = DirectX::XMMatrixIdentity();
 
 	DoubleRect relative_rectangle;
 	DoubleRect world_rectangle;
-	Vector2d scaling;
+	Vector2d view_size_world;
 
 	static constexpr double minimum_zoom = 0.001;
 	static constexpr double maximum_zoom = 1e12;
@@ -685,13 +684,13 @@ public:
 
 	void refresh()
 	{
-		scaling = Vector2d(screen_resolution.x * zoom, screen_resolution.y * zoom);
+		view_size_world = Vector2d(screen_resolution.x * zoom, screen_resolution.y * zoom);
 
-		Vector2d cam_scale_half = scaling / 2.0;
+		Vector2d cam_scale_half = view_size_world / 2.0;
 		Vector2d cam_topleft = cam_scale_half.get_negated();
 
-		relative_rectangle = DoubleRect{cam_topleft, scaling};
-		world_rectangle = DoubleRect{cam_topleft + position, scaling};
+		relative_rectangle = DoubleRect{cam_topleft, view_size_world};
+		world_rectangle = DoubleRect{cam_topleft + position, view_size_world};
 	}
 
 	inline double get_zoom() const
@@ -710,7 +709,6 @@ public:
 
 	void update_projection_matrix()
 	{
-
 		projection_matrix = DirectX::XMMatrixOrthographicLH(float(screen_resolution.x) * float(zoom), float(screen_resolution.y) * float(zoom), 0.0f, 1.0f);
 	}
 };
@@ -1105,7 +1103,6 @@ public:
 		animation_speed(animation_speed_arg),
 		frame_dimensions(frame_dimensions_arg)
 	{
-
 		const int number_of_frames = last_frame_index_arg + 1;
 		frames.reserve(number_of_frames);
 
@@ -1118,14 +1115,14 @@ public:
 
 	FloatRect compute_frame_subrect(int frame_index) const
 	{
-		// frame_subrect is in RELATIVE coordinates from 0.0f to 1.0f!
+		// Atlas UVs are normalized across the whole texture.
 
 		const double hor_step_size = double(frame_dimensions.x) / double(dimensions.x);
 		const double ver_step_size = double(frame_dimensions.y) / double(dimensions.y);
-		const double num_ver_steps = double(dimensions.x) / double(frame_dimensions.x);
+		const double frames_per_row = double(dimensions.x) / double(frame_dimensions.x);
 
-		const int frame_row = floor(double(frame_index) / num_ver_steps);
-		const int frame_column = floor(double(frame_index) - (double(frame_row) * num_ver_steps));
+		const int frame_row = floor(double(frame_index) / frames_per_row);
+		const int frame_column = floor(double(frame_index) - (double(frame_row) * frames_per_row));
 
 		FloatRect frame_subrect;
 		frame_subrect.topleft.x = hor_step_size * frame_column;
@@ -1712,7 +1709,6 @@ ComPtr<ID3DBlob> load_shader(const fs::path& path)
 
 void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDeviceAndSwapChain) create_device)
 {
-
 	DXGI_MODE_DESC display_mode_desc = {};
 	display_mode_desc.Width = screen_resolution.x;
 	display_mode_desc.Height = screen_resolution.y;
@@ -1762,7 +1758,6 @@ void InitializeDirect3d11App(D3D_DRIVER_TYPE driver, decltype(&D3D11CreateDevice
 
 void initialize_render_pipeline()
 {
-
 	D3D11_RENDER_TARGET_BLEND_DESC additive_render_target_desc = {};
 	additive_render_target_desc.BlendEnable = TRUE;
 	additive_render_target_desc.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -2080,9 +2075,9 @@ Frame_Pacing frame_pacing_for(double cap, const string& source = "settings.json"
 	if (cap < 0) return {Frame_Mode::VSync};
 
 	// The interval must fit in signed nanoseconds. 2^63 is the first unrepresentable count.
-	if (cap <= NS_IN_SEC / 0x1p63 || cap > NS_IN_SEC)
+	if (cap <= nanoseconds_per_second / 0x1p63 || cap > nanoseconds_per_second)
 		throw std::runtime_error(source + ": fps_cap is outside the supported timer range");
-	return {Frame_Mode::Limited, nanoseconds{static_cast<int64_t>(NS_IN_SEC / cap)}};
+	return {Frame_Mode::Limited, nanoseconds{static_cast<int64_t>(nanoseconds_per_second / cap)}};
 }
 
 void Parse_data(const fs::path& settings_path = runtime_root() / "settings.json",
@@ -2181,12 +2176,12 @@ void Render()
 	if (past_frametimes.size() == 60) past_frametimes.pop_front();
 	past_frametimes.push_back(Stopwatch_FPS_limit.restart());
 
-	if (Second.get_elapsed_time().count() > NS_IN_SEC / 2)
+	if (Second.get_elapsed_time().count() > nanoseconds_per_second / 2)
 	{
 		Second.restart();
 		nanoseconds total_frame_time = std::accumulate(past_frametimes.begin(), past_frametimes.end(), nanoseconds(0));
 		average_frame_time = total_frame_time / past_frametimes.size();
-		average_fps = NS_IN_SEC / average_frame_time.count();
+		average_fps = nanoseconds_per_second / average_frame_time.count();
 	}
 
 	const UINT Sync_interval = frame_pacing.mode == Frame_Mode::VSync ? 1u : 0u;
@@ -2277,11 +2272,11 @@ LRESULT CALLBACK WndProc(HWND window, UINT message, WPARAM key, LPARAM flags)
 
 void Camera::Step()
 {
-	zoom_leading = bounded_zoom(zoom_leading);
+	target_world_units_per_pixel = bounded_zoom(target_world_units_per_pixel);
 	const double fraction = 1.0 / camera_smoothing_factor;
-	position += (position_leading - position) * fraction;
-	const auto next = std::lerp(get_zoom(), zoom_leading, fraction);
-	set_zoom(next == get_zoom() ? zoom_leading : next);
+	position += (target_position - position) * fraction;
+	const auto next = std::lerp(get_zoom(), target_world_units_per_pixel, fraction);
+	set_zoom(next == get_zoom() ? target_world_units_per_pixel : next);
 }
 
 void Mouse::invalidate()
