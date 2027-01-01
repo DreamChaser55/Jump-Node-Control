@@ -1447,6 +1447,24 @@ void unsupported_order()
 	CHECK(!attack.target.resolve() && attack.get_string() == label);
 }
 
+template<class V>
+concept CanNormalize = requires(V v) { v.normalize(); v.resize(1); };
+
+void vector_defaults()
+{
+	static_assert(CanNormalize<Vector2d> && !CanNormalize<Vector2i>);
+	Vector2i pixel;
+	CHECK(pixel == Vector2i(0, 0));
+	Vector2d zero;
+	zero.normalize();
+	zero.resize(10);
+	CHECK(zero == Vector2d(0, 0));
+	const auto before = world_random;
+	CHECK(vector_projected(Vector2d{3, 4}, zero) == zero && before == world_random);
+	CHECK(Vector2d(3, 4).get_resized(10) == Vector2d(6, 8));
+	CHECK(std::abs(Vector2d(1, 0).rotated_deg(90).y - 1) < 1e-12);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1502,6 +1520,7 @@ int main() try
 	system_generation();
 	debug_shortcuts();
 	unsupported_order();
+	vector_defaults();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

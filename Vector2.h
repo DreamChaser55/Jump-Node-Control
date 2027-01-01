@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cmath>
+#include <concepts>
+#include <string>
 #include "Utilities.h"
 
 ///  Class template for manipulating 2-dimensional vectors
@@ -7,13 +10,10 @@ template <typename T>
 class Vector2
 {
 public:
-	T x;
-	T y;
+	T x{};
+	T y{};
 
-	// Constructors
-
-	constexpr Vector2()
-	{}
+	constexpr Vector2() = default;
 
 	constexpr Vector2(T X, T Y) :
 		x(X),
@@ -34,65 +34,40 @@ public:
 		return "x: " + to_string(x) + " | " + "y: " + to_string(y);
 	}
 
-	T get_length() const
+	auto get_length() const
 	{
-		return sqrt((x * x) + (y * y));
+		return std::hypot(x, y);
 	}
 
-	// more efficient, use for comparisons
 	T get_squared_length() const
 	{
-		return (x * x) + (y * y);
+		return x * x + y * y;
 	}
 
-	Vector2<T> get_normalized() const
+	// A zero displacement has no direction. Normalizing or rescaling it leaves it at zero.
+	Vector2 get_normalized() const requires std::floating_point<T>
 	{
 		const T length = get_length();
-		return Vector2<T>(x / length, y / length);
+		return length == 0 ? Vector2{} : Vector2{x / length, y / length};
 	}
 
-	void normalize()
+	void normalize() requires std::floating_point<T> { *this = get_normalized(); }
+
+	Vector2 get_resized(T size) const requires std::floating_point<T>
 	{
-		const T length = get_length();
-		x = x / length;
-		y = y / length;
+		return get_normalized() * size;
 	}
 
-	Vector2<T> get_resized(T new_size)
+	void resize(T size) requires std::floating_point<T> { *this = get_resized(size); }
+
+	Vector2 rotated_deg(T angle) const requires std::floating_point<T>
 	{
-		Vector2<T> norm = get_normalized();
-		norm.x = norm.x * new_size;
-		norm.y = norm.y * new_size;
-		return norm;
+		const T radians = static_cast<T>(deg_to_rad(angle));
+		const T c = std::cos(radians), s = std::sin(radians);
+		return {c * x - s * y, s * x + c * y};
 	}
 
-	void resize(T new_size)
-	{
-		normalize();
-		x = x * new_size;
-		y = y * new_size;
-	}
-
-	//angle in degrees
-	Vector2<T> get_rotated(const T angle) const
-	{
-		T ang_rad = deg_to_rad(angle);
-
-		return Vector2<T>{cos(ang_rad)* x - sin(ang_rad) * y,
-			sin(ang_rad)* x + cos(ang_rad) * y};
-	}
-
-	//angle in degrees
-	void rotate(const T angle)
-	{
-		T ang_rad = deg_to_rad(angle);
-
-		T x_rotated = cos(ang_rad) * x - sin(ang_rad) * y;
-		T y_rotated = sin(ang_rad) * x + cos(ang_rad) * y;
-
-		x = x_rotated;
-		y = y_rotated;
-	}
+	void rotate_deg(T angle) requires std::floating_point<T> { *this = rotated_deg(angle); }
 
 	Vector2<T> get_perpendicular_right() const
 	{
@@ -116,30 +91,15 @@ public:
 	}
 };
 
+// Arithmetic is component-wise. Equality compares both coordinates exactly.
 // Operator definitions
 
-/// \relates Vector2
-/// \brief Overload of unary operator -
-///
-/// \param right Vector to negate
-///
-/// \return Memberwise opposite of the vector
 template <typename T>
 Vector2<T> operator -(const Vector2<T>& right)
 {
 	return Vector2<T>(-right.x, -right.y);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator +=
-///
-/// This operator performs a memberwise addition of both vectors,
-/// and assigns the result to \a left.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return Reference to \a left
 template <typename T>
 Vector2<T>& operator +=(Vector2<T>& left, const Vector2<T>& right)
 {
@@ -149,16 +109,6 @@ Vector2<T>& operator +=(Vector2<T>& left, const Vector2<T>& right)
 	return left;
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator -=
-///
-/// This operator performs a memberwise subtraction of both vectors,
-/// and assigns the result to \a left.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return Reference to \a left
 template <typename T>
 Vector2<T>& operator -=(Vector2<T>& left, const Vector2<T>& right)
 {
@@ -168,68 +118,30 @@ Vector2<T>& operator -=(Vector2<T>& left, const Vector2<T>& right)
 	return left;
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator +
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return Memberwise addition of both vectors
 template <typename T>
 Vector2<T> operator +(const Vector2<T>& left, const Vector2<T>& right)
 {
 	return Vector2<T>(left.x + right.x, left.y + right.y);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator -
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return Memberwise subtraction of both vectors
 template <typename T>
 Vector2<T> operator -(const Vector2<T>& left, const Vector2<T>& right)
 {
 	return Vector2<T>(left.x - right.x, left.y - right.y);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator *
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a scalar value)
-///
-/// \return Memberwise multiplication by \a right
 template <typename T>
 Vector2<T> operator *(const Vector2<T>& left, T right)
 {
 	return Vector2<T>(left.x * right, left.y * right);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator *
-///
-/// \param left  Left operand (a scalar value)
-/// \param right Right operand (a vector)
-///
-/// \return Memberwise multiplication by \a left
 template <typename T>
 Vector2<T> operator *(T left, const Vector2<T>& right)
 {
 	return Vector2<T>(right.x * left, right.y * left);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator *=
-///
-/// This operator performs a memberwise multiplication by \a right,
-/// and assigns the result to \a left.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a scalar value)
-///
-/// \return Reference to \a left
 template <typename T>
 Vector2<T>& operator *=(Vector2<T>& left, T right)
 {
@@ -239,29 +151,12 @@ Vector2<T>& operator *=(Vector2<T>& left, T right)
 	return left;
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator /
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a scalar value)
-///
-/// \return Memberwise division by \a right
 template <typename T>
 Vector2<T> operator /(const Vector2<T>& left, T right)
 {
 	return Vector2<T>(left.x / right, left.y / right);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator /=
-///
-/// This operator performs a memberwise division by \a right,
-/// and assigns the result to \a left.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a scalar value)
-///
-/// \return Reference to \a left
 template <typename T>
 Vector2<T>& operator /=(Vector2<T>& left, T right)
 {
@@ -271,30 +166,12 @@ Vector2<T>& operator /=(Vector2<T>& left, T right)
 	return left;
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator ==
-///
-/// This operator compares strict equality between two vectors.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return True if \a left is equal to \a right
 template <typename T>
 bool operator ==(const Vector2<T>& left, const Vector2<T>& right)
 {
 	return (left.x == right.x) and (left.y == right.y);
 }
 
-/// \relates Vector2
-/// \brief Overload of binary operator !=
-///
-/// This operator compares strict difference between two vectors.
-///
-/// \param left  Left operand (a vector)
-/// \param right Right operand (a vector)
-///
-/// \return True if \a left is not equal to \a right
 template <typename T>
 bool operator !=(const Vector2<T>& left, const Vector2<T>& right)
 {
@@ -379,16 +256,11 @@ T point_squared_distance(const Vector2<T>& point1, const Vector2<T>& point2)
 	return (point1.x - point2.x) * (point1.x - point2.x) + (point1.y - point2.y) * (point1.y - point2.y);
 }
 
-// The zero axis spans only the zero vector.
-template <typename T>
-Vector2<T> vector_projected(const Vector2<T>& vect, Vector2<T> axis)
+template <std::floating_point T>
+Vector2<T> vector_projected(const Vector2<T>& value, Vector2<T> axis)
 {
-	if (axis.x == 0 and axis.y == 0)
-	{
-		return {T{}, T{}};
-	}
-
-	return vector_dot_product(vect, axis) / (axis).get_squared_length() * axis;
+	axis.normalize();
+	return vector_dot_product(value, axis) * axis;
 }
 
 template <typename T>
