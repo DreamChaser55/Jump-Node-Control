@@ -1323,9 +1323,9 @@ void Process_Keyboard_Input()
 		}
 	}
 
-	if (keyboard.Key_A.key_event == Key_Event::Pressed)	// attack
+	if (keyboard.Key_A.key_event == Key_Event::Pressed && !Systems.empty())
 	{
-		auto& spacecraft_entities = Systems[0]->c_star_system_ptr->spacecraft_entity_ptrs;
+		const auto& spacecraft_entities = Systems.front()->c_star_system_ptr->spacecraft_entity_ptrs;
 
 		for (size_t i = 1; i < spacecraft_entities.size(); ++i)
 			issue_attack(*spacecraft_entities[i - 1], *spacecraft_entities[i], true);

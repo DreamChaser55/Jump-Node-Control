@@ -1333,6 +1333,27 @@ void exhaust_budget()
 	CHECK(system.Particles.empty());
 }
 
+void fleet_command()
+{
+	reset_test_world();
+	keyboard.Key_A.key_event = Key_Event::Pressed;
+	Process_Keyboard_Input();
+	auto first = make_ship({0, 0});
+	first->c_weapons_ptr = &*Weapons::Colony.emplace(first);
+	Process_Keyboard_Input();
+	CHECK(first->c_spacecraft_ptr->orders().empty());
+	auto second = make_ship({10, 0});
+	Process_Keyboard_Input();
+	const auto& orders = first->c_spacecraft_ptr->orders();
+	CHECK(orders.size() == 1 && get<order_data::attack>(orders.front().data).target.resolve() == second);
+	CHECK(second->c_spacecraft_ptr->orders().empty());
+	first->set_system(nullptr);
+	second->set_system(nullptr);
+	Process_Keyboard_Input();
+	CHECK(orders.size() == 1);
+	keyboard.Key_A.key_event = Key_Event::None;
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1383,6 +1404,7 @@ int main() try
 	construction_template();
 	order_labels();
 	exhaust_budget();
+	fleet_command();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
