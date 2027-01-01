@@ -1283,6 +1283,17 @@ void effect_lighting()
 
 void sprite_precision()
 {
+	Sprite hull{Shader_Lighting_Mode::no_lighting, Colors::White, Draw_Layer::Spacecrafts,
+		nullptr, Blend_Mode::Alpha, {}, deg_to_rad(37.), {556, 442}};
+	const Vector2d offset{12, -24};
+	const auto local = WorldToSpriteCoords(offset, hull);
+	for (Vector2d center : {Vector2d{5e11, 4e11}, Vector2d{1e16, -1e16}})
+	{
+		hull.setPosition(center);
+		CHECK(WorldToSpriteCoords(center, hull) == Vector2d{});
+		CHECK(point_distance(WorldToSpriteCoords(center + offset, hull), local) < 1e-14);
+	}
+
 	Matrix3x3d transform;
 	transform.matrix[0] = {0, -3, 1e16};
 	transform.matrix[1] = {5, 0, -1e16};

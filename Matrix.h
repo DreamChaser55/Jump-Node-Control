@@ -292,6 +292,13 @@ inline Matrix3x3d rotation_2d_rad(const double angle_rad) // in radians
 	return Result;
 }
 
+// A displacement has homogeneous coordinate zero, so translation does not apply.
+inline Vector2d transform_displacement(Vector2d delta, const Matrix3x3d& matrix)
+{
+	const auto& m = matrix.matrix;
+	return {m[0][0] * delta.x + m[0][1] * delta.y, m[1][0] * delta.x + m[1][1] * delta.y};
+}
+
 inline Vector2d transform_point(const Vector2d& vector, const Matrix3x3d& matrix)
 {
 	return Vector2d(matrix.matrix[0][0] * vector.x + matrix.matrix[0][1] * vector.y + matrix.matrix[0][2],

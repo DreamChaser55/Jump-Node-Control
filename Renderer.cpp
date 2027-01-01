@@ -83,7 +83,9 @@ vector<Vector2d> CollisionPolygonToSpriteCoords(const vector<Vector2d>& polygon_
 // sprite coords are from -0.5 to 0.5
 Vector2d WorldToSpriteCoords(const Vector2d& world_point, Sprite& sprite)
 {
-	return transform_point(world_point, sprite.getInverseTransformation());
+	// Subtract the astronomical translation while both positions are in the
+	// same coordinate frame. Rotate and scale only the remaining small offset.
+	return transform_displacement(world_point - sprite.getPosition(), sprite.getInverseTransformation());
 }
 
 // sprite coords are from -0.5 to 0.5
