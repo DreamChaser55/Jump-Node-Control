@@ -221,6 +221,7 @@ void Component::Jump_Drive::Step()
 			}
 			else if (charge == 100.0f)
 			{
+				if (auto dynamic = parent_entity_ptr->c_dynamic_ptr) dynamic->motion.reset();
 				parent_entity_ptr->c_drawable_ptr->sprite.setPosition(destination_position);
 
 				optional<Icon>& icon_opt = parent_entity_ptr->c_drawable_ptr->icon;
@@ -252,6 +253,7 @@ void Component::Jump_Drive::Step()
 		if (charge == 100.0f)
 		{
 			Vector2d destination_node_pos = origin_jump_node_ptr->c_jump_node_ptr->destination_node_ptr->c_drawable_ptr->sprite.getPosition();
+			if (auto dynamic = parent_entity_ptr->c_dynamic_ptr) dynamic->motion.reset();
 			parent_entity_ptr->c_drawable_ptr->sprite.setPosition(destination_node_pos);
 
 			optional<Icon>& icon_opt = parent_entity_ptr->c_drawable_ptr->icon;

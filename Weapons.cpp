@@ -136,7 +136,7 @@ Turret::Turret(WeaponId id, Entity* parent_spacecraft_ptr_arg,
 
 bool hit_along_path(Entity& target, Component::Star_System& system, Vector2d start, Vector2d end, float damage)
 {
-	auto hit = target.c_collidable_ptr->first_hit(start, end);
+	auto hit = target.c_collidable_ptr->first_hit_during_tick(start, end);
 	if (!hit) return false;
 	system.Effects.emplace_back(Effect{*hit, get_random_real_in_range(cosmetic_random, 0.0, 3.0),
 		{130.0, 130.0}, Colors::White, name_animation_map.at("exp_1"), Blend_Mode::Additive,

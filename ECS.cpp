@@ -87,24 +87,12 @@ bool Component::Collidable::point_collides(Vector2d point) const
 	return point_in_circle(point, sprite.getPosition(), get<double>(radius_or_polygon));
 }
 
-optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end) const
+// The segment parameter is unchanged by the world-to-hull transform.
+static optional<double> polygon_entry(const vector<Vector2d>& polygon, Vector2d p, Vector2d q)
 {
-	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
-	const auto travel = end - start;
-	if (auto radius = std::get_if<double>(&radius_or_polygon))
-	{
-		// Subtracting the quadratic terms loses the radius on very long sweeps.
-		const auto overlap = segment_circle_interval(start, end, sprite.getPosition(), *radius);
-		if (!overlap) return std::nullopt;
-		return overlap->first == 1 ? end : start + travel * overlap->first;
-	}
-
-	// Intersect in hull-local coordinates. The segment parameter is unchanged by the transform.
-	const auto& polygon = get<vector<Vector2d>>(radius_or_polygon);
 	if (polygon.size() < 3) return std::nullopt;
-	const auto p = WorldToSpriteCoords(start, sprite);
-	if (point_in_polygon(polygon, p)) return start;
-	const auto delta = WorldToSpriteCoords(end, sprite) - p;
+	if (point_in_polygon(polygon, p)) return 0.;
+	const auto delta = q - p;
 	const double length_sq = delta.get_squared_length();
 	if (length_sq == 0) return std::nullopt;
 	double first = std::numeric_limits<double>::infinity();
@@ -127,7 +115,58 @@ optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end
 		if (t >= -tolerance && t <= 1 + tolerance && u >= -tolerance && u <= 1 + tolerance)
 			first = min(first, clamp(t, 0., 1.));
 	}
-	if (first <= 1) return start + travel * first;
+	if (first <= 1) return first;
+	return std::nullopt;
+}
+
+optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end) const
+{
+	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
+	if (auto radius = std::get_if<double>(&radius_or_polygon))
+	{
+		const auto overlap = segment_circle_interval(start, end, sprite.getPosition(), *radius);
+		if (!overlap) return std::nullopt;
+		return overlap->first == 1 ? end : start + (end - start) * overlap->first;
+	}
+	const auto t = polygon_entry(get<vector<Vector2d>>(radius_or_polygon),
+		WorldToSpriteCoords(start, sprite), WorldToSpriteCoords(end, sprite));
+	if (!t) return std::nullopt;
+	return *t == 1 ? end : start + (end - start) * *t;
+}
+
+optional<Vector2d> Component::Collidable::first_hit_during_tick(Vector2d start, Vector2d end) const
+{
+	auto dynamic = parent_entity_ptr->c_dynamic_ptr;
+	if (!dynamic || !dynamic->motion) return first_hit(start, end);
+	const auto& motion = *dynamic->motion;
+	auto& sprite = parent_entity_ptr->c_drawable_ptr->sprite;
+	const auto a = start - motion.start;
+	const auto b = end - sprite.getPosition();
+	if (auto radius = std::get_if<double>(&radius_or_polygon))
+	{
+		const auto overlap = segment_circle_interval(a, b, {}, *radius);
+		if (!overlap) return std::nullopt;
+		return start + (end - start) * overlap->first;
+	}
+
+	// Translation alone gives a straight relative path. For rotation approximate
+	// the curved path with chords spanning at most a quarter degree per step.
+	const auto& polygon = get<vector<Vector2d>>(radius_or_polygon);
+	const int steps = std::max(1, int(std::ceil(std::abs(motion.turn) / deg_to_rad(.25))));
+	auto local = [&](double t) {
+		const auto relative = lerp_vectors(a, b, t);
+		if (motion.turn == 0) return transform_displacement(relative, sprite.getInverseTransformation());
+		const auto rotated = transform_displacement(relative, rotation_2d_rad(-motion.rotation - t * motion.turn));
+		return Vector2d{rotated.x / sprite.getScaling().x, rotated.y / sprite.getScaling().y};
+	};
+	auto p = local(0);
+	for (int i = 0; i < steps; ++i)
+	{
+		const auto q = local(double(i + 1) / steps);
+		if (auto entry = polygon_entry(polygon, p, q))
+			return start + (end - start) * ((i + *entry) / steps);
+		p = q;
+	}
 	return std::nullopt;
 }
 

@@ -940,6 +940,52 @@ void scene_snapshot()
 	CHECK(trial(false) == 998);
 }
 
+void moving_hull_impacts()
+{
+	reset_test_world();
+	auto source = make_ship({-1000, -220});
+	auto ship = create_spacecraft(entityTemplateMap.at("GTSC Faustus"), {}, ShipStart::ReadyWithoutInhibitor);
+	auto system = Systems.front()->c_star_system_ptr;
+	ship->c_dynamic_ptr->velocity = {0, 2};
+	Vector2d velocity{8, 0};
+	system->Projectiles.emplace_back(source->get_reference(), ship->get_reference(), 10.f, velocity, 20.f,
+		Colors::White, nullptr, Blend_Mode::Alpha, Vector2d{-81, -220}, 0., Vector2d{50, 50}, Colors::White, 100.f, system);
+	simulate_tick();
+	CHECK(system->Projectiles.empty() && ship->c_spacecraft_ptr->hull_points == 990);
+	CHECK(system->Effects.back().sprite.getPosition() == Vector2d(-79, -220));
+
+	reset_test_world();
+	source = make_ship({-100, 0});
+	ship = make_traveler({});
+	system = Systems.front()->c_star_system_ptr;
+	ship->c_dynamic_ptr->velocity = {4, 0};
+	system->Missiles.emplace_back(source->get_reference(), ship->get_reference(), 10.f, 8., .1, 1.f,
+		Colors::White, nullptr, Blend_Mode::Alpha, Vector2d{-12, 0}, 0., Vector2d{1, 1}, Colors::White, 100.f, system);
+	simulate_tick();
+	CHECK(ship->c_spacecraft_ptr->hull_points == 990);
+	CHECK(system->Effects.back().sprite.getPosition() == Vector2d(-8, 0));
+	auto hull = ship->c_collidable_ptr;
+	CHECK(!hull->first_hit_during_tick({11, 0}, {15, 0})); // parallel paths, always 11 m apart
+
+	// A rotating thin hull covers the point only midway through the tick.
+	hull->radius_or_polygon = collision_square;
+	auto& sprite = ship->c_drawable_ptr->sprite;
+	sprite.setScaling({20, 2});
+	sprite.setRotation(-PI / 4);
+	ship->c_dynamic_ptr->velocity = {};
+	ship->c_dynamic_ptr->angular_velocity = PI / 2;
+	CHECK(!hull->point_collides({12, 0}));
+	simulate_tick();
+	CHECK(!hull->point_collides({12, 0}));
+	CHECK(hull->first_hit_during_tick({12, 0}, {12, 0}) == Vector2d(12, 0));
+
+	ship->c_dynamic_ptr->velocity = {1, 0};
+	ship->c_jump_drive_ptr->destination = Vector2d{3000, 0};
+	simulate_tick();
+	CHECK(sprite.getPosition() == Vector2d(3000, 0));
+	CHECK(!hull->first_hit_during_tick({1500, 0}, {1501, 0}));
+}
+
 void collision_boundaries()
 {
 	reset_test_world();
@@ -1882,6 +1928,7 @@ int main() try
 	reset_test_world();
 	scene_snapshot();
 	reset_test_world();
+	moving_hull_impacts();
 	collision_boundaries();
 	local_combat();
 	reset_test_world();

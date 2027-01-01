@@ -3,6 +3,9 @@
 void Component::Dynamic::Step()
 {
 	Sprite& drawable_sprite = parent_entity_ptr->c_drawable_ptr->sprite;
+	motion.reset();
+	if (velocity != Vector2d{} || angular_velocity != 0)
+		motion = Motion{drawable_sprite.getPosition(), drawable_sprite.getRotation(), angular_velocity};
 
 	if (velocity.x != 0.0 or velocity.y != 0.0)
 	{

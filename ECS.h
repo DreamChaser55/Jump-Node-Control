@@ -59,6 +59,7 @@ namespace Component
 
 		bool point_collides(Vector2d point) const;
 		optional<Vector2d> first_hit(Vector2d start, Vector2d end) const;
+		optional<Vector2d> first_hit_during_tick(Vector2d start, Vector2d end) const;
 
 		static colony<Collidable> Colony;
 	};
@@ -68,6 +69,10 @@ namespace Component
 	public:
 		Vector2d velocity;
 		double angular_velocity;
+		// Record the actual pose before integration. Engines may change velocity
+		// before ordnance runs, and jumps invalidate the continuous path.
+		struct Motion { Vector2d start; double rotation, turn; };
+		optional<Motion> motion;
 
 		Dynamic(Entity* parent_entity_ptr_arg,
 				Vector2d velocity_arg,
