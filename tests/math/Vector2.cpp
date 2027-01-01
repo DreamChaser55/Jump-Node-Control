@@ -50,6 +50,19 @@ void segment_geometry()
 	CHECK(findClosestPointOnLine(origin, origin, center) == origin);
 	CHECK(line_segment_circle_overlap_points(origin, origin, origin, 1.).size() == 1);
 	CHECK(line_segment_circle_overlap_points({-1, 1}, {1, 1}, origin, 1.).size() == 1);
+	Vector2d a{-11, -23}, b{76, 93};
+	for (int direction = 0; direction < 2; ++direction)
+	{
+		CHECK(line_intersects_circle(a, b, origin, 5.));
+		CHECK(line_segment_intersects_circle(a, b, origin, 5.));
+		auto contact = line_segment_circle_overlap_points(a, b, origin, 5.);
+		CHECK(contact.size() == 1 && point_distance(contact.front(), {4., -3.}) < 1e-12);
+		CHECK(!line_segment_intersects_circle(a, b, origin, 5. - 1e-10));
+		CHECK(line_segment_circle_overlap_points(a, b, origin, 5. + 1e-10).size() == 2);
+		std::swap(a, b);
+	}
+	CHECK(line_segment_circle_overlap_points({5, 0}, {6, 5}, origin, 5.).size() == 1);
+	CHECK(line_segment_circle_overlap_points({6, 5}, {5, 0}, origin, 5.).size() == 1);
 	auto overlap = line_segment_circle_overlap_points({4, 0}, origin, origin, 2.);
 	CHECK(overlap.size() == 2 && overlap.front() == Vector2d(2, 0) && overlap.back() == origin);
 	CHECK(!line_segment_intersects_circle(origin, {1, 0}, {2, 0}, .5));

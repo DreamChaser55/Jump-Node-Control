@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <limits>
+#include <optional>
+#include <utility>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -301,16 +304,59 @@ T point_to_line_segment_distance(Vector2<T> start, Vector2<T> end, Vector2<T> po
 	return point_distance(point, findClosestPointOnLineSegment(start, end, point));
 }
 
+// Return the part of the infinite line inside the disk in units of (b - a).
+// Use the area of the triangle relative to the center so reversing a tangent
+// does not change the result through rounding of a projected world position.
+template <std::floating_point T>
+std::optional<std::pair<T, T>> line_circle_interval(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
+{
+	if (!(radius >= 0)) return std::nullopt;
+	const auto delta = b - a;
+	const T length = delta.get_length();
+	const auto p = a - center, q = b - center;
+	if (length == 0)
+	{
+		if (p.get_length() > radius) return std::nullopt;
+		return std::pair{T{}, T{}};
+	}
+	// Recover the low bits lost in the product being subtracted.
+	const T product = p.y * q.x;
+	const T area = std::fma(p.x, q.y, -product) - std::fma(p.y, q.x, -product);
+	const T distance = std::abs(area) / length;
+	const T tolerance = 8 * std::numeric_limits<T>::epsilon() * std::max(radius, distance);
+	if (distance > radius + tolerance) return std::nullopt;
+	const T half = radius - distance <= tolerance ? T{} :
+		std::sqrt((radius - distance) * (radius + distance));
+	const T along = -vector_dot_product(p, delta / length);
+	return std::pair{(along - half) / length, (along + half) / length};
+}
+
+template <std::floating_point T>
+std::optional<std::pair<T, T>> segment_circle_interval(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
+{
+	auto interval = line_circle_interval(a, b, center, radius);
+	if (!interval) return std::nullopt;
+	const auto [enter, exit] = *interval;
+	constexpr T tolerance = 8 * std::numeric_limits<T>::epsilon();
+	if (exit < -tolerance || enter > 1 + tolerance) return std::nullopt;
+	auto clip = [](T t) {
+		if (t <= tolerance) return T{};
+		if (t >= 1 - tolerance) return T{1};
+		return t;
+	};
+	return std::pair{clip(enter), clip(exit)};
+}
+
 template <std::floating_point T>
 bool line_intersects_circle(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
 {
-	return radius >= 0 && point_squared_distance(findClosestPointOnLine(a, b, center), center) <= radius * radius;
+	return line_circle_interval(a, b, center, radius).has_value();
 }
 
 template <std::floating_point T>
 bool line_segment_intersects_circle(Vector2<T> a, Vector2<T> b, Vector2<T> center, T radius)
 {
-	return radius >= 0 && point_squared_distance(findClosestPointOnLineSegment(a, b, center), center) <= radius * radius;
+	return segment_circle_interval(a, b, center, radius).has_value();
 }
 
 template <typename T>
@@ -346,18 +392,12 @@ inline bool point_in_circle(Vector2<T> point, Vector2<T> circle_center, T circle
 // Return the clipped segment in travel order. Tangency or a contained point yields one endpoint.
 inline vector<Vector2d> line_segment_circle_overlap_points(Vector2d a, Vector2d b, Vector2d center, double radius)
 {
-	if (!line_segment_intersects_circle(a, b, center, radius)) return {};
-	const auto direction = b - a;
-	const double squared = direction.get_squared_length();
-	if (squared == 0) return {a};
-	const double t = projection_parameter(a, b, center);
-	const double perpendicular_sq = point_squared_distance(a + t * direction, center);
-	const double half = std::sqrt(std::max(0., radius * radius - perpendicular_sq) / squared);
-	const double enter = std::clamp(t - half, 0., 1.);
-	const double exit = std::clamp(t + half, 0., 1.);
-	const auto first = enter == 0 ? a : a + enter * direction;
+	const auto interval = segment_circle_interval(a, b, center, radius);
+	if (!interval) return {};
+	const auto [enter, exit] = *interval;
+	const auto first = enter == 0 ? a : enter == 1 ? b : a + enter * (b - a);
 	if (enter == exit) return {first};
-	return {first, exit == 1 ? b : a + exit * direction};
+	return {first, exit == 1 ? b : a + exit * (b - a)};
 }
 
 template <typename T>
