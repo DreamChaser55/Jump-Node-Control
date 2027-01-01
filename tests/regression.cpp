@@ -1491,6 +1491,25 @@ void segment_geometry()
 	CHECK(line_intersects_circle(origin, {1, 0}, {2, 0}, .5));
 }
 
+void annulus_sampling()
+{
+	world_random.seed(2027);
+	const Vector2d center{100, 200};
+	CHECK(random_point_inside_circle(center, 0., 0.) == center);
+	const auto combat = combat_random;
+	int inner_half = 0, near_axes = 0;
+	for (int i = 0; i < 10000; ++i)
+	{
+		auto offset = random_point_inside_circle(center, 10., 2.) - center;
+		auto squared = offset.get_squared_length();
+		CHECK(squared >= 4 && squared <= 100);
+		if (squared < 52) ++inner_half;
+		if (std::abs(offset.x * offset.y) < squared * std::sqrt(.125)) ++near_axes;
+	}
+	CHECK(std::abs(inner_half - 5000) < 250 && std::abs(near_axes - 5000) < 250);
+	CHECK(combat_random == combat);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1549,6 +1568,7 @@ int main() try
 	vector_defaults();
 	vector_angles();
 	segment_geometry();
+	annulus_sampling();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <concepts>
+#include <stdexcept>
 #include <string>
 #include "Utilities.h"
 
@@ -381,16 +382,19 @@ bool point_in_polygon(const vector<Vector2<T>>& collision_polygon_arg, const Vec
 	return is_inside;
 }
 
-template <typename T>
-Vector2<T> random_point_inside_circle(Vector2<T> circle_position, T radius, T inner_exclusion_radius)
+// Equal areas of the annulus have equal probability. Normalize before squaring large radii.
+template <std::floating_point T>
+Vector2<T> random_point_inside_circle(Vector2<T> center, T radius, T inner)
 {
-	Vector2<T> random_offset{get_random_real_in_range(world_random, -1.0, 1.0), get_random_real_in_range(world_random, -1.0, 1.0)};
-	random_offset.resize(get_random_real_in_range(world_random, inner_exclusion_radius, radius));
-
-	return circle_position + random_offset;
+	if (!std::isfinite(radius) || !std::isfinite(inner) || inner < 0 || radius < inner)
+		throw std::invalid_argument("Invalid sampling radii");
+	if (radius == 0) return center;
+	const T angle = get_random_real_in_range(world_random, T{}, static_cast<T>(TAU));
+	const T ratio = inner / radius;
+	const T distance = radius * std::sqrt(std::lerp(ratio * ratio, T{1}, get_random_real_in_range(world_random, T{}, T{1})));
+	return center + Vector2<T>{std::cos(angle), std::sin(angle)} * distance;
 }
 
-//interpolate from scalar start_value to end_value, according to factor in range 0-1
 template <typename T>
 T lerp_scalars(T start_value, T end_value, T factor)
 {
