@@ -731,7 +731,7 @@ void DrawGUI()
 					 " | " + format("{:.3f}", mouse.world_position.y)).c_str());
 
 		ImGui::TextUnformatted(("Particles: " + to_string(Systems[0]->c_star_system_ptr->Particles.size())).c_str());
-		ImGui::TextUnformatted(("Lights: " + to_string(number_of_active_lights)).c_str());
+		ImGui::Text("Lights: %d (%d over budget)", number_of_active_lights, dropped_lights);
 
 		ImGui::End();
 	}

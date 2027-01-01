@@ -1468,15 +1468,17 @@ void pixel_lighting()
 	auto device = D3D11_Device.Get();
 	auto context = D3D11_Device_Context.Get();
 	D3D11_TEXTURE2D_DESC desc{};
-	desc.Width = desc.Height = desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+	desc.Width = desc.Height = 64;
+	desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
 	desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
 	desc.BindFlags = D3D11_BIND_RENDER_TARGET;
 	ComPtr<ID3D11Texture2D> target, texture, readback;
 	CHECK(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &target)));
 	CHECK(SUCCEEDED(device->CreateRenderTargetView(target.Get(), nullptr, &BackBuffer_RTV)));
 	initialize_render_pipeline();
-	const XMFLOAT4 white{1, 1, 1, 1};
-	D3D11_SUBRESOURCE_DATA data{&white, sizeof(white), 0};
+	array<XMFLOAT4, 64 * 64> white;
+	white.fill({1, 1, 1, 1});
+	D3D11_SUBRESOURCE_DATA data{white.data(), 64 * sizeof(XMFLOAT4), 0};
 	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 	CHECK(SUCCEEDED(device->CreateTexture2D(&desc, &data, &texture)));
 	ComPtr<ID3D11ShaderResourceView> view;
@@ -1523,6 +1525,44 @@ void pixel_lighting()
 	CHECK(render_pixel(0).x == 0);
 	light.position1 = {-2, 0};
 	CHECK(std::abs(render_pixel(0).x - .25f) < 1e-5f);
+
+	context->PSSetShaderResources(TEXTURE_SLOTS - 1, 1, view.GetAddressOf());
+	CHECK(std::abs(render_pixel(TEXTURE_SLOTS - 1).x - .25f) < 1e-5f);
+	for (int invalid : {-1, TEXTURE_SLOTS})
+	{
+		auto pixel = render_pixel(invalid);
+		CHECK(pixel.x == 1 && pixel.y == 0 && pixel.z == 1 && pixel.w == 1);
+	}
+
+	// Measure complete WARP draws including upload and synchronous readback, without a timing threshold.
+	const D3D11_VIEWPORT viewport{0, 0, 64, 64, 0, 1};
+	context->RSSetViewports(1, &viewport);
+	light.type = float(Light_Type::point);
+	light.position1 = {0, 0};
+	constants.Lights.fill(light);
+	for (int count : {1, MAX_LIGHTS})
+	{
+		constants.number_of_active_lights.x = count;
+		render_pixel(0);
+		const auto start = std::chrono::steady_clock::now();
+		for (int draw = 0; draw < 3; ++draw)
+		{
+			const auto pixel = render_pixel(0);
+			CHECK(std::isfinite(pixel.x) && pixel.x > 0 && pixel.y == 0);
+		}
+		auto elapsed = duration_cast<microseconds>(std::chrono::steady_clock::now() - start);
+		std::cout << "WARP 64x64 with " << count << " lights: " << elapsed.count() / 3 << " us/draw\n";
+	}
+}
+
+void light_budget()
+{
+	number_of_active_lights = dropped_lights = 0;
+	camera.set_zoom(1.);
+	Light source{false, Colors::White, 1, 1, camera.position};
+	for (int i = 0; i < MAX_LIGHTS + 2; ++i) source.Enqueue();
+	CHECK(number_of_active_lights == MAX_LIGHTS && dropped_lights == 2);
+	number_of_active_lights = dropped_lights = 0;
 }
 
 int main() try
@@ -1583,6 +1623,7 @@ int main() try
 	run_math_tests();
 	shader_layout();
 	pixel_lighting();
+	light_budget();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

@@ -309,7 +309,7 @@ The following probes distinguish dormant API problems from failures in the curre
 
 - **Verified layout.** **R27 fixed.** Both shader stages use `ShaderInterface.hlsli` and share limits with C++. Static assertions check vertex and light sizes, field offsets and the D3D buffer limit. `shader_layout` reflects the compiled shader and compares the 49,168-byte buffer and 49,152-byte count offset with C++.
 - **Numerical edge cases.** **R28 fixed.** Tube distance uses a dot product and coincident endpoints act as a point. Light attenuation has a one-meter core. Spotlight alignment is clamped and the center uses full intensity. `pixel_lighting` reads back floating-point WARP output from all three shader branches and both sides of a spotlight.
-- **Maintenance and cost.** The 32 declarations and cases at `PixelShader.hlsl:23–229` match the current CPU limit. Generate or share the mapping while retaining Shader Model 5 compatibility. The default silently samples texture 0. Prefer a diagnostic for invalid IDs. Profile the loop at lines 289–347 with many lights before changing it. It runs per lit pixel and the CPU silently drops lights after 1,024.
+- **Maintenance and cost.** **R29 fixed.** A shader-model-5 unrolled loop uses the shared texture count. Invalid IDs show magenta. The debug overlay counts lights beyond the cap. `pixel_lighting` checks the final slot, invalid IDs and a 64 × 64 WARP draw. Before the mapping change, three draws averaged 199 µs with one light and 26,084 µs with 1,024, including upload and readback. This is a software baseline. `light_budget` checks the cap.
 
 ### Project files, settings and documentation
 

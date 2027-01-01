@@ -81,6 +81,7 @@ extern "C" {
 }
 
 int number_of_active_lights = 0;
+int dropped_lights = 0;
 
 using Microsoft::WRL::ComPtr;
 
@@ -1631,6 +1632,7 @@ void Light::Enqueue()
 
 			++number_of_active_lights;
 		}
+		else ++dropped_lights;
 	}
 }
 
@@ -2153,6 +2155,7 @@ void Render()
 	D3D11_Device_Context->PSSetConstantBuffers(0, 1, D3D11_PS_Constant_Buffer.GetAddressOf());
 
 	number_of_active_lights = 0;
+	dropped_lights = 0;
 
 	for (Drawing_Layer& layer : Drawing_Layers)
 	{
