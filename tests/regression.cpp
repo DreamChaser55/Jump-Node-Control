@@ -1000,6 +1000,14 @@ void local_combat()
 	CHECK(!hull->first_hit({-30, 11}, {30, 11}));
 	CHECK(!hull->first_hit({-30, 0}, {-30, 0}));
 	CHECK(hull->first_hit({0, 0}, {0, 0}).has_value());
+	for (double extent : {1e9, -1e9})
+	{
+		const auto entry = hull->first_hit({-extent, 0}, {extent, 0});
+		CHECK(entry && std::abs(entry->x + std::copysign(10., extent)) < 1e-6);
+		CHECK(hull->first_hit({-extent, 10}, {extent, 10}) == Vector2d(0, 10));
+		CHECK(!hull->first_hit({-extent, 11}, {extent, 11}));
+		CHECK(!hull->first_hit({-extent, 12}, {extent, 12}));
+	}
 	Vector2d velocity{60, 0};
 	Projectile shot{source->get_reference(), target->get_reference(), 10, velocity, 1, Colors::White, nullptr,
 		Blend_Mode::Alpha, {-30, 0}, 0, {1, 1}, Colors::White, 100, system};

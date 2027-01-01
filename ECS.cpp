@@ -93,17 +93,10 @@ optional<Vector2d> Component::Collidable::first_hit(Vector2d start, Vector2d end
 	const auto travel = end - start;
 	if (auto radius = std::get_if<double>(&radius_or_polygon))
 	{
-		const auto offset = start - sprite.getPosition();
-		const double outside = offset.get_squared_length() - *radius * *radius;
-		if (outside <= 0) return start;
-		const double length_sq = travel.get_squared_length();
-		const double projection = -vector_dot_product(offset, travel);
-		if (length_sq == 0 || projection <= 0) return std::nullopt;
-		const double discriminant = projection * projection - length_sq * outside;
-		if (discriminant < 0) return std::nullopt;
-		const double t = outside / (projection + std::sqrt(discriminant));
-		if (t <= 1) return start + travel * t;
-		return std::nullopt;
+		// Subtracting the quadratic terms loses the radius on very long sweeps.
+		const auto overlap = segment_circle_interval(start, end, sprite.getPosition(), *radius);
+		if (!overlap) return std::nullopt;
+		return overlap->first == 1 ? end : start + travel * overlap->first;
 	}
 
 	// Intersect in hull-local coordinates. The segment parameter is unchanged by the transform.
