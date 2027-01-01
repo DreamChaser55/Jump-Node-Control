@@ -31,8 +31,11 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 		Initialize_game();
 
 		print(runtime(NEWL + NEWL + "*** Entering main loop.. ***" + NEWL));
-		while (running)	// **** Main Loop **** //
+		Simulation_Clock simulation;
+		auto previous = std::chrono::steady_clock::now();
+		while (running)
 		{
+			const bool was_paused = paused;
 			if (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))	// process window messages
 			{
 				TranslateMessage(&msg);
@@ -50,7 +53,18 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 
 				Process_Input();
 
-				Step();
+				const auto now = std::chrono::steady_clock::now();
+				if (was_paused || paused)
+				{
+					simulation.reset();
+				}
+				else
+				{
+					const int ticks = simulation.advance(duration_cast<nanoseconds>(now - previous));
+					for (int tick = 0; tick < ticks; ++tick) Process_ECS();
+				}
+				previous = now;
+				Draw_Frame();
 
 				Render();
 			}

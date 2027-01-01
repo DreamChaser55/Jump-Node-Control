@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <random>
 #include <vector>
@@ -48,6 +50,28 @@ public:
 		auto elapsed = duration_cast<microseconds>(clock.now() - benchmark_start_time);
 		print(runtime(label + " - time (us): {}" + NEWL), elapsed.count());
 	}
+};
+
+class Simulation_Clock
+{
+	// Keep fractional ticks as nanoseconds multiplied by Hz, so 60 ticks take exactly one second.
+	int64_t remainder = 0;
+public:
+	static constexpr int ticks_per_second = 60;
+	static constexpr int max_catch_up = 8;
+
+	int advance(nanoseconds elapsed)
+	{
+		constexpr int64_t second = 1'000'000'000;
+		const auto elapsed_ns = std::clamp<int64_t>(elapsed.count(), 0, second);
+		remainder += elapsed_ns * ticks_per_second;
+		const auto due = remainder / second;
+		// Drop excess whole ticks after a stall instead of accumulating an unlimited backlog.
+		remainder %= second;
+		return static_cast<int>(std::min<int64_t>(due, max_catch_up));
+	}
+
+	void reset() { remainder = 0; }
 };
 
 class Stopwatch

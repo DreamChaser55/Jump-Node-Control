@@ -1,12 +1,12 @@
 # Jump Node Control code review
 
-The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each H1 through H12 section starts with the implemented fix and its regression test.
+The original review covered all 22 tracked files at `34343f4` on `main`, including 8,981 lines of C++ and HLSL. Source locations, reproduction results and original recommendations refer to that snapshot. Each completed section starts with the implemented fix and its regression test.
 
-**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. The dependency and asset issues in B1 and B2 remain open.
+**Progress** — 12 of 12 high-priority fixes implemented on `fix/high-priority-defects` in separate commits. Gameplay and rendering progress is 1 of 7. The dependency and asset issues in B1 and B2 remain open.
 
-## Verification after the fixes
+## Verification of H1 through H12
 
-- All 12 test groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. The first eight exercise simulation and command handling. The remaining four cover startup data, failure cleanup, texture storage and upload bounds.
+- The 12 original test groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. The first eight exercise simulation and command handling. The remaining four cover startup data, failure cleanup, texture storage and upload bounds.
 - The Release suite also passed with MSVC AddressSanitizer. Extra container annotations for `std::string` and `std::vector` were disabled to match the prebuilt FW1FontWrapper and DirectXTK libraries.
 - All three application configurations compiled and linked directly with MSVC 14.44, local dependencies and ImGui 1.91.6 WIP, using `/Z7` and `/DEBUG:NONE`. The Debug linker issued LNK4075 for the prebuilt FW1FontWrapper library's Edit and Continue setting. The stock solution still has the external path requirements in B1.
 - The graphics tests used Direct3D WARP, generated atlas files and real buffer readback. The missing `Textures/` directory prevented a full graphical playthrough. Actual artwork, interactive input, fullscreen transitions and hardware presentation remain unverified.
@@ -181,9 +181,11 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 
 ### G1 · Simulation speed follows frame rate
 
+**Fixed in G1.** Simulation runs at 60 ticks per second. A frame consumes input once, runs up to eight ticks, then submits geometry and the GUI once, even when no tick is due. Resuming clears elapsed time and the fractional remainder. `fixed_tick_timing` verifies identical movement, drive recharge and beam damage over one second at 30, 60 and 144 FPS, as well as a stall and a clock reset.
+
 **Source.** `Main.cpp:47–69` runs one simulation step per rendered frame. Velocity, acceleration, charge, reload, lifetime, build progress and animation advance per call (`ECS.h:461–528,1026–1027,1175–1182,1549–1563`, `Functions.h:499–509,633–642`, `Engine.h:1484–1502`). A 600-tick projectile lasts 10 seconds at 60 FPS and 5 seconds at 120 FPS. Changing a graphics setting changes gameplay.
 
-**Fix.** Introduce a fixed simulation tick with bounded catch-up. The existing `60.0f` factors suggest 60 Hz as a starting point. Process input edges once, update zero or more ticks, then draw once. Clear accumulated time on resume. Verify identical travel, recharge and combat over the same simulated interval at 30, 60 and 144 rendered FPS.
+**Original recommendation.** Introduce a fixed simulation tick with bounded catch-up. The existing `60.0f` factors suggest 60 Hz as a starting point. Process input edges once, update zero or more ticks, then draw once. Clear accumulated time on resume. Verify identical travel, recharge and combat over the same simulated interval at 30, 60 and 144 rendered FPS.
 
 ### G2 · Zoom changes weapon damage
 

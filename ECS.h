@@ -34,6 +34,7 @@ namespace Component // add new component here
 				 Sprite sprite_arg,
 				 optional<Icon> icon_arg = std::nullopt);
 
+		void advance_animation();
 		void Draw();
 
 		void Destroy();
@@ -100,6 +101,7 @@ namespace Component // add new component here
 
 		void Step();
 
+		void Draw();
 		void Stop();
 
 		double arrival_tolerance() const { return max_speed * 0.5; }
@@ -366,6 +368,7 @@ public:
 	}
 
 	void Step();
+	void Draw();
 
 	void Destroy_Components();
 	void Erase_Components();
@@ -380,24 +383,19 @@ unordered_map<int64_t, Entity*> Entity::live_entities;
 
 //Definitions
 
-void Component::Drawable::Draw()
+void Component::Drawable::advance_animation()
 {
-	if (sprite.graphics.index() == 1)
-	{
-		Animation& animation = get<Animation>(sprite.graphics);
-		animation.advance();
-	}
-
+	if (auto animation = std::get_if<Animation>(&sprite.graphics)) animation->advance();
 	if (icon)
 	{
-		//icon->sprite.texture_subrect.advance();
+		if (auto animation = std::get_if<Animation>(&icon->sprite.graphics)) animation->advance();
+	}
+}
 
-		if (icon->sprite.graphics.index() == 1)
-		{
-			Animation& animation = get<Animation>(icon->sprite.graphics);
-			animation.advance();
-		}
-
+void Component::Drawable::Draw()
+{
+	if (icon)
+	{
 		if (camera.zoom_changed)
 		{
 			icon->sprite.setScaling(icon->size_on_screen * camera.get_zoom());
@@ -542,9 +540,6 @@ void Component::Engines::Step()
 				}
 			}
 
-			//draw destination marker
-			Sprite{Shader_Lighting_Mode::no_lighting, Colors::Aqua, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"],
-				Blend_Mode::Alpha, destination.value(), 0.0,{50.0, 50.0}}.Enqueue();
 		}
 	}
 
@@ -566,7 +561,21 @@ void Component::Engines::Step()
 																										Draw_Layer::Effects_Higher, 10, velocity_vect_scaled});
 		}
 
-		Light{false, Color{0.25f, 0.30f, 1.0f}, 600.0f, 1.8f, SpriteToWorldCoords({-0.5, -0.28}, sprite_ref), SpriteToWorldCoords({-0.5, 0.28}, sprite_ref)}.Enqueue();
+	}
+}
+
+void Component::Engines::Draw()
+{
+	if (destination)
+	{
+		Sprite{Shader_Lighting_Mode::no_lighting, Colors::Aqua, Draw_Layer::GUI_Lower, name_texture_atlas_subrect_map["marker"],
+			Blend_Mode::Alpha, *destination, 0.0, {50.0, 50.0}}.Enqueue();
+	}
+	auto& drawable = *parent_entity_ptr->c_drawable_ptr;
+	if (drawable.in_system_ptr && drawable.active_sprite == Active_Sprite::Normal)
+	{
+		Light{false, Color{0.25f, 0.30f, 1.0f}, 600.0f, 1.8f,
+			SpriteToWorldCoords({-0.5, -0.28}, drawable.sprite), SpriteToWorldCoords({-0.5, 0.28}, drawable.sprite)}.Enqueue();
 	}
 }
 
@@ -1153,10 +1162,6 @@ void Component::Weapons::Step()
 			turret.sprite.setRotation(parent_entity_ptr->c_drawable_ptr->sprite.getRotation());
 		}
 
-		if (parent_entity_ptr->c_drawable_ptr->active_sprite == Active_Sprite::Normal) // only draw Turrets when drawing the main sprite normally (not just Icon)
-		{
-			turret.sprite.Enqueue();
-		}
 	}
 }
 
@@ -1557,7 +1562,7 @@ void Entity::Step()
 
 	if (c_drawable_ptr != nullptr)
 	{
-		c_drawable_ptr->Draw();
+		c_drawable_ptr->advance_animation();
 	}
 
 	if (c_dynamic_ptr != nullptr)
@@ -1575,8 +1580,6 @@ void Entity::Step()
 		c_star_system_ptr->Step_Ordnance();
 		c_star_system_ptr->Step_Effects();
 		c_star_system_ptr->Step_Particles();
-
-		c_star_system_ptr->EnqueueVisible();
 	}
 
 	if (c_spacecraft_ptr != nullptr)
@@ -1594,6 +1597,21 @@ void Entity::Step()
 		c_jump_drive_ptr->Step();
 	}
 
+	if (c_constructor_ptr != nullptr)
+	{
+		c_constructor_ptr->Step();
+	}
+}
+
+void Entity::Draw()
+{
+	if (c_drawable_ptr) c_drawable_ptr->Draw();
+	if (c_engines_ptr) c_engines_ptr->Draw();
+	if (c_star_system_ptr) c_star_system_ptr->EnqueueVisible();
+	if (c_weapons_ptr && c_drawable_ptr->active_sprite == Active_Sprite::Normal)
+	{
+		for (auto& turret : c_weapons_ptr->Turrets) turret.sprite.Enqueue();
+	}
 	if (c_jump_inhibition_field_ptr != nullptr)
 	{
 		c_jump_inhibition_field_ptr->Draw();
@@ -1621,11 +1639,6 @@ void Entity::Step()
 			vector<Vector2d> vertices = GetCircleVertices(c_drawable_ptr->sprite.getPosition(), radius, 32);
 			Linelist{Colors::White, Draw_Layer::GUI_Lower, Blend_Mode::Opaque, vertices}.Enqueue();
 		}
-	}
-
-	if (c_constructor_ptr != nullptr)
-	{
-		c_constructor_ptr->Step();
 	}
 }
 

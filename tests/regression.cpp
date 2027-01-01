@@ -631,6 +631,79 @@ void draw_batch_limits()
 	CHECK(linestrip_to_linelist(empty).empty());
 }
 
+// Each gameplay scenario owns a fresh system. No device or window is needed for simulation.
+void reset_test_world()
+{
+	selection.clear();
+	Context_Menu::open = false;
+	Context_Menu::entity_clicked_on.reset();
+	Systems.clear();
+	Entity::live_entities.clear();
+	Entity::Colony.clear();
+	Star_System::Colony.clear();
+	Drawable::Colony.clear();
+	Collidable::Colony.clear();
+	Dynamic::Colony.clear();
+	Engines::Colony.clear();
+	Weapons::Colony.clear();
+	Selectable::Colony.clear();
+	Jump_Node::Colony.clear();
+	Star::Colony.clear();
+	Planet::Colony.clear();
+	Spacecraft::Colony.clear();
+	Jump_Drive::Colony.clear();
+	Jump_Inhibition_Field::Colony.clear();
+	Constructor::Colony.clear();
+	CleanUp();
+	debug = false;
+	screen_resolution = {1280, 720};
+	camera.position = camera.position_leading = {-4 * AU, -4 * AU};
+	camera.set_zoom(1.);
+	camera.zoom_leading = 1.;
+	Animated_Textures.emplace_back(next_texture_slot(), "fixture", Vector2i{4, 1}, 3, 1.f, Vector2i{1, 1});
+	Animations.emplace_back(&Animated_Textures.back(), true);
+	for (auto name : {"redbeamglow", "exp_1", "muzzle_flash", "missile_trail_1"})
+		name_animation_map[name] = &Animations.back();
+	auto home = make_body({0, 0});
+	home->c_star_system_ptr = &*Star_System::Colony.emplace(home, AU);
+}
+
+void fixed_tick_timing()
+{
+	for (int fps : {30, 60, 144})
+	{
+		reset_test_world();
+		auto ship = make_traveler({0, 0});
+		ship->c_dynamic_ptr->velocity = {2, 0};
+		ship->c_jump_drive_ptr->charge = 0;
+		ship->c_jump_drive_ptr->charge_rate = 1;
+		auto target = make_ship({500, 0});
+		auto system = Systems.front()->c_star_system_ptr;
+		system->Beams.emplace_back(*ship, Vector2d{0, 0}, *target, Vector2f{0, 0}, Vector2f{0, 0},
+			1.f, 300.f, Colors::Red, 1000.f, Colors::Red, system);
+
+		Simulation_Clock clock;
+		int64_t previous = 0;
+		for (int frame = 1; frame <= fps; ++frame)
+		{
+			const int64_t now = 1'000'000'000LL * frame / fps;
+			const int due = clock.advance(nanoseconds{now - previous});
+			for (int tick = 0; tick < due; ++tick) Process_ECS();
+			previous = now;
+		}
+		CHECK(ship->c_drawable_ptr->sprite.getPosition().x == 120);
+		CHECK(ship->c_jump_drive_ptr->charge == 60);
+		CHECK(target->c_spacecraft_ptr->hull_points == 940);
+		CHECK(number_of_active_lights == 0);
+	}
+	Simulation_Clock clock;
+	CHECK(clock.advance(std::chrono::seconds{10}) == Simulation_Clock::max_catch_up);
+	CHECK(clock.advance(nanoseconds{0}) == 0);
+	CHECK(clock.advance(std::chrono::milliseconds{15}) == 0);
+	clock.reset();
+	CHECK(clock.advance(std::chrono::milliseconds{2}) == 0);
+}
+
 int main() try
 {
 	screen_resolution = {1280, 720};
@@ -655,6 +728,8 @@ int main() try
 	startup_failures();
 	texture_storage();
 	draw_batch_limits();
+	reset_test_world();
+	fixed_tick_timing();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

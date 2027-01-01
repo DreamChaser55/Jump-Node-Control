@@ -1182,9 +1182,9 @@ void DrawGUI()
 	}
 }
 
-void Step()
+void Draw_Frame()
 {
-	Process_ECS();
+	for (auto& entity : Entity::Colony) entity.Draw();
 	PS_constant_buffer.number_of_active_lights.x = number_of_active_lights;
 	DrawGUI();
 

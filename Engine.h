@@ -205,7 +205,7 @@ void InitializeWindow(HINSTANCE instance, int show, int width, int height);
 void InitDirectInput(HINSTANCE instance);
 void InitializeDirect3d11App(decltype(&D3D11CreateDeviceAndSwapChain) create_device = D3D11CreateDeviceAndSwapChain);
 void Initialize_game();
-void Step();
+void Draw_Frame();
 void Render();
 void CleanUp();
 LRESULT CALLBACK WndProc(const HWND hWnd, const UINT msg, const WPARAM wParam, const LPARAM lParam);
@@ -1643,8 +1643,8 @@ void Sprite::Enqueue()
 			{
 				Animation& animation = get<Animation>(graphics);
 
-				subrect_topleft = animation.texture_animated->frames[int(animation.current_frame)].topleft;
-				subrect_size = animation.texture_animated->frames[int(animation.current_frame)].size;
+				subrect_topleft = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].topleft;
+				subrect_size = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].size;
 
 				texture_id = animation.texture_animated->id;
 			}
@@ -1726,8 +1726,8 @@ void Sprite_Translatable_Only::Enqueue()
 			{
 				Animation& animation = get<Animation>(graphics);
 
-				subrect_topleft = animation.texture_animated->frames[int(animation.current_frame)].topleft;
-				subrect_size = animation.texture_animated->frames[int(animation.current_frame)].size;
+				subrect_topleft = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].topleft;
+				subrect_size = animation.texture_animated->frames[std::max(0, int(animation.current_frame))].size;
 
 				texture_id = animation.texture_animated->id;
 			}
