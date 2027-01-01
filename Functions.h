@@ -565,13 +565,8 @@ bool Beam::Step()
 
 	sprite.setPosition(position);
 	sprite.setRotation(rotation);
-	sprite.setScaling(scaling);
+	sprite.setScaling({scaling.x, scaling.y / 2.2});
 
-	Color outer_color = sprite.color;
-	sprite.setScaling(Vector2d(scaling.x, scaling.y/2.2));
-	sprite.color = Colors::White;
-	sprite.color = outer_color;
-	
 	light.position1 = origin;
 	light.position2 = origin + long_dimension;
 	
@@ -948,8 +943,7 @@ void Draw_Frame()
 	PS_constant_buffer.number_of_active_lights.x = number_of_active_lights;
 	DrawGUI();
 
-	bool demo_window = true;
-	ImGui::ShowDemoWindow(&demo_window);
+	if (show_demo_window) ImGui::ShowDemoWindow(&show_demo_window);
 }
 
 void Process_Mouse_Buttons()
@@ -1052,6 +1046,48 @@ constexpr double get_stop_radius(const double turn_radius)
 	return turn_radius * 0.1;
 }
 
+struct SystemPlacement
+{
+	Vector2d position;
+	Entity* nearest = nullptr;
+	Entity* second = nullptr;
+	double nearest_squared = std::numeric_limits<double>::infinity();
+	double second_squared = std::numeric_limits<double>::infinity();
+};
+
+SystemPlacement nearest_systems(Vector2d position)
+{
+	SystemPlacement result{position};
+	for (auto system : Systems)
+	{
+		auto distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
+		if (distance < result.nearest_squared)
+		{
+			result.second = result.nearest;
+			result.second_squared = result.nearest_squared;
+			result.nearest = system;
+			result.nearest_squared = distance;
+		}
+		else if (distance < result.second_squared)
+		{
+			result.second = system;
+			result.second_squared = distance;
+		}
+	}
+	return result;
+}
+
+void spawn_debug_explosion(Vector2d position, bool looping)
+{
+	auto system = nearest_systems(position).nearest;
+	if (!system) return;
+	auto& effects = system->c_star_system_ptr->Effects;
+	auto& effect = effects.emplace_back(position, get_random_real_in_range(cosmetic_random, 0.0, 3.0),
+		Vector2d{100, 100}, Colors::White, name_animation_map.at("exp_1"), Blend_Mode::Additive,
+		Draw_Layer::Effects_Higher, Vector2d{0, 0}, false, 1.5f, Color{1.f, 0.8f, 0.3f}, 800.f);
+	get<Animation>(effect.sprite.graphics).looping = looping;
+}
+
 void Process_Keyboard_Input()
 {
 	if (ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureKeyboard) return;
@@ -1060,58 +1096,9 @@ void Process_Keyboard_Input()
 		debug = not debug;
 	}
 
-	if (keyboard.Key_E.key_event == Key_Event::Pressed)	// explosion
-	{
-		Entity* sys = nullptr;
-		for (Entity* s : Systems)
-		{
-			if (point_distance(s->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <= s->c_star_system_ptr->radius)
-			{
-				sys = s;
-				break;
-			}
-		}
-		if (sys == nullptr && Systems.empty() == false)
-		{
-			sys = *std::min_element(Systems.begin(), Systems.end(), [&](Entity* a, Entity* b)
-			{
-				return point_squared_distance(a->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <
-					   point_squared_distance(b->c_drawable_ptr->sprite.getPosition(), mouse.world_position);
-			});
-		}
-		if (sys)
-		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map.at("exp_1"),
-															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
-			get<Animation>(sys->c_star_system_ptr->Effects.back().sprite.graphics).looping = true;
-		}
-	}
-
-	if (keyboard.Key_R.key_event == Key_Event::Pressed)	// explosion nonlooping
-	{
-		Entity* sys = nullptr;
-		for (Entity* s : Systems)
-		{
-			if (point_distance(s->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <= s->c_star_system_ptr->radius)
-			{
-				sys = s;
-				break;
-			}
-		}
-		if (sys == nullptr && Systems.empty() == false)
-		{
-			sys = *std::min_element(Systems.begin(), Systems.end(), [&](Entity* a, Entity* b)
-			{
-				return point_squared_distance(a->c_drawable_ptr->sprite.getPosition(), mouse.world_position) <
-					   point_squared_distance(b->c_drawable_ptr->sprite.getPosition(), mouse.world_position);
-			});
-		}
-		if (sys)
-		{
-			sys->c_star_system_ptr->Effects.emplace_back(Effect{mouse.world_position, get_random_real_in_range(cosmetic_random, 0.0, 3.0), {100.0, 100.0}, Colors::White, name_animation_map.at("exp_1"),
-															Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.3f}, 800.0f});
-		}
-	}
+	if (keyboard.Key_F1.key_event == Key_Event::Pressed) show_demo_window = !show_demo_window;
+	if (keyboard.Key_E.key_event == Key_Event::Pressed) spawn_debug_explosion(mouse.world_position, true);
+	if (keyboard.Key_R.key_event == Key_Event::Pressed) spawn_debug_explosion(mouse.world_position, false);
 
 	if (keyboard.Key_A.key_event == Key_Event::Pressed && !Systems.empty())
 	{
@@ -1324,37 +1311,6 @@ void create_jump_lane(Entity* origin_system_entity_ptr, Entity* destination_syst
 		jump_node_lines.vertices.emplace_back(origin_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
 		jump_node_lines.vertices.emplace_back(destination_jump_node_entity_it->c_drawable_ptr->sprite.getPosition());
 	}
-}
-
-struct SystemPlacement
-{
-	Vector2d position;
-	Entity* nearest = nullptr;
-	Entity* second = nullptr;
-	double nearest_squared = std::numeric_limits<double>::infinity();
-	double second_squared = std::numeric_limits<double>::infinity();
-};
-
-SystemPlacement nearest_systems(Vector2d position)
-{
-	SystemPlacement result{position};
-	for (auto system : Systems)
-	{
-		auto distance = point_squared_distance(position, system->c_drawable_ptr->sprite.getPosition());
-		if (distance < result.nearest_squared)
-		{
-			result.second = result.nearest;
-			result.second_squared = result.nearest_squared;
-			result.nearest = system;
-			result.nearest_squared = distance;
-		}
-		else if (distance < result.second_squared)
-		{
-			result.second = system;
-			result.second_squared = distance;
-		}
-	}
-	return result;
 }
 
 constexpr double min_system_spacing = 2.5 * AU;

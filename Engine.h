@@ -214,6 +214,7 @@ bool windowed;
 bool running = true;
 bool paused = false;
 bool debug = true;
+bool show_demo_window = false;
 double camera_scrolling_speed;
 double camera_smoothing_factor; //bigger = more camera inertia
 const vector<Vector2d> collision_square{Vector2d(0.5, 0.5), Vector2d(0.5, -0.5), Vector2d(-0.5, -0.5), Vector2d(-0.5, 0.5)};
@@ -1302,6 +1303,7 @@ public:
 	Key Key_D = Key(DIK_D, Key_ptrs);
 	Key Key_E = Key(DIK_E, Key_ptrs);
 	Key Key_F = Key(DIK_F, Key_ptrs);
+	Key Key_F1 = Key(DIK_F1, Key_ptrs);
 	Key Key_G = Key(DIK_G, Key_ptrs);
 	Key Key_H = Key(DIK_H, Key_ptrs);
 	Key Key_I = Key(DIK_I, Key_ptrs);

@@ -1412,6 +1412,24 @@ void system_generation()
 	jump_node_lines.vertices.clear();
 }
 
+void debug_shortcuts()
+{
+	reset_test_world();
+	CHECK(!show_demo_window);
+	keyboard.Key_F1.key_event = keyboard.Key_E.key_event = Key_Event::Pressed;
+	Process_Keyboard_Input();
+	CHECK(show_demo_window);
+	keyboard.Key_E.key_event = Key_Event::None;
+	keyboard.Key_R.key_event = Key_Event::Pressed;
+	Process_Keyboard_Input();
+	CHECK(!show_demo_window);
+	keyboard.Key_F1.key_event = keyboard.Key_R.key_event = Key_Event::None;
+	auto& effects = Systems.front()->c_star_system_ptr->Effects;
+	CHECK(effects.size() == 2);
+	CHECK(get<Animation>(effects.front().sprite.graphics).looping);
+	CHECK(!get<Animation>(effects.back().sprite.graphics).looping);
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1465,6 +1483,7 @@ int main() try
 	fleet_command();
 	ship_parity();
 	system_generation();
+	debug_shortcuts();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)
