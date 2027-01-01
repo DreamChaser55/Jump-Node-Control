@@ -183,6 +183,7 @@ namespace order_data
 	{
 	public:
 		Vector2d destination;
+		bool allow_approach = true;
 
 		string get_string() const;
 

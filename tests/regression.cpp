@@ -171,6 +171,59 @@ void bounded_jump_plan()
 	CHECK(Entity::Colony.size() == count);
 }
 
+Entity* make_traveler(Vector2d position)
+{
+	auto ship = make_ship(position);
+	ship->c_dynamic_ptr = &*Dynamic::Colony.emplace(ship, Vector2d{0, 0}, 0.0);
+	ship->c_engines_ptr = &*Engines::Colony.emplace(ship, 2., 0.1, 0.1);
+	ship->c_jump_drive_ptr = &*Jump_Drive::Colony.emplace(ship, 100.f, 100.f, 1000., AU / 5, true);
+	ship->c_drawable_ptr->active_sprite = Active_Sprite::Icon;
+	return ship;
+}
+
+void travel_tick(Entity* ship)
+{
+	ship->c_dynamic_ptr->Step();
+	ship->c_engines_ptr->Step();
+	ship->c_spacecraft_ptr->Process_orders();
+	ship->c_jump_drive_ptr->Step();
+}
+
+Entity* add_field(Vector2d position, double radius)
+{
+	auto field = make_body(position);
+	field->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(field, radius, true);
+	return field;
+}
+
+void inhibited_approach()
+{
+	auto field = add_field({0, 0}, 5000.);
+	CHECK(!jump_approach_point({5050, 0}, {0, 0}, {0, 0}, 5000.));
+	CHECK(!jump_approach_point({-7000, 5100}, {7000, 5100}, {0, 0}, 5000.));
+	for (double start : {5050., 6150.})
+	{
+		auto ship = make_traveler({start, 0});
+		auto& orders = ship->c_spacecraft_ptr->Orders;
+		orders.emplace_back(Order_Type::move, order_data::move{{0, 0}});
+		for (int i = 0; i < 3; ++i) travel_tick(ship);
+		auto leaf = orders.front().get_current_order();
+		if (start == 5050.) CHECK(leaf->type == Order_Type::move_sublight);
+		else CHECK(get<order_data::jump_intrasystem>(leaf->data).destination.x == 5100.);
+		for (int i = 0; i < 3000 && !orders.empty(); ++i) travel_tick(ship);
+		CHECK(orders.empty());
+		CHECK(ship->c_drawable_ptr->sprite.getPosition().get_length() < 10.);
+	}
+	auto overlap = add_field({5100, 0}, 250.);
+	auto ship = make_traveler({8000, 0});
+	auto& orders = ship->c_spacecraft_ptr->Orders;
+	orders.emplace_back(Order_Type::move, order_data::move{{0, 0}});
+	for (int i = 0; i < 4500 && !orders.empty(); ++i) travel_tick(ship);
+	CHECK(orders.empty());
+	field->c_jump_inhibition_field_ptr->Destroy();
+	overlap->c_jump_inhibition_field_ptr->Destroy();
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -188,5 +241,6 @@ int main()
 	lost_build_target();
 	construction_sites();
 	bounded_jump_plan();
+	inhibited_approach();
 	std::cout << "Regression tests passed\n";
 }

@@ -300,48 +300,52 @@ void order_data::jump_intrasystem::execute(Entity* parent_entity_arg)
 	parent_entity_arg->c_jump_drive_ptr->destination = destination;
 }
 
-bool order_data::jump_intrasystem::is_finished(Entity* parent_entity_arg) const
+constexpr double jump_clearance = 100.0;
+
+optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d center, double radius)
 {
-	if (holds_alternative<std::nullptr_t>(parent_entity_arg->c_jump_drive_ptr->destination))
+	// Trace backwards from the inhibited goal to the near edge of the safety margin.
+	const double safe_radius = radius + jump_clearance;
+	if (!point_in_circle(goal, center, radius) || point_in_circle(start, center, safe_radius))
+		return std::nullopt;
+
+	const auto direction = (start - goal).get_normalized();
+	const auto offset = center - goal;
+	const double perpendicular = vector_cross_product(offset, direction);
+	const double half_chord = std::sqrt(std::max(0.0, safe_radius * safe_radius - perpendicular * perpendicular));
+	const auto approach = goal + direction * (vector_dot_product(offset, direction) + half_chord);
+	if (point_distance(approach, goal) >= point_distance(start, goal) || approach == goal)
+		return std::nullopt;
+	return approach;
+}
+
+bool order_data::jump_intrasystem::is_finished(Entity* ship) const
+{
+	auto& drive = *ship->c_jump_drive_ptr;
+	if (!holds_alternative<std::nullptr_t>(drive.destination)) return false;
+
+	const auto start = ship->c_drawable_ptr->sprite.getPosition();
+	if (point_distance(destination, start) < 10.0) return true;
+
+	auto& children = ship->c_spacecraft_ptr->current_order->Suborders;
+	auto& fields = ship->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs;
+	for (Entity* field : fields)
 	{
-		if (point_distance(destination, parent_entity_arg->c_drawable_ptr->sprite.getPosition()) < 10.0)
+		auto center = field->c_drawable_ptr->sprite.getPosition();
+		double radius = field->c_jump_inhibition_field_ptr->radius;
+		if (!point_in_circle(destination, center, radius)) continue;
+
+		// A second field can block the approach. Never recursively retry that jump.
+		if (allow_approach)
 		{
-			return true; // jump successful
+			auto approach = jump_approach_point(start, destination, center, radius);
+			if (approach && point_distance(start, *approach) > drive.min_range)
+				children.emplace_back(Order_Type::jump_intrasystem, order_data::jump_intrasystem{*approach, false});
 		}
-		else // jump into inhibition field
-		{
-			auto& jump_inhib_fields = parent_entity_arg->c_drawable_ptr->in_system_ptr->c_star_system_ptr->jump_inhibition_entity_ptrs;
-
-			const auto ji_field_source = std::find_if(jump_inhib_fields.begin(), jump_inhib_fields.end(), [&](Entity* ji_field_entity_ptr)
-			{
-				auto dist = point_distance(destination, ji_field_entity_ptr->c_drawable_ptr->sprite.getPosition());
-				return (dist <= ji_field_entity_ptr->c_jump_inhibition_field_ptr->radius);
-			});
-
-			if (ji_field_source != jump_inhib_fields.end())
-			{
-				Entity* ji_field_source_ptr = *ji_field_source;
-
-				auto intersection_pts_vector = line_segment_circle_overlap_points(parent_entity_arg->c_drawable_ptr->sprite.getPosition(), destination,
-																				ji_field_source_ptr->c_drawable_ptr->sprite.getPosition(), ji_field_source_ptr->c_jump_inhibition_field_ptr->radius + 100.0);
-
-				Vector2d& partial_jump_dest = intersection_pts_vector[1];
-
-				if (point_distance(partial_jump_dest, parent_entity_arg->c_drawable_ptr->sprite.getPosition()) > parent_entity_arg->c_jump_drive_ptr->min_range)
-				{
-					parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::jump_intrasystem, order_data::jump_intrasystem{partial_jump_dest});
-				}
-
-				parent_entity_arg->c_spacecraft_ptr->current_order->Suborders.emplace_back(Order_Type::move_sublight, order_data::move_sublight(destination));
-			}
-
-			return false;
-		}
+		children.emplace_back(Order_Type::move_sublight, order_data::move_sublight{destination});
+		break;
 	}
-	else
-	{
-		return false; // jump in progresss
-	}
+	return false;
 }
 
 	// jump_intersystem order

@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 5 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 6 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -103,6 +103,8 @@ In a test template with the Faustus range settings, a 100 km move produced **103
 **Fix.** Pass `max_range` at line 1530. Validate `0 <= min_range < max_range`, require positive progress, and plan only the next leg. Compare every drive field of an initially spawned and a newly built Faustus, then issue a long move to both.
 
 ### H6 · Jump inhibition can generate an endless chain of identical orders
+
+**Fixed in H6.** Approach planning now traces back from the destination to the near safety boundary. Ships inside the margin go directly by sublight. A blocked approach cannot generate another approach. `inhibited_approach` covers both reported start distances, a tangent and overlapping fields.
 
 **Reproduced.** When the drive rejects an inhibited destination (`ECS.h:1199–1211`), the recovery path at `Functions.h:306–341` intersects the attempted jump with the field radius plus 100 m and assumes element 1 is an approach point. `Vector2.h:634–651` returns both original endpoints when both are inside the expanded circle. The second point is then the rejected destination itself.
 
