@@ -19,6 +19,8 @@ constexpr double NS_IN_SEC = 1000000000.0;
 #include <unordered_set>
 #include <thread>
 #include <optional>
+#include <cmath>
+#include <stdexcept>
 #include <variant>
 
 //boost
@@ -235,10 +237,15 @@ double camera_smoothing_factor; //bigger = more camera inertia
 const vector<Vector2d> collision_square{Vector2d(0.5, 0.5), Vector2d(0.5, -0.5), Vector2d(-0.5, -0.5), Vector2d(-0.5, 0.5)};
 
 float average_fps;
-float fps_cap;	// settings.json  --  positive: limited fps,  0.0f: no fps limit,  negative: vsync
+enum class Frame_Mode { Uncapped, Limited, VSync };
+struct Frame_Pacing
+{
+	Frame_Mode mode = Frame_Mode::Uncapped;
+	nanoseconds interval{};
+};
+Frame_Pacing frame_pacing;
 nanoseconds average_frame_time;
 boost::circular_buffer<nanoseconds> past_frametimes{60};
-nanoseconds target_frame_time;
 
 int num_of_systems;
 Vector2d galaxy_size; //determined dynamically based on num_of_systems
@@ -2332,54 +2339,80 @@ void CleanUp()	// release GPU resources
 	ImGui::DestroyContext();
 }
 
+Frame_Pacing frame_pacing_for(double cap)
+{
+	if (!std::isfinite(cap)) throw std::runtime_error("Invalid fps_cap");
+	if (cap == 0) return {};
+	if (cap < 0) return {Frame_Mode::VSync};
+
+	// The interval must fit in signed nanoseconds. 2^63 is the first unrepresentable count.
+	if (cap <= NS_IN_SEC / 0x1p63 || cap > NS_IN_SEC)
+		throw std::runtime_error("fps_cap is outside the supported timer range");
+	return {Frame_Mode::Limited, nanoseconds{static_cast<int64_t>(NS_IN_SEC / cap)}};
+}
+
+void parse_game_data(const string& settings_json, const string& stars_json)
+{
+	rapidjson::Document settings;
+	settings.Parse(settings_json.c_str());
+	if (settings.HasParseError() || !settings.IsObject())
+		throw std::runtime_error("Missing or invalid settings.json");
+
+	auto positive_int = [&](const char* key) {
+		if (!settings.HasMember(key) || !settings[key].IsInt() || settings[key].GetInt() <= 0)
+			throw std::runtime_error(string("Expected a positive integer for ") + key);
+		return settings[key].GetInt();
+	};
+	auto number = [&](const char* key) {
+		if (!settings.HasMember(key) || !settings[key].IsNumber() || !std::isfinite(settings[key].GetDouble()))
+			throw std::runtime_error(string("Expected a finite number for ") + key);
+		return settings[key].GetDouble();
+	};
+
+	Vector2i resolution{positive_int("screen_resolution.x"), positive_int("screen_resolution.y")};
+	if (resolution.x > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION || resolution.y > D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
+		throw std::runtime_error("Screen resolution exceeds the Direct3D texture limit");
+	if (!settings.HasMember("windowed") || !settings["windowed"].IsBool())
+		throw std::runtime_error("Expected a boolean for windowed");
+	const auto pacing = frame_pacing_for(number("fps_cap"));
+	const auto scroll_speed = number("camera_scrolling_speed");
+	const auto smoothing = number("camera_smoothing_factor");
+	if (smoothing < 1) throw std::runtime_error("camera_smoothing_factor must be at least one");
+	const auto system_count = positive_int("num_of_systems");
+
+	rapidjson::Document stars;
+	stars.Parse(stars_json.c_str());
+	if (stars.HasParseError() || !stars.IsObject())
+		throw std::runtime_error("Missing or invalid stars.json");
+	auto names = [&](const char* key) {
+		if (!stars.HasMember(key) || !stars[key].IsArray() || stars[key].Empty())
+			throw std::runtime_error(string("Expected a nonempty array for ") + key);
+		vector<string> result;
+		for (const auto& name : stars[key].GetArray())
+		{
+			if (!name.IsString() || !name.GetStringLength())
+				throw std::runtime_error(string("Invalid name in ") + key);
+			result.emplace_back(name.GetString());
+		}
+		return result;
+	};
+	auto new_magnitudes = names("magnitudes");
+	auto new_constellations = names("constellations");
+
+	// Commit both files together so failed validation leaves the previous configuration intact.
+	screen_resolution = resolution;
+	windowed = settings["windowed"].GetBool();
+	frame_pacing = pacing;
+	camera_scrolling_speed = scroll_speed;
+	camera_smoothing_factor = smoothing;
+	num_of_systems = system_count;
+	magnitudes = std::move(new_magnitudes);
+	constellations = std::move(new_constellations);
+}
+
 void Parse_data()
 {
-	print(runtime("Parsing settings.." + NEWL));
-
-	string json = read_from_file("settings.json"); //read settings json
-
-	//parse JSON and set engine parameters according to the settings.ini
-	rapidjson::Document document;
-	document.Parse(json.c_str());
-	assert(document.IsObject());
-
-	screen_resolution.x = document["screen_resolution.x"].GetInt();
-	screen_resolution.y = document["screen_resolution.y"].GetInt();
-	windowed = document["windowed"].GetBool();
-	camera_scrolling_speed = document["camera_scrolling_speed"].GetDouble();
-	fps_cap = document["fps_cap"].GetDouble();
-	camera_smoothing_factor = document["camera_smoothing_factor"].GetDouble();
-	num_of_systems = document["num_of_systems"].GetInt();
-
-	print(runtime("Settings successfully parsed." + NEWL));
-
-	target_frame_time = nanoseconds{int64_t(1000000000.0 / fps_cap)};
-
-	//Stars
-	print(runtime("Parsing stars..." + NEWL));
-
-	string json2 = read_from_file("stars.json"); //read stars json
-
-	//parse JSON string and fill magnitudes and constellations vectors
-	rapidjson::Document document2;
-	document2.Parse(json2.c_str());
-	assert(document2.IsObject());
-	assert(document2["magnitudes"].IsArray());
-	assert(document2["constellations"].IsArray());
-
-	magnitudes.reserve(document2["magnitudes"].Size());
-	for (rapidjson::SizeType i = 0; i < document2["magnitudes"].Size(); ++i)
-	{
-		magnitudes.emplace_back(document2["magnitudes"][i].GetString());
-	}
-
-	constellations.reserve(document2["constellations"].Size());
-	for (rapidjson::SizeType i = 0; i < document2["constellations"].Size(); ++i)
-	{
-		constellations.emplace_back(document2["constellations"][i].GetString());
-	}
-
-	print(runtime("Stars successfully parsed." + NEWL));
+	parse_game_data(read_from_file("settings.json"), read_from_file("stars.json"));
 }
 
 void draw_deferred_strings()
@@ -2422,10 +2455,10 @@ void Render()
 	ImGui::Render();
 	ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
-	if (fps_cap > 0.0) //if there is an fps cap
+	if (frame_pacing.mode == Frame_Mode::Limited)
 	{
 		nanoseconds frame_time = Stopwatch_FPS_limit.get_elapsed_time();
-		nanoseconds remaining_time = target_frame_time - frame_time;
+		nanoseconds remaining_time = frame_pacing.interval - frame_time;
 
 		if (remaining_time > nanoseconds(1000000)) // 1 ms
 		{
@@ -2437,7 +2470,7 @@ void Render()
 			frame_time = Stopwatch_FPS_limit.get_elapsed_time();
 		}
 		while
-			(frame_time < target_frame_time);
+			(frame_time < frame_pacing.interval);
 	}
 
 	past_frametimes.push_back(Stopwatch_FPS_limit.restart());
@@ -2450,13 +2483,7 @@ void Render()
 		average_fps = NS_IN_SEC / average_frame_time.count();
 	}
 
-	UINT Sync_interval = 0; // vsync off
-
-	if (fps_cap < 0) // vsync on
-	{
-		Sync_interval = 1;
-	}
-
+	const UINT Sync_interval = frame_pacing.mode == Frame_Mode::VSync ? 1u : 0u;
 	SwapChain->Present(Sync_interval, 0);	// present call, CPU waits for GPU here?
 }
 

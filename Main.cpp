@@ -21,7 +21,15 @@ int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function ****
 	if (fptr2 == nullptr) MessageBox(0, L"Console Initialization Failed: stdout", L"Error", MB_OK);
 	if (fptr3 == nullptr) MessageBox(0, L"Console Initialization Failed: stderr", L"Error", MB_OK);
 
-	Parse_data();
+	try
+	{
+		Parse_data();
+	}
+	catch (const std::exception& error)
+	{
+		MessageBoxA(nullptr, error.what(), "Configuration error", MB_OK | MB_ICONERROR);
+		return EXIT_FAILURE;
+	}
 
 	if (not InitializeWindow(hInstance, nShowCmd, screen_resolution.x, screen_resolution.y, windowed))
 	{

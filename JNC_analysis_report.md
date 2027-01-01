@@ -2,7 +2,7 @@
 
 Reviewed commit `34343f4` on `main`. This report covers all 22 tracked files, including 8,981 lines across the C++ and HLSL sources. Locations refer to that commit. All findings, measurements and line numbers below describe that original snapshot. Each fixed item has a separate implementation note.
 
-**Progress** — 8 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
+**Progress** — 9 of 12 high-priority fixes implemented. Run `tests/run.ps1` in an x64 Visual Studio developer shell with the game dependencies installed. Pass `-ImGuiDir` if the `imgui-master` folder lives outside the repository.
 
 ## Original priorities
 
@@ -131,6 +131,8 @@ With a 5,000 m field at the origin, a ship at `(5050, 0)` and a destination of `
 **Fix.** Validate capability and destination before clearing existing orders. Have planning and execution return an explicit success, waiting or failure result. Propagate failed children to the parent or replan with a limit. Use one arrival tolerance for engines and orders. Engines stop within a distance of `max_speed / 2` while orders require less than 10 m (`ECS.h:500–503`, `Functions.h:458–462`). Test an engine-only ship, a drive-only ship and an unreachable move followed by a valid one.
 
 ### H9 · The default frame cap produces an invalid duration
+
+**Fixed in H9.** The limiter distinguishes uncapped, VSync and limited modes. Only a finite positive rate with a representable interval reaches the conversion. Startup validates both JSON documents before applying settings. `configuration` covers all three modes, extreme rates, malformed data, invalid dimensions, smoothing, system counts and star lists.
 
 **Source.** `settings.json:6` ships with `fps_cap = 0.0`. `Engine.h:238,2344–2350` defines zero as uncapped but still computes `int64_t(1000000000.0 / fps_cap)`. On the usual floating-point path the quotient is infinite, outside the integer range. The conversion has undefined behavior even though `Render()` later skips the limiter at `Engine.h:2419–2454`.
 

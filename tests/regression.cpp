@@ -322,6 +322,47 @@ void movement_failures()
 	CHECK(orders.empty() && ship->c_drawable_ptr->in_system_ptr == system);
 }
 
+template<typename Operation>
+bool throws_runtime_error(Operation operation)
+{
+	try { operation(); }
+	catch (const std::runtime_error&) { return true; }
+	return false;
+}
+
+void configuration()
+{
+	Parse_data();
+	CHECK(num_of_systems > 0 && !magnitudes.empty() && !constellations.empty());
+	const string settings = R"({"screen_resolution.x":1280,"screen_resolution.y":720,"windowed":true,
+		"camera_scrolling_speed":10,"camera_smoothing_factor":8,"fps_cap":0,"num_of_systems":10})";
+	const string stars = R"({"magnitudes":["Alpha"],"constellations":["Ori"]})";
+	parse_game_data(settings, stars);
+	CHECK(frame_pacing.mode == Frame_Mode::Uncapped && frame_pacing.interval.count() == 0);
+	CHECK(frame_pacing_for(-1).mode == Frame_Mode::VSync);
+	auto limited = frame_pacing_for(60);
+	CHECK(limited.mode == Frame_Mode::Limited && limited.interval.count() == 16666666);
+	for (double cap : {1e-100, 1e10, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()})
+		CHECK(throws_runtime_error([&] { frame_pacing_for(cap); }));
+
+	auto reject = [&](string key, string replacement) {
+		auto invalid = settings;
+		invalid.replace(invalid.find(key), key.size(), replacement);
+		CHECK(throws_runtime_error([&] { parse_game_data(invalid, stars); }));
+	};
+	reject("1280", "0");
+	reject("720", "20000");
+	reject("true", "1");
+	reject(":8,", ":0.5,");
+	reject(":10}", ":-1}");
+	reject(":10}", ":0}");
+	reject("fps_cap", "unrecognized");
+	CHECK(throws_runtime_error([&] { parse_game_data("{", stars); }));
+	CHECK(throws_runtime_error([&] { parse_game_data(settings, R"({"magnitudes":[],"constellations":["Ori"]})"); }));
+	CHECK(throws_runtime_error([&] { parse_game_data(settings, R"({"magnitudes":["Beta"],"constellations":[1]})"); }));
+	CHECK(magnitudes.size() == 1 && magnitudes.front() == "Alpha" && num_of_systems == 10);
+}
+
 int main()
 {
 	screen_resolution = {1280, 720};
@@ -342,5 +383,6 @@ int main()
 	inhibited_approach();
 	mobile_inhibitors();
 	movement_failures();
+	configuration();
 	std::cout << "Regression tests passed\n";
 }
