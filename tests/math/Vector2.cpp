@@ -10,6 +10,16 @@ void vector_defaults()
 	Vector2i pixel;
 	CHECK(pixel.get_string() == "x: 0 | y: 0");
 	CHECK(pixel == Vector2i(0, 0));
+	CHECK(std::abs(point_distance(pixel, {1, 1}) - std::sqrt(2.)) < 1e-14);
+	CHECK(!point_in_circle(Vector2i(1, 1), pixel, 1));
+	CHECK(point_squared_distance(Vector2i(-50000, 0), {50000, 0}) == 1e10);
+	CHECK(point_distance(Vector2u(0, 0), {3, 4}) == 5);
+	CHECK(vector_cross_product(Vector2u(0, 1), Vector2u(1, 0)) == -1);
+	CHECK(vector_dot_product(Vector2i(50000, 0), Vector2i(50000, 0)) == 2.5e9);
+	CHECK(std::abs(vector_to_angle_rad(Vector2i(1, 1)) - PI / 4) < 1e-14);
+	CHECK(std::abs(projectPointAlongLineSegment(pixel, {3, 4}, 1).x - .6) < 1e-14);
+	const vector<Vector2i> triangle{{0, 0}, {10, 0}, {0, 10}};
+	CHECK(point_in_polygon(triangle, {2, 2}) && !point_in_polygon(triangle, {8, 8}));
 	Vector2d zero;
 	zero.normalize();
 	zero.resize(10);

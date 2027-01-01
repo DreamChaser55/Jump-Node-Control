@@ -5,8 +5,13 @@
 #include <concepts>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include "Utilities.h"
+
+// Promote pixel coordinates before subtraction, multiplication or division.
+template<class T>
+using geometry_scalar = std::conditional_t<std::integral<T>, double, T>;
 
 ///  Class template for manipulating 2-dimensional vectors
 template <typename T>
@@ -42,9 +47,9 @@ public:
 		return std::hypot(x, y);
 	}
 
-	T get_squared_length() const
+	geometry_scalar<T> get_squared_length() const
 	{
-		return x * x + y * y;
+		return geometry_scalar<T>(x) * x + geometry_scalar<T>(y) * y;
 	}
 
 	// A zero displacement has no direction. Normalizing or rescaling it leaves it at zero.
@@ -191,32 +196,30 @@ typedef Vector2<double>       Vector2d;
 
 //angle in radians to vector
 template <typename T>
-Vector2<T> angle_rad_to_vector(T angle)
+Vector2<geometry_scalar<T>> angle_rad_to_vector(T angle)
 {
-	Vector2<T> result{cos(angle), sin(angle)};
-	return result;
+	return {std::cos(angle), std::sin(angle)};
 }
 
 //vector to angle in radians
 template <typename T>
-T vector_to_angle_rad(Vector2<T> vect)
+geometry_scalar<T> vector_to_angle_rad(Vector2<T> vect)
 {
-	T angle = atan2(vect.y, vect.x);
-	return angle;
+	return std::atan2(vect.y, vect.x);
 }
 
 // vector_dot_product product: returns positive or negative T, 0.0 for perpendicular
 template <typename T>
-T vector_dot_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
+geometry_scalar<T> vector_dot_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
 {
-	return (vector1.x * vector2.x) + (vector1.y * vector2.y);
+	return geometry_scalar<T>(vector1.x) * vector2.x + geometry_scalar<T>(vector1.y) * vector2.y;
 }
 
 // vector_cross_product product: returns positive or negative T, 0.0 for parallel / antiparallel
 template <typename T>
-T vector_cross_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
+geometry_scalar<T> vector_cross_product(const Vector2<T>& vector1, const Vector2<T>& vector2)
 {
-	return (vector1.x * vector2.y) - (vector1.y * vector2.x);
+	return geometry_scalar<T>(vector1.x) * vector2.y - geometry_scalar<T>(vector1.y) * vector2.x;
 }
 
 // Positive rotation turns +X toward +Y (clockwise on a Y-down screen).
@@ -248,16 +251,18 @@ T angle_between_vectors_deg(const Vector2<T>& from, const Vector2<T>& to)
 
 // Calculate the distance between two points
 template <typename T>
-T point_distance(const Vector2<T>& point1, const Vector2<T>& point2)
+geometry_scalar<T> point_distance(const Vector2<T>& point1, const Vector2<T>& point2)
 {
-	return sqrt((point1.x - point2.x) * (point1.x - point2.x) + (point1.y - point2.y) * (point1.y - point2.y));
+	using V = Vector2<geometry_scalar<T>>;
+	return (V(point1) - V(point2)).get_length();
 }
 
 //squared distance between 2 points - more efficient, use for comparisons
 template <typename T>
-T point_squared_distance(const Vector2<T>& point1, const Vector2<T>& point2)
+geometry_scalar<T> point_squared_distance(const Vector2<T>& point1, const Vector2<T>& point2)
 {
-	return (point1.x - point2.x) * (point1.x - point2.x) + (point1.y - point2.y) * (point1.y - point2.y);
+	using V = Vector2<geometry_scalar<T>>;
+	return (V(point1) - V(point2)).get_squared_length();
 }
 
 template <std::floating_point T>
@@ -319,17 +324,16 @@ Vector2<T> interpolatePointOnLineSegment(const Vector2<T>& segmentStart, const V
 
 // Finds a point along a line segment at a specific distance from the start point
 template <typename T>
-Vector2<T> projectPointAlongLineSegment(const Vector2<T>& segmentStart, const Vector2<T>& segmentEnd, const T distanceFromStart)
+Vector2<geometry_scalar<T>> projectPointAlongLineSegment(const Vector2<T>& segmentStart, const Vector2<T>& segmentEnd, const T distanceFromStart)
 {
-	T segmentLength = point_distance<T>(segmentStart, segmentEnd);
+	const auto segmentLength = point_distance(segmentStart, segmentEnd);
 
 	if (segmentLength == 0.0)
 	{
 		return segmentStart;
 	}
 
-	T interpolationRatio = distanceFromStart / segmentLength;
-	return interpolatePointOnLineSegment<T>(segmentStart, segmentEnd, interpolationRatio);
+	return interpolatePointOnLineSegment<geometry_scalar<T>>(segmentStart, segmentEnd, distanceFromStart / segmentLength);
 }
 
 // calculates whether a given point is inside the given circle
@@ -357,30 +361,20 @@ inline vector<Vector2d> line_segment_circle_overlap_points(Vector2d a, Vector2d 
 }
 
 template <typename T>
-bool point_in_polygon(const vector<Vector2<T>>& collision_polygon_arg, const Vector2<T> point_arg)
+bool point_in_polygon(const vector<Vector2<T>>& polygon, Vector2<T> point)
 {
-	// This function uses the "ray casting" algorithm to determine if a point is inside a polygon.
-
-	const int polygon_side_count = collision_polygon_arg.size();
-	int   i, j = polygon_side_count - 1;
-	bool  is_inside = false;
-
-	for (i = 0; i < polygon_side_count; ++i)
+	if (polygon.size() < 3) return false;
+	using V = Vector2<geometry_scalar<T>>;
+	const V p = point;
+	V a = polygon.back();
+	bool inside = false;
+	for (const V b : polygon)
 	{
-		if ((collision_polygon_arg[i].y < point_arg.y and collision_polygon_arg[j].y >= point_arg.y
-			 or collision_polygon_arg[j].y < point_arg.y and collision_polygon_arg[i].y >= point_arg.y)
-			and (collision_polygon_arg[i].x <= point_arg.x or collision_polygon_arg[j].x <= point_arg.x))
-		{
-			if (collision_polygon_arg[i].x + (point_arg.y - collision_polygon_arg[i].y) / (collision_polygon_arg[j].y - collision_polygon_arg[i].y) * (collision_polygon_arg[j].x - collision_polygon_arg[i].x)
-				< point_arg.x)
-			{
-				is_inside = not is_inside;
-			}
-		}
-		j = i;
+		if ((a.y < p.y) != (b.y < p.y) && a.x + (p.y - a.y) / (b.y - a.y) * (b.x - a.x) < p.x)
+			inside = !inside;
+		a = b;
 	}
-
-	return is_inside;
+	return inside;
 }
 
 // Equal areas of the annulus have equal probability. Normalize before squaring large radii.
