@@ -243,8 +243,8 @@ namespace Component // add new component here
 		bool under_construction = false;
 		float construction_progress = 0;
 		bool operational() const { return !under_construction && !is_destroyed(); }
-		std::deque<Order> Orders;
-		Order* current_order = nullptr;
+		const std::deque<Order>& orders() const { return queue; }
+		void enqueue(Order::Payload payload) { queue.emplace_back(std::move(payload)); }
 
 		Spacecraft(Entity* parent_entity_ptr_arg,
 				   int crew_arg);
@@ -260,7 +260,7 @@ namespace Component // add new component here
 		static colony<Spacecraft> Colony;
 
 	private:
-		Order* get_current_order();
+		std::deque<Order> queue;
 	};
 	colony<Spacecraft> Spacecraft::Colony;
 
@@ -618,7 +618,7 @@ void Component::Engines::Draw()
 	}
 }
 
-void draw_order_treenode(Order& order)
+void draw_order_treenode(const Order& order)
 {
 	auto order_str = order.get_string();
 
@@ -671,7 +671,7 @@ void draw_order_treenode(Order& order)
 
 		if (order.Suborders.empty() == false)
 		{
-			for (Order& suborder : order.Suborders)
+			for (const Order& suborder : order.Suborders)
 			{
 				draw_order_treenode(suborder);
 			}
@@ -785,9 +785,9 @@ void Component::Selectable::Draw_Sidebar_Info()
 
 		if (ImGui::CollapsingHeader("Orders"))
 		{
-			if (parent_entity_ptr->c_spacecraft_ptr->Orders.empty() == false)
+			if (parent_entity_ptr->c_spacecraft_ptr->orders().empty() == false)
 			{
-				for (Order& order : parent_entity_ptr->c_spacecraft_ptr->Orders)
+				for (const Order& order : parent_entity_ptr->c_spacecraft_ptr->orders())
 				{
 					draw_order_treenode(order);
 				}
@@ -1384,49 +1384,33 @@ void Component::Spacecraft::Destroy()
 									Blend_Mode::Additive, Draw_Layer::Effects_Higher, {0.0, 0.0}, false, 1.5, Color{1.0f, 0.8f, 0.1f}, 12000.0f});
 }
 
+// Run a pending leaf once, then poll it on later ticks. Removing a completed child
+// exposes the next sibling or resumes the parent. Never retain a leaf across queue edits.
 void Component::Spacecraft::Process_orders()
 {
-	if (!operational()) return;
-	current_order = get_current_order();
-	if (!current_order) return;
+	if (!operational() || queue.empty()) return;
+	auto& leaf = queue.front().active_leaf();
+	if (leaf.state == Order_Status::Pending) leaf.Execute(parent_entity_ptr);
+	else if (leaf.state == Order_Status::In_Progress) leaf.Check_if_finished(parent_entity_ptr);
 
-	if (current_order->state == Order_Status::Unopened)
-		current_order->Execute(parent_entity_ptr);
-	else if (current_order->state == Order_Status::In_Progress)
-		current_order->Check_if_finished(parent_entity_ptr);
-
-	// Siblings depend on the failed leg. Discard its entire plan, preserving later commands.
-	if (current_order->state == Order_Status::Failed)
+	if (leaf.state == Order_Status::Failed)
 	{
-		current_order->Clear(parent_entity_ptr);
-		Orders.pop_front();
+		// Siblings depend on this leg, but later commands are independent.
+		leaf.Clear(parent_entity_ptr);
+		queue.pop_front();
 	}
-	else if (Orders.front().state == Order_Status::Finished)
-		Orders.pop_front();
+	else if (queue.front().state == Order_Status::Finished)
+		queue.pop_front();
 	else
-		Orders.front().Delete_Finished_Suborders();
-	current_order = nullptr;
+		queue.front().Delete_Finished_Suborders();
 }
 
 void Component::Spacecraft::Clear_Orders()
 {
-	// Cancel the active leaf before discarding its outstanding component requests.
-	if (auto leaf = get_current_order()) leaf->Clear(parent_entity_ptr);
+	// Cancel component requests before destroying the leaf that owns them.
+	if (!queue.empty()) queue.front().active_leaf().Clear(parent_entity_ptr);
 	if (parent_entity_ptr->c_constructor_ptr) parent_entity_ptr->c_constructor_ptr->cancel();
-	Orders.clear();
-	current_order = nullptr;
-}
-
-Order* Component::Spacecraft::get_current_order()
-{
-	if (Orders.empty() == false)
-	{
-		return Orders.front().get_current_order();
-	}
-	else
-	{
-		return nullptr;
-	}
+	queue.clear();
 }
 
 void Component::Jump_Inhibition_Field::Draw()

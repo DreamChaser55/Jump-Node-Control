@@ -125,10 +125,11 @@ void construction_sites()
 	Process_Keyboard_Input();
 	keyboard.Key_B.key_event = Key_Event::None;
 	selection.clear();
-	CHECK(ship->c_spacecraft_ptr->Orders.empty());
-	order_data::construct queued{"fixture", outside};
-	queued.execute(ship);
-	CHECK(queued.is_finished(ship));
+	CHECK(ship->c_spacecraft_ptr->orders().empty());
+	Order queued{order_data::construct{"fixture", outside}};
+	queued.Execute(ship);
+	queued.Check_if_finished(ship);
+	CHECK(queued.state == Order_Status::Finished);
 	CHECK(!builder->build_target.resolve());
 	CHECK(Entity::Colony.size() == count);
 	CHECK(builder->Build("fixture", {AU, 0}));
@@ -151,14 +152,14 @@ void bounded_jump_plan()
 	builder->construction_speed_multiplier = 1000.f;
 	builder->Step();
 	CHECK(ship->c_spacecraft_ptr->operational());
-	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(order_data::move{{100000, 0}});
+	auto& orders = ship->c_spacecraft_ptr->orders();
+	ship->c_spacecraft_ptr->enqueue(order_data::move{{100000, 0}});
 	ship->c_spacecraft_ptr->Process_orders();
 	CHECK(orders.front().Suborders.size() == 1);
 	ship->c_spacecraft_ptr->Clear_Orders();
 
 	Vector2d goal{AU * 0.55, 0};
-	orders.emplace_back(order_data::move{goal});
+	ship->c_spacecraft_ptr->enqueue(order_data::move{goal});
 	for (int i = 0; i < 30 && !orders.empty(); ++i)
 	{
 		ship->c_spacecraft_ptr->Process_orders();
@@ -207,10 +208,10 @@ void inhibited_approach()
 	for (double start : {5050., 6150.})
 	{
 		auto ship = make_traveler({start, 0});
-		auto& orders = ship->c_spacecraft_ptr->Orders;
-		orders.emplace_back(order_data::move{{0, 0}});
+		auto& orders = ship->c_spacecraft_ptr->orders();
+		ship->c_spacecraft_ptr->enqueue(order_data::move{{0, 0}});
 		for (int i = 0; i < 3; ++i) travel_tick(ship);
-		auto leaf = orders.front().get_current_order();
+		auto leaf = &orders.front().active_leaf();
 		if (start == 5050.) CHECK(leaf->type() == Order_Type::move_sublight);
 		else CHECK(get<order_data::jump_intrasystem>(leaf->data).destination.x == 5100.);
 		for (int i = 0; i < 3000 && !orders.empty(); ++i) travel_tick(ship);
@@ -219,8 +220,8 @@ void inhibited_approach()
 	}
 	auto overlap = add_field({5100, 0}, 250.);
 	auto ship = make_traveler({8000, 0});
-	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(order_data::move{{0, 0}});
+	auto& orders = ship->c_spacecraft_ptr->orders();
+	ship->c_spacecraft_ptr->enqueue(order_data::move{{0, 0}});
 	for (int i = 0; i < 4500 && !orders.empty(); ++i) travel_tick(ship);
 	CHECK(orders.empty());
 	field->c_jump_inhibition_field_ptr->Destroy();
@@ -232,8 +233,8 @@ void mobile_inhibitors()
 	auto ship = make_traveler({30000, 0});
 	ship->c_jump_inhibition_field_ptr = &*Jump_Inhibition_Field::Colony.emplace(ship, 1500., true);
 	Vector2d goal{30000, 10000};
-	auto& orders = ship->c_spacecraft_ptr->Orders;
-	orders.emplace_back(order_data::move{goal});
+	auto& orders = ship->c_spacecraft_ptr->orders();
+	ship->c_spacecraft_ptr->enqueue(order_data::move{goal});
 	for (int i = 0; i < 10 && !orders.empty(); ++i) travel_tick(ship);
 	CHECK(orders.empty());
 	CHECK(ship->c_drawable_ptr->sprite.getPosition() == goal);
@@ -261,13 +262,15 @@ void mobile_inhibitors()
 void movement_failures()
 {
 	auto ship = make_traveler({0, 0});
-	auto& orders = ship->c_spacecraft_ptr->Orders;
+	auto& orders = ship->c_spacecraft_ptr->orders();
 	Vector2d valid{100, 0};
 	Vector2d gap{2 * AU, 0};
 	CHECK(issue_move(*ship, valid, false));
 	CHECK(!issue_move(*ship, gap, false));
 	CHECK(orders.size() == 1 && get<order_data::move>(orders.front().data).destination == valid);
-	orders.emplace_front(order_data::move{gap});
+	ship->c_spacecraft_ptr->Clear_Orders();
+	ship->c_spacecraft_ptr->enqueue(order_data::move{gap});
+	CHECK(issue_move(*ship, valid, true));
 	auto drive = ship->c_jump_drive_ptr;
 	ship->c_jump_drive_ptr = nullptr;
 	for (int i = 0; i < 150 && !orders.empty(); ++i)
@@ -897,7 +900,7 @@ void local_combat()
 		auto source = system->spacecraft_entity_ptrs[0];
 		auto target = system->spacecraft_entity_ptrs[1];
 		auto weapons = source->c_weapons_ptr;
-		auto& orders = source->c_spacecraft_ptr->Orders;
+		auto& orders = source->c_spacecraft_ptr->orders();
 		CHECK(issue_attack(*source, *target, false));
 		CHECK(!issue_attack(*source, *source, false) && orders.size() == 1);
 		source->c_spacecraft_ptr->Process_orders();
@@ -971,7 +974,7 @@ void construction_lifecycle()
 	design.Turrets.push_back({"beam", Weapon_Type::Beam_emitter, Weapon_Name::Winter_King_Beam, {0, 0}});
 	entityTemplateMap["fixture"] = design;
 	auto start = [](Entity* builder) {
-		builder->c_spacecraft_ptr->Orders.emplace_back(order_data::construct{"fixture", {0, 0}});
+		builder->c_spacecraft_ptr->enqueue(order_data::construct{"fixture", {0, 0}});
 		Process_ECS();
 		auto hull = builder->c_constructor_ptr->build_target.resolve();
 		CHECK(hull && hull->c_spacecraft_ptr->under_construction);
@@ -991,7 +994,7 @@ void construction_lifecycle()
 	mouse.world_position = {0, 0};
 	Process_Keyboard_Input();
 	keyboard.Key_B.key_event = Key_Event::None;
-	CHECK(hull->c_spacecraft_ptr->Orders.empty());
+	CHECK(hull->c_spacecraft_ptr->orders().empty());
 	hull->c_dynamic_ptr->velocity = {20, 0};
 	auto& turret = hull->c_weapons_ptr->Turrets.front();
 	turret.target_entity = builder->get_reference();
@@ -1162,7 +1165,7 @@ void camera_picking()
 	frame({200, 30}, Key_Event::None);
 	CHECK(mouse.world_position.x != 200);
 	CHECK(issue_menu_move(*ship, false));
-	const auto& move = get<order_data::move>(ship->c_spacecraft_ptr->Orders.front().data);
+	const auto& move = get<order_data::move>(ship->c_spacecraft_ptr->orders().front().data);
 	CHECK(move.destination == Vector2d(200, 30));
 
 	auto anchor = mouse.world_position;
@@ -1237,6 +1240,24 @@ void order_kinds()
 	CHECK(get_order_state_string(static_cast<Order_Status>(99)) == "Unknown");
 }
 
+void cancel_active_leaf()
+{
+	reset_test_world();
+	auto ship = make_traveler({0, 0});
+	auto& craft = *ship->c_spacecraft_ptr;
+	static_assert(std::is_const_v<std::remove_reference_t<decltype(craft.orders())>>);
+	CHECK(issue_move(*ship, {20000, 0}, false));
+	craft.Process_orders();
+	craft.Process_orders();
+	craft.Clear_Orders();
+	craft.Clear_Orders();
+	CHECK(craft.orders().empty());
+	CHECK(holds_alternative<std::nullptr_t>(ship->c_jump_drive_ptr->destination));
+	CHECK(issue_move(*ship, {50, 0}, true));
+	for (int tick = 0; tick < 100 && !craft.orders().empty(); ++tick) travel_tick(ship);
+	CHECK(craft.orders().empty() && has_arrived(*ship, {50, 0}));
+}
+
 int main() try
 {
 	// DirectXTK caches its WIC factory across fixtures. Keep COM alive until the last device is released.
@@ -1283,6 +1304,7 @@ int main() try
 	sprite_precision();
 	system_membership();
 	order_kinds();
+	cancel_active_leaf();
 	std::cout << "Regression tests passed\n";
 }
 catch (const std::exception& error)

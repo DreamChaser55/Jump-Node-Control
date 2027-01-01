@@ -138,7 +138,7 @@ enum class Active_Sprite //used in Drawable component
 
 enum class Order_Status
 {
-	Unopened, In_Progress, Finished, Failed
+	Pending, In_Progress, Finished, Failed
 };
 
 enum class Draw_Layer

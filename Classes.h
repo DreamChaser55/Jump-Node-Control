@@ -139,6 +139,8 @@ enum class Order_Type
 	move, move_sublight, jump_intrasystem, jump_intersystem, construct, colonize, attack
 };
 
+class Order;
+
 namespace order_data
 {
 	class move
@@ -159,9 +161,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg);
+		bool poll(Entity* owner, Order& order);
 	};
 
 	class move_sublight
@@ -181,9 +183,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 
 	class jump_intrasystem
@@ -197,9 +199,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 
 	class jump_intersystem
@@ -212,9 +214,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 
 	class construct
@@ -234,9 +236,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 
 	class colonize
@@ -249,9 +251,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 
 	class attack
@@ -266,9 +268,9 @@ namespace order_data
 
 		void clear(Entity* parent_entity_arg);
 
-		void execute(Entity* parent_entity_arg);
+		void execute(Entity* owner, Order& order);
 
-		bool is_finished(Entity* parent_entity_arg) const;
+		bool poll(Entity* owner, Order& order) const;
 	};
 }
 
@@ -291,7 +293,7 @@ string get_order_state_string(const Order_Status state)
 {
 	switch (state)
 	{
-		case Order_Status::Unopened: return "Unopened";
+		case Order_Status::Pending: return "Pending";
 		case Order_Status::In_Progress: return "In Progress";
 		case Order_Status::Finished: return "Finished";
 		case Order_Status::Failed: return "Failed";
@@ -302,7 +304,7 @@ string get_order_state_string(const Order_Status state)
 class Order final
 {
 public:
-	Order_Status state{Order_Status::Unopened};
+	Order_Status state{Order_Status::Pending};
 	using Payload = variant<
 		order_data::move,
 		order_data::move_sublight,
@@ -322,19 +324,17 @@ public:
 		return std::visit([](const auto& action) { return action.kind; }, data);
 	}
 
-	Order* get_current_order()
+	Order& active_leaf()
 	{
-		if (Suborders.empty())
-		{
-			return this;
-		}
-		else
-		{
-			return Suborders.front().get_current_order();
-		}
+		return Suborders.empty() ? *this : Suborders.front().active_leaf();
 	}
 
-	string get_string()
+	const Order& active_leaf() const
+	{
+		return Suborders.empty() ? *this : Suborders.front().active_leaf();
+	}
+
+	string get_string() const
 	{
 		return get_order_type_string(type()) + NEWL +
 			std::visit([](const auto& action) { return action.get_string(); }, data) + NEWL +
@@ -360,7 +360,7 @@ public:
 
 	void Check_if_finished(Entity* parent_entity_ptr)
 	{
-		const bool done = std::visit([&](auto& action) { return action.is_finished(parent_entity_ptr); }, data);
+		const bool done = std::visit([&](auto& action) { return action.poll(parent_entity_ptr, *this); }, data);
 		if (state != Order_Status::Failed) state = done ? Order_Status::Finished : Order_Status::In_Progress;
 	}
 
@@ -373,7 +373,7 @@ public:
 	void Execute(Entity* owner)
 	{
 		state = Order_Status::In_Progress;
-		std::visit([&](auto& action) { action.execute(owner); }, data);
+		std::visit([&](auto& action) { action.execute(owner, *this); }, data);
 	}
 };
 

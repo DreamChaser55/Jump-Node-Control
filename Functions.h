@@ -88,13 +88,13 @@ bool issue_move(Entity& ship, Vector2d goal, bool append)
 {
 	if (!can_move_to(ship, goal)) return false;
 	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
-	ship.c_spacecraft_ptr->Orders.emplace_back(order_data::move{goal});
+	ship.c_spacecraft_ptr->enqueue(order_data::move{goal});
 	return true;
 }
 
-void fail_move(Entity* ship)
+void fail_move(Order& order)
 {
-	ship->c_spacecraft_ptr->current_order->state = Order_Status::Failed;
+	order.state = Order_Status::Failed;
 }
 
 constexpr double jump_clearance = 100.0;
@@ -116,18 +116,18 @@ optional<Vector2d> jump_approach_point(Vector2d start, Vector2d goal, Vector2d c
 	return approach;
 }
 
-void order_data::move::execute(Entity* ship)
+void order_data::move::execute(Entity* ship, Order& order)
 {
 	vector<Entity*> route;
-	if (!can_move_to(*ship, destination, &route)) return fail_move(ship);
+	if (!can_move_to(*ship, destination, &route)) return fail_move(order);
 	auto system = ship->c_drawable_ptr->in_system_ptr;
-	auto& children = ship->c_spacecraft_ptr->current_order->Suborders;
+	auto& children = order.Suborders;
 	if (!route.empty())
 	{
 		for (Entity* next : route)
 		{
 			auto node = find_jump_node(system, next);
-			if (!node) return fail_move(ship);
+			if (!node) return fail_move(order);
 			children.emplace_back(move{node->c_drawable_ptr->sprite.getPosition()});
 			children.emplace_back(jump_intersystem{next});
 			system = next;
@@ -150,7 +150,7 @@ void order_data::move::execute(Entity* ship)
 		// Keep only the next leg. The parent plans again from the actual arrival point.
 		const auto waypoint = start + (destination - start) * (drive->max_range * 0.98 / distance);
 		if (point_distance(waypoint, destination) >= distance || point_distance(start, waypoint) > drive->max_range)
-			return fail_move(ship);
+			return fail_move(order);
 		distance_before_leg = distance;
 		children.emplace_back(move{waypoint});
 	}
@@ -171,17 +171,17 @@ void order_data::move::execute(Entity* ship)
 		children.emplace_back(jump_intrasystem{destination});
 }
 
-bool order_data::move::is_finished(Entity* ship)
+bool order_data::move::poll(Entity* ship, Order& order)
 {
 	if (has_arrived(*ship, destination)) return true;
 	double remaining = point_distance(destination, ship->c_drawable_ptr->sprite.getPosition());
 	if (!distance_before_leg || remaining >= *distance_before_leg)
 	{
-		fail_move(ship);
+		fail_move(order);
 		return false;
 	}
 	distance_before_leg.reset();
-	execute(ship);
+	execute(ship, order);
 	return false;
 }
 
@@ -197,20 +197,20 @@ void order_data::jump_intrasystem::clear(Entity* parent_entity_arg)
 	if (auto drive = parent_entity_arg->c_jump_drive_ptr) drive->destination = nullptr;
 }
 
-void order_data::jump_intrasystem::execute(Entity* parent_entity_arg)
+void order_data::jump_intrasystem::execute(Entity* parent_entity_arg, Order& order)
 {
 	auto drive = parent_entity_arg->c_jump_drive_ptr;
 	if (!drive || !drive->can_charge() || !can_move_to(*parent_entity_arg, destination) ||
 		find_system_at(destination) != parent_entity_arg->c_drawable_ptr->in_system_ptr)
-		return fail_move(parent_entity_arg);
+		return fail_move(order);
 	drive->destination = destination;
 }
 
-bool order_data::jump_intrasystem::is_finished(Entity* ship) const
+bool order_data::jump_intrasystem::poll(Entity* ship, Order& order) const
 {
 	if (!ship->c_jump_drive_ptr)
 	{
-		fail_move(ship);
+		fail_move(order);
 		return false;
 	}
 	auto& drive = *ship->c_jump_drive_ptr;
@@ -220,11 +220,11 @@ bool order_data::jump_intrasystem::is_finished(Entity* ship) const
 	if (has_arrived(*ship, destination)) return true;
 	if (!can_move_sublight(*ship) || find_system_at(destination) != ship->c_drawable_ptr->in_system_ptr)
 	{
-		fail_move(ship);
+		fail_move(order);
 		return false;
 	}
 
-	auto& children = ship->c_spacecraft_ptr->current_order->Suborders;
+	auto& children = order.Suborders;
 	Entity* field = inhibiting_field_at(*ship, destination);
 	if (field && allow_approach && !inhibiting_field_at(*ship, start))
 	{
@@ -251,21 +251,21 @@ void order_data::jump_intersystem::clear(Entity* parent_entity_arg)
 	if (auto drive = parent_entity_arg->c_jump_drive_ptr) drive->destination = nullptr;
 }
 
-void order_data::jump_intersystem::execute(Entity* ship)
+void order_data::jump_intersystem::execute(Entity* ship, Order& order)
 {
 	auto drive = ship->c_jump_drive_ptr;
 	if (!drive || !drive->intersystem || !drive->can_charge() ||
 		!find_jump_node(ship->c_drawable_ptr->in_system_ptr, destination_system))
-		return fail_move(ship);
+		return fail_move(order);
 	drive->destination = destination_system;
 }
 
-bool order_data::jump_intersystem::is_finished(Entity* ship) const
+bool order_data::jump_intersystem::poll(Entity* ship, Order& order) const
 {
 	auto drive = ship->c_jump_drive_ptr;
 	if (drive && !holds_alternative<std::nullptr_t>(drive->destination)) return false;
 	if (ship->c_drawable_ptr->in_system_ptr == destination_system) return true;
-	fail_move(ship);
+	fail_move(order);
 	return false;
 }
 
@@ -281,14 +281,14 @@ void order_data::colonize::clear(Entity* parent_entity_arg)
 	std::cout << "order_data::colonize::clear" + NEWL;
 }
 
-void order_data::colonize::execute(Entity* parent_entity_arg)
+void order_data::colonize::execute(Entity* parent_entity_arg, Order& order)
 {
 	std::cout << "order_data::colonize::execute" + NEWL;
 }
 
-bool order_data::colonize::is_finished(Entity* parent_entity_arg) const
+bool order_data::colonize::poll(Entity* parent_entity_arg, Order& order) const
 {
-	std::cout << "order_data::colonize::is_finished" + NEWL;
+	std::cout << "order_data::colonize::poll" + NEWL;
 	return false;
 }
 
@@ -301,7 +301,7 @@ string order_data::construct::get_string() const
 	return "Constructing: " + entity_template + " at:" + NEWL + location_str_x + " | " + location_str_y;
 }
 
-void order_data::construct::execute(Entity* parent_entity_arg)
+void order_data::construct::execute(Entity* parent_entity_arg, Order& order)
 {
 	if (construction_started) return;
 	auto builder = parent_entity_arg->c_constructor_ptr;
@@ -309,7 +309,7 @@ void order_data::construct::execute(Entity* parent_entity_arg)
 	if (!construction_started) std::cout << "Construction request rejected.\n";
 }
 
-bool order_data::construct::is_finished(Entity* parent_entity_arg) const
+bool order_data::construct::poll(Entity* parent_entity_arg, Order& order) const
 {
 	auto builder = parent_entity_arg->c_constructor_ptr;
 	if (!construction_started || !builder) return true;
@@ -337,19 +337,19 @@ void order_data::move_sublight::clear(Entity* ship)
 	if (ship->c_engines_ptr && ship->c_dynamic_ptr) ship->c_engines_ptr->Stop();
 }
 
-void order_data::move_sublight::execute(Entity* ship)
+void order_data::move_sublight::execute(Entity* ship, Order& order)
 {
 	if (!can_move_sublight(*ship) || !ship->c_drawable_ptr->in_system_ptr ||
 		find_system_at(destination) != ship->c_drawable_ptr->in_system_ptr)
-		return fail_move(ship);
+		return fail_move(order);
 	ship->c_engines_ptr->destination = destination;
 }
 
-bool order_data::move_sublight::is_finished(Entity* ship) const
+bool order_data::move_sublight::poll(Entity* ship, Order& order) const
 {
 	if (can_move_sublight(*ship) && ship->c_engines_ptr->destination) return false;
 	if (has_arrived(*ship, destination)) return true;
-	fail_move(ship);
+	fail_move(order);
 	return false;
 }
 
@@ -359,7 +359,7 @@ bool issue_attack(Entity& ship, Entity& target, bool append)
 	if (!ship.c_weapons_ptr || !combat_target(&ship, reference)) return false;
 	if (!append) ship.c_spacecraft_ptr->Clear_Orders();
 	auto system = ship.c_drawable_ptr->in_system_ptr->get_reference();
-	ship.c_spacecraft_ptr->Orders.emplace_back(order_data::attack{reference, system});
+	ship.c_spacecraft_ptr->enqueue(order_data::attack{reference, system});
 	return true;
 }
 
@@ -381,17 +381,17 @@ void order_data::attack::clear(Entity* ship)
 	if (ship->c_weapons_ptr) ship->c_weapons_ptr->Stop();
 }
 
-void order_data::attack::execute(Entity* ship)
+void order_data::attack::execute(Entity* ship, Order& order)
 {
-	if (is_finished(ship))
+	if (poll(ship, order))
 	{
-		if (auto order = ship->c_spacecraft_ptr->current_order) order->state = Order_Status::Failed;
+		order.state = Order_Status::Failed;
 		return;
 	}
 	ship->c_weapons_ptr->Attack_Entity(target);
 }
 
-bool order_data::attack::is_finished(Entity* ship) const
+bool order_data::attack::poll(Entity* ship, Order& order) const
 {
 	if (ship->c_weapons_ptr && combat_target(ship, target) &&
 		(!system.id || system.resolve() == ship->c_drawable_ptr->in_system_ptr)) return false;
@@ -903,11 +903,11 @@ void Initialize_game()
 	camera.position_leading = camera.position;
 }
 
-void apply_function_to_suborders_and_order(std::function<void(Order&)> func, Order& order)
+void apply_function_to_suborders_and_order(std::function<void(const Order&)> func, const Order& order)
 {
 	if (order.Suborders.empty() == false)
 	{
-		for (Order& suborder : order.Suborders)
+		for (const Order& suborder : order.Suborders)
 		{
 			apply_function_to_suborders_and_order(func, suborder);
 		}
@@ -1074,7 +1074,7 @@ void DrawGUI()
 					vector<Vector2d>* vertices_ptr;
 					vector<Color>* vertices_colors_ptr;
 
-					void operator()(Order& order)
+					void operator()(const Order& order)
 					{
 						switch (order.type())
 						{
@@ -1139,7 +1139,7 @@ void DrawGUI()
 				};
 
 
-				for (Order& order : entity_ptr->c_spacecraft_ptr->Orders)
+				for (const Order& order : entity_ptr->c_spacecraft_ptr->orders())
 				{
 					apply_function_to_suborders_and_order(Destination_marker_drawer{&linestrip_vertices, &linestrip_vertices_colors}, order);
 				}
@@ -1370,7 +1370,7 @@ void Process_Keyboard_Input()
 		{
 			if (selected_entity->c_spacecraft_ptr && selected_entity->c_spacecraft_ptr->operational() && selected_entity->c_constructor_ptr)
 			{
-				selected_entity->c_spacecraft_ptr->Orders.emplace_back(order_data::construct{"GTSC Faustus",
+				selected_entity->c_spacecraft_ptr->enqueue(order_data::construct{"GTSC Faustus",
 																	   mouse.world_position});
 			}
 		}
