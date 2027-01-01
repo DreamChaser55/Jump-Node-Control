@@ -6,7 +6,7 @@ The original review covered all 22 tracked files at `34343f4` on `main`, includi
 
 ## Verification after the fixes
 
-- All 20 regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
+- All regression groups in `tests/regression.cpp` passed in x64 Debug, Profile and Release builds. Each H and G entry below names its matching test. The tests use small controlled systems, seeded grid ships, generated textures and Windows message injection.
 - At 30, 60 and 144 rendered frames per second, the same one-second scenario advanced 120 m, gained 60 drive charge points and dealt 60 beam damage. The seeded zoom comparison dealt 162 damage in both views. The scene test checked queued vertex positions and lights before GPU submission.
 - The window test uses a message-only Win32 window. The pointer test feeds raw pixels through the camera and selection handlers. Interactive input, physical focus switching and hardware presentation still need a graphical playthrough with the actual game assets.
 - The earlier H and G Release suite also passed under MSVC AddressSanitizer with the prebuilt dependencies. The B1 build was verified separately using MSBuild with the checked-in sources.
@@ -256,18 +256,18 @@ There is also a first-frame hazard. `Engine.h:1504–1509` initializes animation
 
 ## File-by-file notes
 
-These are additional findings and smaller refactorings. Where a point depends on intended game rules, the recommendation calls out the decision.
+The R entries track follow-up changes, one per commit. Earlier fixes are identified by their original B, H or G numbers. Locations in the historical findings refer to the original review.
 
 ### `Main.cpp` and `Engine.h`
 
-- **Startup.** Remove `#pragma once` from `Main.cpp:1`. Extract the repeated console setup at lines 10–22 into an optional diagnostics helper. Return a failure status when initialization fails. `Main.cpp:75` returns the last message's `wParam` even though the loop does not stop on a quit message.
-- **Input.** Extract the duplicated key transition and hold logic at `Engine.h:2511–2540,2576–2600`. Hold time uses a rolling average, initially zero, instead of elapsed time. Route GUI input consistently. `WndProc` never forwards window events to ImGui, mouse events are partly synthesized, and `Functions.h:1530–1658` does not respect keyboard capture. Avoid sending the same event twice if adding backend forwarding.
-- **Camera.** Clamp zoom to a finite positive interval before computing projection, inverse transforms and cursor anchoring (`Engine.h:693–723,2483–2501`, `Functions.h:1288–1296,1541–1548`). A fixed 0.001 cutoff also clears `zoom_changed` on the final snap. Base the flag on the actual old and new scales.
+- **Startup.** **R1 fixed.** `--no-console` skips console allocation. An existing console no longer triggers rebinding or repeated error dialogs. H10 and G6 already handle failures and quit status. The hidden launch checks exercise success and failure with redirected diagnostics.
+- **Input.** G6 and G7 share elapsed-time transitions, route Win32 keyboard events and DirectInput pointer events separately, and respect ImGui capture. Covered by `window_and_input` and `camera_picking`.
+- **Camera.** G7 bounds zoom before refreshing the view and projection, including the final floating-point step. The stale flag is gone. See `camera_picking`.
 - **Geometry batches.** `Engine.h:779–805` subtracts one from an unsigned size before checking for an empty strip. Return early for fewer than two points and share one expansion template for vertices and colors. `Linelist::Enqueue` at lines 1744–1803 assumes paired vertices, either one color or one per vertex, and no alpha mode. Enforce those constraints. Odd vertex counts can read past the end, and a visible alpha list leaves its destination pointer null.
 - **Resource cost.** The current buffers reserve 192 MiB for vertices and 24 MiB for indices (`Engine.h:2122–2156`). The temporary index vector reserves six entries and appends 6,291,456. Immediately reserve the full count or generate a smaller reusable batch. Size the final design from measured peak use. These figures come from the buffer descriptions.
 - **Lighting.** `Engine.h:842–908,1835–1841` uploads fields that some constructors leave indeterminate. A point light omits `position2`, `direction` and `cone_exp`, and a tube omits the latter two. Initialize all fields explicitly. Disabled missile trails pass zero falloff (`Functions.h:566–568`), yet construction computes `1.0 / falloff_exp` before testing `disabled` (`Engine.h:1805–1831`, C4723). Skip disabled lights early. `Effect::Step` at lines 1852–1861 moves only the sprite, so future moving lit effects will leave the light behind.
 - **Overlapping responsibilities.** `Sprite::Enqueue` and `Sprite_Translatable_Only::Enqueue` at `Engine.h:1591–1742` differ mainly in glow handling. Preserve the specialized transforms and share culling, frame lookup, UV generation and quad submission. Keep one corner-transform helper with a coordinate origin. Test rotation and large world positions before optimizing it.
-- **Dead paths.** `draw_string_deferred` at `Engine.h:989–992` has no callers. If ImGui owns text, retire the deferred text queue, conversion helpers and FW1 dependency together. This also removes the byte-by-byte conversions at lines 1367–1377, which cannot reliably preserve names like `Boötis`. Format the instance handle as a pointer at line 1868 to avoid the x64 truncation flagged by C4311 and C4302.
+- **Dead paths.** B1 removed deferred text, FW1 and the unused conversions. B2 handles UTF-8 paths. H10 removed the truncated instance diagnostic.
 
 ### `Classes.h` and `ECS.h`
 
@@ -281,8 +281,8 @@ These are additional findings and smaller refactorings. Where a point depends on
 
 ### `Functions.h`
 
-- **Routing.** `find_route` at lines 19–100 scans the full unvisited set each step. Each edge costs one, so breadth-first search gives shortest hop counts in `O(V + E)` instead of `O(V² + E)`. Preserve the documented convention that the route excludes the origin and includes the destination. Distinguish an empty successful route from no route.
-- **Conditional route failure.** The normal caller handles same-system moves and generation currently connects systems. Directly calling `find_route(A, A)` or using a disconnected graph can nevertheless follow a null predecessor forever while appending to the route. Expanding an unreachable node can also add one to `INT_MAX`. Validate endpoints and connectivity, and check `find_if` against the end at lines 260–264. Use the same route-to-orders loop for direct and multi-hop travel.
+- **Routing.** H8 implements breadth-first search. A successful path excludes the origin and includes the destination.
+- **Conditional route failure.** H8 returns an empty route for identical valid endpoints and no route for broken or disconnected links. `movement_failures` covers both and exercises stale node links.
 - **Fleet command.** The `A` shortcut at lines 1613–1621 uses `size() - 1`. When system zero has no ships, unsigned subtraction wraps and the loop indexes an empty vector. Iterate from index 1 while `i < size()`, pairing `i - 1` with `i`. Test zero, one and two ships, including after all ships leave the first system.
 - **Spawning.** Lines 703–752, 824–869 and 906–949 contain the same 42 polygon points. The middle copy is unused and only the grid shifts Y by 8 px. Thus an initially spawned and constructed Faustus can have different hitboxes. Keep one polygon definition and one factory, with explicit overrides for grid-specific equipment. Verify alignment against the artwork when available. Convert and cache the polygon once per template.
 - **Generation.** Lines 1821–1917 sort every existing system for each candidate even though only two neighbors are needed. Track the nearest two in a pass. Bound placement retries and give a useful error or expand the region. For example, with five requested systems the allowed square has a half-width of about 2.53 AU. Four accepted centers near `(±1.26, ±1.26)` AU can cover the entire square with their 2.5 AU exclusion zones. This is a geometric edge case. The default ten-system fixture completed. `name_system(true)` at lines 1710–1735 also needs an exhaustion policy if enabled. Current callers use `false`.
@@ -379,4 +379,4 @@ Prioritize names that expose **units, ownership and side effects**. Use one conv
 | Combat and timing | Repeat a seeded fight at both zoom levels and several render rates. Aim, damage and positions match at the same tick. A jump ends system-local targeting. |
 | Math, rendering and UI | Compile each public header and instantiate the reviewed templates. Test zero lengths, signed angles, negative rectangles, first-frame animation, 33 regions and a batch boundary. Verify picking during zoom, resizing, focus loss and all exit paths. |
 
-The 20 regression groups and the launch checks cover the fixes above. Longer seeded combat trials with many ships and interactive checks with hardware graphics and input devices remain open.
+The regression groups and launch checks cover the fixes above. Longer seeded combat trials with many ships and interactive checks with hardware graphics and input devices remain open.

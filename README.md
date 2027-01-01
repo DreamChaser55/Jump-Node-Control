@@ -35,7 +35,7 @@ Git pins the source snapshots in the checkout. The solution builds offline witho
 
 ### Running
 
-Launch `Bin\Release\DirectX_Game_Release.exe` for a Release build. Debug and Profile use their own configuration names. The game opens a console and a Direct3D 11 window. Use the mouse and keyboard to interact.
+Launch `Bin\Release\DirectX_Game_Release.exe` for a Release build. Debug and Profile use their own configuration names. The game opens a console and a Direct3D 11 window. Pass `--no-console` to skip the diagnostics window and preserve redirected output. Use the mouse and keyboard to interact.
 
 The build places `settings.json`, `stars.json`, `arial.ttf`, `Shaders\` and `Textures\` beside the executable. Keep those files and directories together when moving a build. The shader compiler produces the two `.cso` files. The repository includes the font, JSON files and texture pack. You can start the game from any working directory.
 

@@ -2,28 +2,21 @@
 
 void open_console()
 {
-	AllocConsole();	// initialize console window
-
-	FILE* fptr1;
-	FILE* fptr2;
-	FILE* fptr3;
-
-	freopen_s(&fptr1, "conin$", "r", stdin);
-	freopen_s(&fptr2, "conout$", "w", stdout);
-	freopen_s(&fptr3, "conout$", "w", stderr);
-
-	if (fptr1 == nullptr) MessageBox(0, L"Console Initialization Failed: stdin", L"Error", MB_OK);
-	if (fptr2 == nullptr) MessageBox(0, L"Console Initialization Failed: stdout", L"Error", MB_OK);
-	if (fptr3 == nullptr) MessageBox(0, L"Console Initialization Failed: stderr", L"Error", MB_OK);
+	if (!AllocConsole()) return;
+	FILE* stream = nullptr;
+	freopen_s(&stream, "conin$", "r", stdin);
+	freopen_s(&stream, "conout$", "w", stdout);
+	freopen_s(&stream, "conout$", "w", stderr);
 }
 
-int WINAPI WinMain(_In_ HINSTANCE hInstance,		// **** Main Windows function **** //
+int WINAPI WinMain(_In_ HINSTANCE hInstance,
 				   _In_opt_ HINSTANCE hPrevInstance,
 				   _In_ LPSTR lpCmdLine,
 				   _In_ int nShowCmd)
 {
-	const bool smoke_test = std::string_view(lpCmdLine) == "--smoke-test";
-	if (!smoke_test) open_console();
+	const std::string_view option(lpCmdLine);
+	const bool smoke_test = option == "--smoke-test";
+	if (!smoke_test && option != "--no-console") open_console();
 	try
 	{
 		Application_Lifetime lifetime;
